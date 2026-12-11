@@ -1,0 +1,166 @@
+import re
+from html import escape
+from typing import Any
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions
+
+from src.bot.context import Context
+
+
+def _pick(texts: dict[str, str] | str | None) -> str:
+    if not texts:
+        return ""
+    if isinstance(texts, str):
+        return texts
+    return texts.get("en") or texts.get("default") or next(iter(texts.values()), "")
+
+
+def _emoji(emoji_id: int, fallback: str) -> str:
+    return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
+
+
+def _visible(text: str) -> int:
+    return len(re.sub(r"<[^>]+>", "", text))
+
+
+def _section(text: str, title: str, lines: list[str], more: str) -> str:
+    kept: list[str] = []
+    for index, line in enumerate(lines):
+        if (
+            _visible(text + f"\n\n<b>{title}</b>\n<blockquote expandable>" + "\n".join([*kept, line]) + "</blockquote>")
+            > 3700
+        ):
+            kept.append(f"<i>...and {len(lines) - index} more {more}.</i>")
+            break
+        kept.append(line)
+    if not kept:
+        return text
+    return text + f"\n\n<b>{title}</b>\n<blockquote expandable>" + "\n".join(kept) + "</blockquote>"
+
+
+def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version: str | None = None) -> str:
+    ataraxia = module["platform"] == "ataraxia"
+    platform = (
+        f'<a href="{ctx.settings.ataraxia_url}">Ataraxia</a>'
+        if ataraxia
+        else f'<a href="{ctx.settings.heroku_url}">Heroku</a>'
+    )
+    name = escape(module.get("name") or "???")
+    author = escape(module.get("author") or "???")
+    version = escape(module.get("version") or "")
+    if kind == "removed":
+        return (
+            f"<b>{_emoji(5445267414562389170, '🗑')} {platform} module</b> <code>{name}</code>"
+            f"<b> by</b> <code>{author}</code> <b>deleted!</b>"
+        )
+    if kind == "added":
+        text = f"<b>{_emoji(5361979468887893611, '🆕')} Added {platform} module</b> <code>{name}</code> "
+        text += f"(<code>v{version}</code>) " if version else ""
+        text += f"<b>by</b> <code>{author}</code><b>!</b>"
+    else:
+        old = escape(previous_version or "")
+        text = f"<b>{_emoji(5364105043907716258, '🆙')} {platform} module</b> <code>{name}</code> "
+        if old and version and old != version:
+            text += f"(<code>v{old} -> v{version}</code>) "
+        elif version:
+            text += f"(<code>v{version}</code>) "
+        text += f"<b>by</b> <code>{author}</code> <b>updated!</b>"
+    if description := escape(_pick(module.get("description")).strip()):
+        text += f"\n\n<b>{_emoji(5334882760735598374, '📝')} Description:</b>"
+        text += f"\n<blockquote expandable>{description}</blockquote>"
+    inline = "@your_ataraxia_bot" if ataraxia else "@your_heroku_userbot"
+    commands = []
+    for command in module.get("commands") or []:
+        cmd = escape(command.get("name") or "")
+        desc = escape(_pick(command.get("description")).split("\n")[0])
+        commands.append(
+            f"<code>{inline} {cmd}</code> {desc}" if command.get("inline") else f"<code>.{cmd}</code> {desc}"
+        )
+    text = _section(text, f"{_emoji(5341715473882955310, '⚙️')} Commands:", commands, "commands")
+    placeholders = []
+    for placeholder in module.get("placeholders") or []:
+        line = f"<code>{{{escape(placeholder.get('name') or '')}}}</code>"
+        if desc := escape(_pick(placeholder.get("description"))):
+            line += f" {desc}"
+        placeholders.append(line)
+    return _section(text, f"{_emoji(5359785904535774578, '🗒')} Placeholders:", placeholders, "placeholders")
+
+
+def collection_text(post: dict[str, Any], description: str, modules: list[dict[str, Any]]) -> str:
+    name, owner = escape(post["name"]), escape(post["owner"])
+    if post["pending"] == "removed":
+        return (
+            f"<b>{_emoji(5445267414562389170, '🗑')} Collection</b> <code>{name}</code>"
+            f"<b> by</b> <code>{owner}</code> <b>deleted!</b>"
+        )
+    if post["pending"] == "added":
+        text = f"<b>{_emoji(5361979468887893611, '🆕')} Added collection</b> <code>{name}</code> "
+        text += f"<b>by</b> <code>{owner}</code><b>!</b>"
+    else:
+        text = f"<b>{_emoji(5364105043907716258, '🆙')} Collection</b> <code>{name}</code> "
+        text += f"<b>by</b> <code>{owner}</code> <b>updated!</b>"
+    if description := escape(description.strip()):
+        text += f"\n\n<b>{_emoji(5334882760735598374, '📝')} Description:</b>"
+        text += f"\n<blockquote expandable>{description}</blockquote>"
+    lines = [
+        f"<code>{escape(m['name'] or '???')}</code> by <code>{escape(m['author'] or '???')}</code>" for m in modules
+    ]
+    return _section(text, f"{_emoji(5359785904535774578, '🗒')} Modules:", lines, "modules")
+
+
+def collection_keyboard(ctx: Context, cid: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Install via FHeta", callback_data=f"cinstall:{cid}")],
+            [InlineKeyboardButton(text="Open in app", url=ctx.app_link(f"collection_{cid}"))],
+        ]
+    )
+
+
+def preview(banner: str | None) -> LinkPreviewOptions:
+    if not banner:
+        return LinkPreviewOptions(is_disabled=True)
+    return LinkPreviewOptions(url=banner, prefer_large_media=True, show_above_text=True)
+
+
+def module_keyboard(
+    ctx: Context, module: dict[str, Any], *, install: bool, votes: bool, links: bool = False, diff: bool = False
+) -> InlineKeyboardMarkup | None:
+    mid = module["id"]
+    rows: list[list[InlineKeyboardButton]] = []
+    if install:
+        rows.append([InlineKeyboardButton(text="Install via FHeta", callback_data=f"install:{mid}")])
+    if links:
+        rows.append(
+            [InlineKeyboardButton(text="Open in app", url=ctx.app_link(f"{'diff' if diff else 'module'}_{mid}"))]
+        )
+    if votes:
+        rows.append(
+            [
+                InlineKeyboardButton(text=f"↑ {module.get('likes', 0)}", callback_data=f"vote:{mid}:like"),
+                InlineKeyboardButton(text=f"↓ {module.get('dislikes', 0)}", callback_data=f"vote:{mid}:dislike"),
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+def attached_keyboard(
+    ctx: Context, module: dict[str, Any] | None, attachment: dict[str, Any]
+) -> InlineKeyboardMarkup | None:
+    own = (
+        module_keyboard(
+            ctx,
+            module,
+            install=attachment["install"],
+            votes=attachment["votes"],
+            links=attachment["links"],
+            diff=attachment["diff"],
+        )
+        if module
+        else None
+    )
+    rows = [
+        *(own.inline_keyboard if own else []),
+        *([InlineKeyboardButton(**b) for b in row] for row in attachment["extra"]),
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None

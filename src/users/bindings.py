@@ -1,0 +1,310 @@
+import re
+import time
+from typing import Any
+
+import httpx
+from psycopg.types.json import Jsonb
+
+from src.config import Settings, get_settings
+from src.db import Database
+from src.users.service import Users
+
+
+class BindError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def normalize_repo(value: str) -> str | None:
+    match = re.fullmatch(
+        r"(?:(?:https?://)?(?:www\.)?github\.com/|git@github\.com:)?"
+        r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?(?:[/?#].*)?",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+    if not match or match.group(2) in (".", ".."):
+        return None
+    return f"{match.group(1)}/{match.group(2)}"
+
+
+def repo_url(repo: str) -> str:
+    return f"{get_settings().github_url}/{repo}"
+
+
+def person(user: dict[str, Any] | None) -> dict[str, Any] | None:
+    if user is None:
+        return None
+    return {
+        "id": user["tg_id"],
+        "name": user["name"],
+        "username": user["username"],
+        "photo": user["photo"],
+        "joined_at": user["created_at"],
+        "banned": user["banned"],
+        "banned_at": user["banned_at"],
+        "ban_reason": user["ban_reason"],
+    }
+
+
+def request_view(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "repo": row["repo"],
+        "url": repo_url(row["repo"]),
+        "status": row["status"],
+        "reason": row["reason"],
+        "created_at": row["created_at"],
+        "decided_at": row["decided_at"],
+        "ended_at": row["ended_at"],
+    }
+
+
+class GitHub:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+    async def repo(self, name: str) -> dict[str, Any] | None:
+        key = name.lower()
+        hit = self.cache.get(key)
+        if hit and time.monotonic() - hit[0] < self.settings.github_cache_ttl:
+            return hit[1]
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(self.settings.github_timeout),
+                follow_redirects=True,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": self.settings.github_user_agent,
+                    "Authorization": f"Bearer {self.settings.github_token.get_secret_value()}",
+                },
+            ) as http:
+                response = await http.get(f"{self.settings.github_api_url}/repos/{name}")
+            data = response.json() if response.status_code == 200 else {}
+        except (httpx.HTTPError, ValueError):
+            return None
+        if response.status_code == 404:
+            found: dict[str, Any] = {"exists": False}
+        elif response.status_code == 200 and isinstance(data, dict):
+            found = {"exists": True, "full_name": normalize_repo(str(data.get("full_name") or ""))}
+        else:
+            return None
+        if len(self.cache) > self.settings.github_cache_size:
+            self.cache.clear()
+        self.cache[key] = (time.monotonic(), found)
+        return found
+
+
+class Bindings:
+    def __init__(self, db: Database, users: Users, settings: Settings) -> None:
+        self.db = db
+        self.users = users
+        self.settings = settings
+
+    async def canonical(self, repo: str) -> str | None:
+        return await self.db.fetchval(
+            "select name from repos where lower(name) = lower(%s) union all "
+            "select repo from modules where lower(repo) = lower(%s) limit 1",
+            repo,
+            repo,
+        )
+
+    async def binding(self, uid: bytes) -> dict[str, Any] | None:
+        return await self.db.fetchrow("select * from repo_binds where uid = %s and status = 'approved'", uid)
+
+    async def mine(self, uid: bytes) -> dict[str, Any]:
+        rows = await self.db.fetch(
+            "(select * from repo_binds where uid = %s and status in ('approved', 'pending')) union all "
+            "(select * from repo_binds where uid = %s and status not in ('approved', 'pending') "
+            "order by coalesce(decided_at, created_at) desc limit 1)",
+            uid,
+            uid,
+        )
+        by_status = {"approved": None, "pending": None, "latest": None}
+        for row in rows:
+            by_status[row["status"] if row["status"] in ("approved", "pending") else "latest"] = row
+        return {
+            "binding": request_view(by_status["approved"]),
+            "pending": request_view(by_status["pending"]),
+            "latest": request_view(by_status["latest"]),
+        }
+
+    async def request(self, uid: bytes, repo: str) -> dict[str, Any]:
+        async with self.db.tx() as conn:
+            await conn.execute("select uid from users where uid = %s for update", (uid,))
+            cursor = await conn.execute(
+                "select * from repo_binds where uid = %s and status in ('pending', 'approved')", (uid,)
+            )
+            for row in await cursor.fetchall():
+                if row["repo"].lower() != repo.lower():
+                    continue
+                if row["status"] == "approved":
+                    raise BindError("repo_already_yours")
+                return request_view(row)
+            cursor = await conn.execute(
+                "select count(*) filter (where created_at > now() - interval '1 hour') hourly, count(*) daily "
+                "from repo_binds where uid = %s and created_at > now() - interval '1 day'",
+                (uid,),
+            )
+            counts = await cursor.fetchone()
+            if counts["hourly"] >= self.settings.bind_per_hour or counts["daily"] >= self.settings.bind_per_day:
+                raise BindError("bind_rate_limited")
+            await conn.execute(
+                "update repo_binds set status = 'cancelled', decided_at = now() where uid = %s and status = 'pending'",
+                (uid,),
+            )
+            cursor = await conn.execute("insert into repo_binds (uid, repo) values (%s, %s) returning *", (uid, repo))
+            return request_view(await cursor.fetchone())
+
+    async def cancel(self, uid: bytes) -> bool:
+        return bool(
+            await self.db.execute(
+                "update repo_binds set status = 'cancelled', decided_at = now() where uid = %s and status = 'pending'",
+                uid,
+            )
+        )
+
+    async def decide(self, bind_id: int, approve: bool, admin_id: int, reason: str | None) -> dict[str, Any] | None:
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "select * from repo_binds where id = %s and status = 'pending' for update", (bind_id,)
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            if approve:
+                await conn.execute("select pg_advisory_xact_lock(hashtext(lower(%s)))", (row["repo"],))
+                await conn.execute(
+                    "update repo_binds set status = case when uid = %s then 'replaced' else 'revoked' end, "
+                    "ended_at = now() where status = 'approved' and (uid = %s or lower(repo) = lower(%s))",
+                    (row["uid"], row["uid"], row["repo"]),
+                )
+                await conn.execute(
+                    "insert into repos (name) values (%s) on conflict (name) do update set enabled = true "
+                    "where not repos.enabled",
+                    (row["repo"],),
+                )
+            cursor = await conn.execute(
+                "update repo_binds set status = %s, reason = %s, decided_by = %s, decided_at = now() "
+                "where id = %s returning *",
+                ("approved" if approve else "rejected", None if approve else reason, admin_id, bind_id),
+            )
+            return await cursor.fetchone()
+
+    async def owners(self, repos: list[str]) -> dict[str, dict[str, Any]]:
+        if not repos:
+            return {}
+        rows = await self.db.fetch(
+            "select b.repo, u.name, u.username, u.photo from repo_binds b join users u using (uid) "
+            "where b.status = 'approved' and lower(b.repo) = any(%s)",
+            list({repo.lower() for repo in repos}),
+        )
+        return {
+            r["repo"].lower(): {"name": r["name"], "username": r["username"], "photo": r["photo"], "repo": r["repo"]}
+            for r in rows
+        }
+
+    async def attach(self, modules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        found = await self.owners([m["repo"] for m in modules])
+        owners = [found.get(m["repo"].lower()) for m in modules]
+        authors = [m.get("author") if re.search(r"@|t\.me/", m.get("author") or "") else None for m in modules]
+        rows = (
+            await self.db.fetch(
+                "select a.i, h.username, coalesce(t.kind, 'user') as kind, coalesce(p.name, t.name) as name, "
+                "coalesce(p.photo, t.photo) as photo, p.repo "
+                "from unnest(%s::text[]) with ordinality a(author, i) "
+                "cross join lateral author_handles(a.author) with ordinality h(username, n) "
+                "left join telegram_handles t on t.username = h.username "
+                "left join lateral (select u.name, u.photo, b.repo from users u join repo_binds b using (uid) "
+                "where coalesce(t.kind, 'user') = 'user' and b.status = 'approved' "
+                "and lower(u.username) = h.username limit 1) p on true "
+                "where p.repo is not null or t.kind in ('user', 'channel') order by a.i, h.n",
+                authors,
+            )
+            if any(authors)
+            else []
+        )
+        extra: dict[int, dict[str, dict[str, Any]]] = {}
+        for row in rows:
+            extra.setdefault(row["i"] - 1, {}).setdefault(
+                row["username"],
+                {k: row[k] for k in ("username", "kind", "name", "photo", "repo")},
+            )
+        return [
+            m
+            | {
+                "owner": owner,
+                "coauthors": [
+                    c
+                    for c in extra.get(i, {}).values()
+                    if not owner or (c["username"] != (owner["username"] or "").lower() and c["repo"] != owner["repo"])
+                ],
+            }
+            for i, (m, owner) in enumerate(zip(modules, owners, strict=True))
+        ]
+
+    async def review(self, bind_id: int) -> dict[str, Any] | None:
+        row = await self.db.fetchrow("select * from repo_binds where id = %s", bind_id)
+        if not row:
+            return None
+        repo = row["repo"]
+        known = await self.db.fetchval("select exists (select 1 from repos where lower(name) = lower(%s))", repo)
+        count = await self.db.fetchval(
+            "select count(*) from modules where lower(repo) = lower(%s) and not removed", repo
+        )
+        owner = await self.db.fetchrow(
+            "select uid, decided_at from repo_binds where status = 'approved' and lower(repo) = lower(%s)", repo
+        )
+        binding = await self.binding(row["uid"])
+        rivals = await self.db.fetch(
+            "select * from repo_binds where status = 'pending' and lower(repo) = lower(%s) and uid <> %s "
+            "order by created_at",
+            repo,
+            row["uid"],
+        )
+        judge = await self.users.get(row["decided_by"]) if row["decided_by"] else None
+        return request_view(row) | {
+            "decided_by": {"id": row["decided_by"], "name": judge["name"] if judge else None}
+            if row["decided_by"]
+            else None,
+            "user": person(await self.users.by_uid(row["uid"])),
+            "binding": request_view(binding),
+            "target": {
+                "repo": repo,
+                "url": repo_url(repo),
+                "known": known,
+                "module_count": count,
+                "owner": person(await self.users.by_uid(owner["uid"])) | {"since": owner["decided_at"]}
+                if owner
+                else None,
+                "rivals": [request_view(r) | {"user": person(await self.users.by_uid(r["uid"]))} for r in rivals],
+            },
+        }
+
+    async def unnotified(self) -> list[dict[str, Any]]:
+        return await self.db.fetch(
+            "select id from repo_binds where status = 'pending' and not notified order by created_at limit 20"
+        )
+
+    async def notified(self, bind_id: int, messages: list[list[int]]) -> dict[str, Any]:
+        return await self.db.fetchrow(
+            "update repo_binds set notified = true, admin_messages = %s where id = %s returning *",
+            Jsonb(messages),
+            bind_id,
+        )
+
+    async def claim(self, bind_id: int | None = None) -> list[dict[str, Any]]:
+        return await self.db.fetch(
+            "update repo_binds set settled = true where id in (select id from repo_binds where not settled "
+            "and status <> 'pending' and (%s::bigint is null or id = %s) order by created_at limit 20) returning *",
+            bind_id,
+            bind_id,
+        )
+
+    async def by_message(self, chat_id: int, message_id: int) -> int | None:
+        return await self.db.fetchval(
+            "select id from repo_binds where admin_messages @> %s", Jsonb([[chat_id, message_id]])
+        )

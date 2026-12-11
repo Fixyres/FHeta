@@ -1,0 +1,209 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, CircleAlert, Download, LoaderCircle, type LucideIcon, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { ConnectSheet } from "@/blocks/ConnectSheet";
+import { i18n, useI18n } from "@/i18n";
+import { ApiError, api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { duration, tween } from "@/lib/motion";
+import { useMe } from "@/lib/queries";
+import { haptic } from "@/lib/telegram";
+import type { InstallStatus, Me } from "@/lib/types";
+import { Button } from "@/ui/Button";
+
+type Target = { module_id: string } | { collection_id: string };
+
+type Phase = "idle" | "installing" | "installed" | "failed" | "remove" | "removing" | "removed";
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function watch(id: number, alive: () => boolean, first: boolean): Promise<Pick<InstallStatus, "status" | "detail"> | null> {
+  for (let attempt = 0; attempt < 40 && alive(); attempt += 1) {
+    if (attempt || first) await pause(attempt < 10 ? 700 : 1500);
+    try {
+      const row = await api.installStatus(id);
+      if (row.status === "installed" || row.status === "removed" || row.status === "failed") return row;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+    }
+  }
+  return { status: "failed", detail: "timeout" };
+}
+
+function reason(detail: string | null | undefined, removing = false) {
+  const { s } = i18n();
+  if (detail === "timeout") return s.module.timeout;
+  if (removing) return s.module.uninstallFailed;
+  if (detail?.startsWith("requirements")) return s.module.needs(detail.split(":")[1]?.trim() ?? "");
+  return s.module.failed;
+}
+
+const icons: Record<Phase, LucideIcon> = {
+  idle: Download,
+  installing: LoaderCircle,
+  installed: Check,
+  failed: CircleAlert,
+  remove: Trash2,
+  removing: LoaderCircle,
+  removed: Check,
+};
+
+export function InstallButton({ target, modules, label, done }: { target: Target; modules: string[]; label: string; done: string }) {
+  const { s } = useI18n();
+  const me = useMe();
+  const client = useQueryClient();
+  const [state, setPhase] = useState<Phase>("idle");
+  const removable = "module_id" in target ? target.module_id : null;
+  const synced = modules.length > 0 && modules.every((id) => me.data?.installed.includes(id));
+  const phase = state === "idle" && synced ? (removable ? "remove" : "installed") : state;
+  const [problem, setProblem] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const mounted = useRef(true);
+  const running = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const alive = () => mounted.current;
+
+  const settle = () => setTimeout(() => alive() && setPhase("idle"), 3000);
+
+  const run = async (work: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await work();
+    } finally {
+      running.current = false;
+    }
+  };
+
+  const start = () => {
+    if (phase === "idle") return run(install);
+    if (phase === "remove" && removable) return run(() => uninstall(removable));
+  };
+
+  const connected = async () => {
+    const current = me.data ?? (await me.refetch()).data;
+    if (!current) haptic("error");
+    else if (!current.connected) setConnecting(true);
+    else return true;
+    return false;
+  };
+
+  const refuse = (error: unknown) => {
+    if (!alive()) return;
+    setPhase("idle");
+    if (error instanceof ApiError && error.status === 409 && error.detail === "fheta module is not connected") {
+      client.setQueryData<Me>(["me"], (value) => value && { ...value, connected: false });
+      setConnecting(true);
+    } else if (error instanceof ApiError && error.status === 409 && error.detail === "module is not installed") {
+      client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: value.installed.filter((id) => !modules.includes(id)) });
+    } else if (error instanceof ApiError && error.status === 409) {
+      haptic("error");
+      setProblem(s.module.ataraxiaOnly);
+      setPhase("failed");
+      settle();
+    } else haptic("error");
+  };
+
+  const install = async () => {
+    haptic("light");
+    if (!(await connected())) return;
+    setPhase("installing");
+    try {
+      const { ids } = await api.install(target);
+      const results = [];
+      for (const [index, id] of ids.entries()) results.push(await watch(id, alive, index === 0));
+      if (!alive()) return;
+      const bad = results.find((row) => !row || row.status === "failed");
+      if (bad !== undefined || !ids.length) {
+        haptic("error");
+        setProblem(reason(bad?.detail));
+        setPhase("failed");
+        settle();
+      } else {
+        haptic("success");
+        setPhase("installed");
+        client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: [...new Set([...value.installed, ...modules])] });
+        if (removable) settle();
+      }
+    } catch (error) {
+      refuse(error);
+    }
+  };
+
+  const uninstall = async (id: string) => {
+    if (!(await connected())) return;
+    setPhase("removing");
+    try {
+      const [row] = await Promise.all((await api.uninstall(id)).ids.map((item) => watch(item, alive, true)));
+      if (!alive()) return;
+      if (row?.status === "removed") {
+        haptic("success");
+        setPhase("removed");
+        client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: value.installed.filter((item) => item !== id) });
+      } else {
+        haptic("error");
+        setProblem(reason(row?.detail, true));
+        setPhase("failed");
+      }
+      settle();
+    } catch (error) {
+      refuse(error);
+    }
+  };
+
+  const text = {
+    idle: label,
+    installing: s.module.installing,
+    installed: done,
+    failed: problem,
+    remove: s.module.uninstall,
+    removing: s.module.uninstalling,
+    removed: s.module.uninstalled,
+  }[phase];
+  const Icon = icons[phase];
+  const busy = phase === "installing" || phase === "removing";
+
+  return (
+    <>
+      <Button
+        variant={
+          phase === "installed" || phase === "removed"
+            ? "secondary"
+            : phase === "remove" || phase === "removing" || (phase === "failed" && synced)
+              ? "danger"
+              : "primary"
+        }
+        block
+        aria-busy={busy}
+        aria-live="polite"
+        onClick={start}
+        className="transition-colors duration-200"
+      >
+        <span className="grid overflow-hidden">
+          <AnimatePresence initial={false}>
+            <motion.span
+              key={phase}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={tween(duration.base)}
+              className="flex min-w-0 items-center justify-center gap-2 [grid-area:1/1]"
+            >
+              <Icon size={20} strokeWidth={1.75} aria-hidden className={cn("shrink-0", busy && "animate-spin")} />
+              <span className="truncate">{text}</span>
+            </motion.span>
+          </AnimatePresence>
+        </span>
+      </Button>
+      <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
+    </>
+  );
+}

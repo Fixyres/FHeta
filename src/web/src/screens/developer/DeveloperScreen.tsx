@@ -1,0 +1,76 @@
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Package, SearchX } from "lucide-react";
+import { useState } from "react";
+import { CollectionCard } from "@/blocks/CollectionCard";
+import { Failure } from "@/blocks/Failure";
+import { ModuleCard } from "@/blocks/ModuleCard";
+import { useI18n } from "@/i18n";
+import { ApiError } from "@/lib/api";
+import { profileOptions } from "@/lib/queries";
+import type { CollectionDetail, ModuleCard as Module } from "@/lib/types";
+import { Screen } from "@/nav/Screen";
+import { type Author, Hero } from "@/screens/developer/Hero";
+import { EmptyState } from "@/ui/EmptyState";
+import { Pending } from "@/ui/Pending";
+import { RevealItem, useReveal } from "@/ui/Reveal";
+import { Section } from "@/ui/Section";
+
+function cached(client: QueryClient, repo: string): Author | undefined {
+  for (const [, found] of client.getQueriesData<Module>({ queryKey: ["module"] })) {
+    if (found?.owner?.repo.toLowerCase() === repo.toLowerCase()) return found.owner;
+  }
+  for (const [, found] of client.getQueriesData<CollectionDetail>({ queryKey: ["collection"] })) {
+    const owner = found?.owner;
+    if (owner?.repo?.toLowerCase() === repo.toLowerCase()) return { ...owner, repo: owner.repo };
+  }
+  return undefined;
+}
+
+export function DeveloperScreen({ repo }: { repo: string }) {
+  const { s } = useI18n();
+  const client = useQueryClient();
+  const [early] = useState(() => cached(client, repo));
+  const reveal = useReveal(`developer-${repo.toLowerCase()}`);
+  const query = useQuery(profileOptions(repo));
+  const data = query.data;
+  const head = data ?? early;
+
+  if (!head) {
+    if (!query.isError) return <Screen />;
+    const gone = query.error instanceof ApiError && query.error.status === 404;
+    return <Screen>{gone ? <EmptyState fill icon={SearchX} title={s.common.nothing} /> : <Failure fill error={query.error} onRetry={() => query.refetch()} />}</Screen>;
+  }
+
+  return (
+    <Screen>
+      <Hero author={head} />
+      <Section title={s.common.modules} className="mt-6">
+        {query.isPending && <Pending />}
+        {query.isError && <Failure error={query.error} onRetry={() => query.refetch()} />}
+        {data &&
+          (data.modules.length ? (
+            <div className="grid grid-cols-1 gap-2">
+              {data.modules.map((module, index) => (
+                <RevealItem key={module.id} active={reveal} index={index}>
+                  <ModuleCard module={module} />
+                </RevealItem>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={Package} title={s.profile.empty} />
+          ))}
+      </Section>
+      {data && data.collections.length > 0 && (
+        <Section title={s.common.collections} className="mt-6">
+          <div className="grid grid-cols-1 gap-2">
+            {data.collections.map((collection, index) => (
+              <RevealItem key={collection.id} active={reveal} index={data.modules.length + index}>
+                <CollectionCard collection={collection} owner={false} />
+              </RevealItem>
+            ))}
+          </div>
+        </Section>
+      )}
+    </Screen>
+  );
+}

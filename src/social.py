@@ -1,0 +1,524 @@
+import asyncio
+import base64
+import hashlib
+import io
+import secrets
+from typing import Any
+
+from PIL import Image, ImageOps
+
+from src.config import Settings
+from src.db import Database
+
+
+def avatar_url(base: str, cid: str, mime: str | None, etag: str | None) -> str | None:
+    if not etag:
+        return None
+    return f"{base}/v1/collections/{cid}/avatar.{'png' if mime == 'image/png' else 'jpg'}?v={etag}"
+
+
+def _avatar(data: bytes, settings: Settings) -> tuple[bytes, str] | None:
+    try:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as source:
+            source.draft(None, (settings.avatar_side, settings.avatar_side))
+            if source.width * source.height > settings.avatar_max_pixels:
+                return None
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+            side = min(settings.avatar_side, *image.size)
+            image = ImageOps.fit(image, (side, side), Image.Resampling.LANCZOS)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    out = io.BytesIO()
+    if image.getchannel("A").getextrema()[0] < 255:
+        image.save(out, "PNG", optimize=True)
+        return out.getvalue(), "image/png"
+    image.convert("RGB").save(out, "JPEG", quality=settings.avatar_quality, optimize=True, progressive=True)
+    return out.getvalue(), "image/jpeg"
+
+
+def _author(row: dict[str, Any]) -> dict[str, Any] | None:
+    if row.get("deleted"):
+        return None
+    return {
+        "name": row["author_name"],
+        "username": row["author_username"],
+        "photo": row["author_photo"],
+        "repo": row["author_repo"],
+    }
+
+
+def _comment(row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "parent_id": row["parent_id"],
+        "root_id": row["root_id"],
+        "body": "" if row["deleted"] else row["body"],
+        "deleted": row["deleted"],
+        "likes": row["likes"],
+        "dislikes": row["dislikes"],
+        "my_vote": {1: "like", -1: "dislike"}.get(row.get("my_vote") or 0),
+        "mine": uid is not None and row["uid"] == uid,
+        "author": _author(row),
+        "created_at": row["created_at"],
+        "edited_at": row["edited_at"],
+    }
+
+
+class Social:
+    def __init__(self, db: Database, settings: Settings) -> None:
+        self.db = db
+        self.settings = settings
+        self.public_url = settings.public_url
+
+    async def _votes(self, uid: bytes | None, ids: list[int]) -> dict[int, int]:
+        if uid is None or not ids:
+            return {}
+        rows = await self.db.fetch(
+            "select comment_id, value from comment_votes where uid = %s and comment_id = any(%s)",
+            uid,
+            ids,
+        )
+        return {r["comment_id"]: r["value"] for r in rows}
+
+    async def comments(self, target: str, uid: bytes | None, limit: int, offset: int) -> dict[str, Any]:
+        found = await self.db.fetch(
+            "select * from comment_view c where target = %s and root_id is null and "
+            "(not deleted or exists (select 1 from comments r where r.root_id = c.id and not r.deleted)) "
+            "order by created_at desc, id desc limit %s offset %s",
+            target,
+            limit + 1,
+            offset,
+        )
+        roots = found[:limit]
+        branch = await self.db.fetch(
+            "select * from comment_view where root_id = any(%s) order by created_at, id",
+            [r["id"] for r in roots],
+        )
+        kept: set[int] = set()
+        for row in reversed(branch):
+            if not row["deleted"] or row["id"] in kept:
+                kept.update((row["id"], row["parent_id"]))
+        replies = [r for r in branch if r["id"] in kept]
+        votes = await self._votes(uid, [r["id"] for r in [*roots, *replies]])
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for reply in replies:
+            grouped.setdefault(reply["root_id"], []).append(_comment(reply | {"my_vote": votes.get(reply["id"])}, uid))
+        total = await self.db.fetchval(
+            "select count(*) from comments where target = %s and not deleted",
+            target,
+        )
+        return {
+            "total": total,
+            "more": len(found) > limit,
+            "items": [
+                _comment(r | {"my_vote": votes.get(r["id"])}, uid) | {"replies": grouped.get(r["id"], [])}
+                for r in roots
+            ],
+        }
+
+    async def comment(self, comment_id: int, uid: bytes | None) -> dict[str, Any] | None:
+        row = await self.db.fetchrow("select * from comment_view where id = %s", comment_id)
+        if not row:
+            return None
+        votes = await self._votes(uid, [comment_id])
+        return _comment(row | {"my_vote": votes.get(comment_id)}, uid) | {"replies": []}
+
+    async def add_comment(
+        self, uid: bytes, body: str, parent_id: int | None, *, module: str | None = None, collection: str | None = None
+    ) -> int | None:
+        root_id = None
+        if parent_id is not None:
+            parent = await self.db.fetchrow(
+                "select id, root_id from comments where id = %s and target = %s and not deleted",
+                parent_id,
+                module or collection,
+            )
+            if not parent:
+                return None
+            root_id = parent["root_id"] or parent["id"]
+        return await self.db.fetchval(
+            "insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
+            "values (%s, %s, %s, %s, %s, %s) returning id",
+            module,
+            collection,
+            uid,
+            parent_id,
+            root_id,
+            body,
+        )
+
+    async def comment_owner(self, comment_id: int) -> bytes | None:
+        return await self.db.fetchval("select uid from comments where id = %s and not deleted", comment_id)
+
+    async def edit_comment(self, comment_id: int, body: str) -> None:
+        await self.db.execute("update comments set body = %s, edited_at = now() where id = %s", body, comment_id)
+
+    async def delete_comment(self, comment_id: int) -> None:
+        await self.db.execute("update comments set deleted = true, body = '-' where id = %s", comment_id)
+
+    async def vote_comment(self, comment_id: int, uid: bytes, value: int) -> dict[str, int] | None:
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "select id from comments where id = %s and not deleted for update",
+                (comment_id,),
+            )
+            if not await cursor.fetchone():
+                return None
+            cursor = await conn.execute(
+                "select value from comment_votes where comment_id = %s and uid = %s",
+                (comment_id, uid),
+            )
+            previous = ((await cursor.fetchone()) or {}).get("value", 0)
+            if value:
+                await conn.execute(
+                    "insert into comment_votes (comment_id, uid, value) values (%s, %s, %s) "
+                    "on conflict (comment_id, uid) do update set value = excluded.value, at = now()",
+                    (comment_id, uid, value),
+                )
+            else:
+                await conn.execute(
+                    "delete from comment_votes where comment_id = %s and uid = %s",
+                    (comment_id, uid),
+                )
+            cursor = await conn.execute(
+                "update comments set likes = likes + %s, dislikes = dislikes + %s where id = %s "
+                "returning likes, dislikes",
+                ((value == 1) - (previous == 1), (value == -1) - (previous == -1), comment_id),
+            )
+            return await cursor.fetchone()
+
+    async def collections(
+        self, uid: bytes | None, *, owner: bytes | None = None, module: str | None = None
+    ) -> list[dict[str, Any]]:
+        if owner:
+            rows = await self.db.fetch(
+                "select * from collection_view where uid = %s order by updated_at desc limit 200",
+                owner,
+            )
+        else:
+            rows = await self.db.fetch(
+                "select * from collection_view where public order by likes desc, updated_at desc limit 50"
+            )
+        ids = [r["id"] for r in rows]
+        votes = {
+            r["collection_id"]: r["value"]
+            for r in await self.db.fetch(
+                "select collection_id, value from collection_votes where uid = %s and collection_id = any(%s)",
+                uid,
+                ids,
+            )
+        }
+        has = {
+            r["collection_id"]
+            for r in await self.db.fetch(
+                "select collection_id from collection_items where module_id = %s and collection_id = any(%s)",
+                module,
+                ids,
+            )
+        }
+        return [self._collection(r | {"my_vote": votes.get(r["id"]), "has": r["id"] in has}, uid) for r in rows]
+
+    def _collection(self, row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "description": row["description"],
+            "public": row["public"],
+            "likes": row["likes"],
+            "dislikes": row["dislikes"],
+            "my_vote": {1: "like", -1: "dislike"}.get(row["my_vote"] or 0),
+            "has": row["has"],
+            "mine": uid is not None and row["uid"] == uid,
+            "size": row["size"],
+            "avatar": avatar_url(self.public_url, row["id"], row["avatar_mime"], row["avatar_etag"]),
+            "owner": {
+                "name": row["owner_name"],
+                "username": row["owner_username"],
+                "photo": row["owner_photo"],
+                "repo": row["owner_repo"],
+            },
+            "updated_at": row["updated_at"],
+        }
+
+    async def find_collections(self, text: str, uid: bytes | None, userbot: str) -> list[dict[str, Any]]:
+        pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = await self.db.fetch(
+            "select *, (select value from collection_votes l where l.collection_id = v.id and l.uid = %s) my_vote "
+            "from collection_view v where public and size > 0 and (name ilike %s or description ilike %s) "
+            "order by likes desc, updated_at desc limit 5",
+            uid,
+            pattern,
+            pattern,
+        )
+        items: dict[str, list[dict[str, Any]]] = {r["id"]: [] for r in rows}
+        for item in await self.db.fetch(
+            "select i.collection_id, m.id, m.name, m.author, m.repo from collection_items i "
+            "join modules m on m.id = i.module_id where i.collection_id = any(%s) and not m.removed "
+            "and m.platform = any(%s) order by i.position",
+            list(items),
+            ["heroku"] if userbot == "heroku" else ["heroku", "ataraxia"],
+        ):
+            items[item.pop("collection_id")].append(item)
+        return [self._collection(r | {"has": False}, uid) | {"modules": items[r["id"]]} for r in rows if items[r["id"]]]
+
+    async def collection(self, cid: str, uid: bytes | None) -> dict[str, Any] | None:
+        row = await self.db.fetchrow(
+            "select *, (select value from collection_votes l where l.collection_id = v.id and l.uid = %s) my_vote "
+            "from collection_view v where id = %s and (public or uid = %s)",
+            uid,
+            cid,
+            uid,
+        )
+        if not row:
+            return None
+        modules = await self.db.fetch(
+            "select m.* from collection_items i join modules m on m.id = i.module_id "
+            "where i.collection_id = %s and not m.removed order by i.position",
+            cid,
+        )
+        return self._collection(row | {"has": False}, uid) | {"modules": modules}
+
+    async def history(self, cid: str) -> list[dict[str, Any]]:
+        return await self.db.fetch(
+            "select e.id, e.kind, case when m.removed then null else e.module_id end module_id, e.detail, e.at "
+            "from collection_events e left join modules m on m.id = e.module_id where e.collection_id = %s "
+            "order by e.at desc, e.kind = 'created', e.id desc limit 100",
+            cid,
+        )
+
+    async def visible(self, cid: str, uid: bytes | None) -> bool:
+        return await self.db.fetchval(
+            "select exists (select 1 from collections where id = %s and (public or uid = %s))", cid, uid
+        )
+
+    async def owner(self, cid: str) -> bytes | None:
+        return await self.db.fetchval("select uid from collections where id = %s", cid)
+
+    async def create_collection(
+        self, uid: bytes, name: str, description: str, public: bool, modules: list[str]
+    ) -> str | None:
+        cid = base64.b32encode(secrets.token_bytes(10)).decode().lower()[:10]
+        ordered = list(dict.fromkeys(modules))
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "select count(*) found from modules where id = any(%s) and not removed", (ordered,)
+            )
+            if not ordered or (await cursor.fetchone())["found"] != len(ordered):
+                return None
+            await conn.execute(
+                "insert into collections (id, uid, name, description, public) values (%s, %s, %s, %s, %s)",
+                (cid, uid, name, description, public),
+            )
+            await conn.execute(
+                "insert into collection_items (collection_id, module_id, position) "
+                "select %s, item, position from unnest(%s::text[]) with ordinality u (item, position)",
+                (cid, ordered),
+            )
+            await conn.execute(
+                "insert into collection_events (collection_id, kind, detail) values (%s, 'created', %s)",
+                (cid, name),
+            )
+            await conn.execute(
+                "insert into collection_events (collection_id, kind, module_id, detail) "
+                "select %s, 'module_added', m.id, m.name from unnest(%s::text[]) with ordinality u (item, position) "
+                "join modules m on m.id = u.item order by u.position",
+                (cid, ordered),
+            )
+        await self.announce(cid)
+        return cid
+
+    async def announce(self, cid: str) -> None:
+        await self.db.execute(
+            "insert into collection_posts (collection_id, pending, name, owner) "
+            "select id, 'added', name, coalesce('@' || owner_username, owner_name, 'anonymous') from collection_view "
+            "where id = %s and public on conflict (collection_id) do update set "
+            "pending = case when collection_posts.announced then 'updated' else 'added' end, "
+            "name = excluded.name, owner = excluded.owner, attempts = 0, queued_at = now()",
+            cid,
+        )
+
+    async def retract(self, cid: str) -> None:
+        async with self.db.tx() as conn:
+            await conn.execute("delete from collection_posts where collection_id = %s and not announced", (cid,))
+            await conn.execute(
+                "update collection_posts set pending = 'removed', attempts = 0, queued_at = now() "
+                "where collection_id = %s",
+                (cid,),
+            )
+
+    async def update_collection(self, cid: str, name: str | None, description: str | None, public: bool | None) -> None:
+        await self.db.execute(
+            "with old as (select name, description, public from collections where id = %s), "
+            "new as (update collections set name = coalesce(%s, name), description = coalesce(%s, description), "
+            "public = coalesce(%s, public), updated_at = now() where id = %s returning id, name, description, public) "
+            "insert into collection_events (collection_id, kind, detail) "
+            "select new.id, v.kind, v.detail from old, new, lateral (values "
+            "('renamed', new.name, new.name <> old.name), "
+            "('described', null, new.description <> old.description), "
+            "(case when new.public then 'public' else 'private' end, null, new.public <> old.public)) "
+            "v (kind, detail, changed) where v.changed",
+            cid,
+            name,
+            description,
+            public,
+            cid,
+        )
+        if await self.db.fetchval("select public from collections where id = %s", cid):
+            await self.announce(cid)
+        else:
+            await self.retract(cid)
+
+    async def delete_collection(self, cid: str) -> bool:
+        await self.retract(cid)
+        return bool(await self.db.execute("delete from collections where id = %s", cid))
+
+    async def add_item(self, cid: str, mid: str) -> None:
+        async with self.db.tx() as conn:
+            await conn.execute(
+                "with added as (insert into collection_items (collection_id, module_id, position) values (%s, %s, "
+                "(select coalesce(max(position), 0) + 1 from collection_items where collection_id = %s)) "
+                "on conflict do nothing returning collection_id, module_id) "
+                "insert into collection_events (collection_id, kind, module_id, detail) "
+                "select a.collection_id, 'module_added', m.id, m.name from added a "
+                "join modules m on m.id = a.module_id",
+                (cid, mid, cid),
+            )
+            await conn.execute("update collections set updated_at = now() where id = %s", (cid,))
+        await self.announce(cid)
+
+    async def remove_item(self, cid: str, mid: str) -> bool:
+        async with self.db.tx() as conn:
+            await conn.execute("select id from collections where id = %s for update", (cid,))
+            cursor = await conn.execute(
+                "select exists (select 1 from collection_items i join modules m on m.id = i.module_id "
+                "where i.collection_id = %s and i.module_id <> %s and not m.removed) other",
+                (cid, mid),
+            )
+            if not (await cursor.fetchone())["other"]:
+                return False
+            await conn.execute(
+                "with removed as (delete from collection_items where collection_id = %s and module_id = %s "
+                "returning collection_id, module_id) "
+                "insert into collection_events (collection_id, kind, module_id, detail) "
+                "select r.collection_id, 'module_removed', m.id, m.name from removed r "
+                "join modules m on m.id = r.module_id",
+                (cid, mid),
+            )
+        await self.announce(cid)
+        return True
+
+    async def avatar(self, cid: str, etag: str, mime: str) -> dict[str, Any] | None:
+        return await self.db.fetchrow(
+            "select data, mime, etag from collection_avatars where collection_id = %s and etag = %s and mime = %s",
+            cid,
+            etag,
+            mime,
+        )
+
+    async def set_avatar(self, cid: str, data: bytes) -> bool:
+        encoded = await asyncio.to_thread(_avatar, data, self.settings)
+        if encoded is None:
+            return False
+        await self.db.execute(
+            "insert into collection_avatars (collection_id, data, mime, etag) values (%s, %s, %s, %s) "
+            "on conflict (collection_id) do update set data = excluded.data, mime = excluded.mime, "
+            "etag = excluded.etag, updated_at = now()",
+            cid,
+            encoded[0],
+            encoded[1],
+            hashlib.sha256(encoded[0]).hexdigest()[:16],
+        )
+        await self.db.execute(
+            "with touched as (update collections set updated_at = now() where id = %s returning id) "
+            "insert into collection_events (collection_id, kind) select id, 'avatar_set' from touched",
+            cid,
+        )
+        await self.announce(cid)
+        return True
+
+    async def remove_avatar(self, cid: str) -> None:
+        if await self.db.execute("delete from collection_avatars where collection_id = %s", cid):
+            await self.db.execute(
+                "with touched as (update collections set updated_at = now() where id = %s returning id) "
+                "insert into collection_events (collection_id, kind) select id, 'avatar_removed' from touched",
+                cid,
+            )
+            await self.announce(cid)
+
+    async def vote_collection(self, cid: str, uid: bytes, value: int) -> dict[str, int]:
+        async with self.db.tx() as conn:
+            await conn.execute("select id from collections where id = %s for update", (cid,))
+            cursor = await conn.execute(
+                "select value from collection_votes where collection_id = %s and uid = %s",
+                (cid, uid),
+            )
+            previous = ((await cursor.fetchone()) or {}).get("value", 0)
+            if value:
+                await conn.execute(
+                    "insert into collection_votes (collection_id, uid, value) values (%s, %s, %s) "
+                    "on conflict (collection_id, uid) do update set value = excluded.value, at = now()",
+                    (cid, uid, value),
+                )
+            else:
+                await conn.execute(
+                    "delete from collection_votes where collection_id = %s and uid = %s",
+                    (cid, uid),
+                )
+            cursor = await conn.execute(
+                "update collections set likes = likes + %s, dislikes = dislikes + %s where id = %s "
+                "returning likes, dislikes",
+                ((value == 1) - (previous == 1), (value == -1) - (previous == -1), cid),
+            )
+            return await cursor.fetchone()
+
+    async def view(self, mid: str) -> None:
+        await self.db.execute(
+            "insert into module_views (module_id, day, views) values (%s, current_date, 1) "
+            "on conflict (module_id, day) do update set views = module_views.views + 1",
+            mid,
+        )
+
+    async def developer(self, repo: str) -> dict[str, Any]:
+        modules = await self.db.fetch(
+            "select m.*, "
+            "(select count(*) from installs i where i.module_id = m.id and i.status = 'installed' "
+            "and i.created_at > now() - interval '30 days') installs "
+            "from modules m where not m.removed and lower(m.repo) = lower(%s) order by m.likes desc, m.name",
+            repo,
+        )
+        reviews = await self.db.fetch(
+            "select r.id, r.path, coalesce(r.name, m.name) as name, coalesce(r.author, m.author) as author, "
+            "r.status, r.reason, r.created_at, r.decided_at from moderation r "
+            "left join modules m on m.repo = r.repo and m.path = r.path "
+            "where lower(r.repo) = lower(%s) and r.kind in ('new', 'update', 'remove') "
+            "order by r.created_at desc limit 50",
+            repo,
+        )
+        return {"modules": modules, "reviews": reviews}
+
+    async def stats(self, repo: str, unit: str, count: int) -> dict[str, Any]:
+        rows = await self.db.fetch(
+            "with p as (select %s::text unit, ('1 ' || %s)::interval step, %s::int back, "
+            "array(select id from modules where not removed and lower(repo) = lower(%s)) ids), "
+            "b as (select generate_series(date_trunc(unit, now()) - back * step, date_trunc(unit, now()), step) start "
+            "from p), "
+            "f as (select min(start) since from b), "
+            "i as (select date_trunc(unit, created_at) start, count(*) installs from installs, p, f "
+            "where module_id = any(ids) and status = 'installed' and created_at >= since group by 1), "
+            "v as (select date_trunc(unit, day) start, sum(views) views from module_views, p, f "
+            "where module_id = any(ids) and day >= since group by 1), "
+            "r as (select date_trunc(unit, at) start, count(*) filter (where value = 1) likes, "
+            "count(*) filter (where value = -1) dislikes from votes, p, f "
+            "where module_id = any(ids) and at >= since group by 1), "
+            "c as (select date_trunc(unit, created_at) start, count(*) comments from comments, p, f "
+            "where module_id = any(ids) and not deleted and created_at >= since group by 1) "
+            "select b.start::date as day, coalesce(installs, 0) installs, coalesce(views, 0) views, "
+            "coalesce(likes, 0) likes, coalesce(dislikes, 0) dislikes, coalesce(comments, 0) comments "
+            "from b left join i using (start) left join v using (start) left join r using (start) "
+            "left join c using (start) order by b.start",
+            unit,
+            unit,
+            count * 2 - 1,
+            repo,
+        )
+        return {"unit": unit, "current": rows[count:], "previous": rows[:count]}

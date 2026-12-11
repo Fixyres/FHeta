@@ -1,0 +1,150 @@
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
+
+from src.catalog.models import clean_source, module_id, source_sha
+from src.catalog.parser import parse_module
+from src.db import Database
+
+EventKind = Literal["added", "updated", "removed"]
+
+
+class InvalidModule(ValueError):
+    pass
+
+
+class Catalog:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    async def get(self, mid: str, *, include_removed: bool = False) -> dict[str, Any] | None:
+        if include_removed:
+            return await self.db.fetchrow("select * from modules where id = %s", mid)
+        return await self.db.fetchrow("select * from modules where id = %s and not removed", mid)
+
+    async def source(self, mid: str, revision: str | None = None) -> dict[str, Any] | None:
+        if revision is None:
+            return await self.db.fetchrow(
+                "select r.* from revisions r join modules m on m.id = r.module_id and m.revision = r.sha256 "
+                "where m.id = %s and not m.removed",
+                mid,
+            )
+        return await self.db.fetchrow("select * from revisions where module_id = %s and sha256 = %s", mid, revision)
+
+    async def revisions(self, mid: str, limit: int = 50) -> list[dict[str, Any]]:
+        return await self.db.fetch(
+            "select module_id, sha256, created_at from revisions where module_id = %s "
+            "order by created_at desc limit %s",
+            mid,
+            limit,
+        )
+
+    async def previous_revision(self, mid: str, revision: str) -> dict[str, Any] | None:
+        return await self.db.fetchrow(
+            "select p.* from revisions c join revisions p on p.module_id = c.module_id and p.created_at < c.created_at "
+            "where c.module_id = %s and c.sha256 = %s order by p.created_at desc limit 1",
+            mid,
+            revision,
+        )
+
+    async def apply_revision(
+        self,
+        repo: str,
+        path: str,
+        source: str,
+        *,
+        official: bool,
+        hint: str | None = None,
+        at: datetime | None = None,
+        announce: bool = True,
+    ) -> dict[str, Any]:
+        source = clean_source(source)
+        parsed = parse_module(source)
+        if parsed is None:
+            raise InvalidModule(f"{repo}/{path} is not a userbot module")
+        now = at or datetime.now(UTC)
+        mid = module_id(repo, path)
+        sha = source_sha(source)
+        fields = parsed.model_dump()
+        async with self.db.tx() as conn:
+            cursor = await conn.execute("select revision, removed from modules where id = %s for update", (mid,))
+            previous = await cursor.fetchone()
+            cursor = await conn.execute(
+                "insert into modules (id, repo, path, name, author, version, description, commands, placeholders, "
+                "icon, banner, tags, platform, official, revision, hint, removed, created_at, updated_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false, %s, %s) "
+                "on conflict (id) do update set repo = excluded.repo, path = excluded.path, name = excluded.name, "
+                "author = excluded.author, version = excluded.version, description = excluded.description, "
+                "commands = excluded.commands, placeholders = excluded.placeholders, icon = excluded.icon, "
+                "banner = excluded.banner, "
+                "banner_width = case when modules.banner is distinct from excluded.banner then null "
+                "else modules.banner_width end, "
+                "banner_height = case when modules.banner is distinct from excluded.banner then null "
+                "else modules.banner_height end, "
+                "banner_checked_at = case when modules.banner is distinct from excluded.banner then null "
+                "else modules.banner_checked_at end, "
+                "tags = excluded.tags, platform = excluded.platform, "
+                "official = excluded.official, revision = excluded.revision, "
+                "hint = coalesce(excluded.hint, modules.hint), removed = false, updated_at = excluded.updated_at "
+                "returning *",
+                (
+                    mid,
+                    repo,
+                    path,
+                    fields["name"],
+                    fields["author"],
+                    fields["version"],
+                    Jsonb(fields["description"]),
+                    Jsonb(fields["commands"]),
+                    Jsonb(fields["placeholders"]),
+                    fields["icon"],
+                    fields["banner"],
+                    fields["tags"],
+                    fields["platform"],
+                    official,
+                    sha,
+                    hint,
+                    now,
+                    now,
+                ),
+            )
+            module = await cursor.fetchone()
+            await conn.execute(
+                "insert into revisions (module_id, sha256, source, created_at) values (%s, %s, %s, %s) "
+                "on conflict do nothing",
+                (mid, sha, source, now),
+            )
+            if previous is None or previous["removed"]:
+                kind: EventKind = "added"
+            elif previous["revision"] != sha:
+                kind = "updated"
+            else:
+                return module
+            if announce:
+                await self._emit(conn, kind, mid, sha, previous["revision"] if previous else None)
+            await self.db.bump_catalog(conn)
+        return module
+
+    async def remove(self, mid: str, *, announce: bool = True) -> bool:
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "update modules set removed = true, updated_at = now() "
+                "where id = %s and not removed returning revision",
+                (mid,),
+            )
+            module = await cursor.fetchone()
+            if not module:
+                return False
+            if announce:
+                await self._emit(conn, "removed", mid, module["revision"], None)
+            await self.db.bump_catalog(conn)
+        return True
+
+    @staticmethod
+    async def _emit(conn: AsyncConnection, kind: EventKind, mid: str, revision: str, previous: str | None) -> None:
+        await conn.execute(
+            "insert into events (kind, module_id, revision, previous) values (%s, %s, %s, %s)",
+            (kind, mid, revision, previous),
+        )

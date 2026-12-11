@@ -1,0 +1,408 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useRef, useState } from "react";
+import { ModulePicker } from "@/blocks/ModulePicker";
+import { useI18n } from "@/i18n";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { preload } from "@/lib/images";
+import { duration, tween } from "@/lib/motion";
+import { haptic } from "@/lib/telegram";
+import type { Collection, CollectionDetail, ModuleCard } from "@/lib/types";
+import { Button } from "@/ui/Button";
+import { TextArea, TextField } from "@/ui/Field";
+import { Avatar, Cover } from "@/ui/Img";
+import { ListRow } from "@/ui/ListRow";
+import { Pending } from "@/ui/Pending";
+import { Pressable } from "@/ui/Pressable";
+import { Sheet } from "@/ui/Sheet";
+import { Switch } from "@/ui/Switch";
+import { Tick } from "@/ui/Tick";
+
+type Stage = "details" | "modules";
+
+type Draft = {
+  name: string;
+  description: string;
+  public: boolean;
+  modules: ModuleCard[];
+  avatar: string | null;
+  file: File | null;
+};
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  collection?: CollectionDetail;
+  modules?: ModuleCard[];
+  start?: Stage;
+  onSaved?: (saved: CollectionDetail) => void;
+  onDeleted?: () => void;
+};
+
+const slide = {
+  enter: (forward: boolean) => ({
+    x: forward ? "100%" : "-24%",
+    opacity: forward ? 1 : 0,
+  }),
+  center: { x: 0, opacity: 1 },
+  exit: (forward: boolean) => ({
+    x: forward ? "-24%" : "100%",
+    opacity: forward ? 0 : 1,
+  }),
+};
+
+function Head({ title, onBack }: { title: string; onBack?: () => void }) {
+  const { s } = useI18n();
+  return (
+    <div className="relative flex h-8 items-center justify-center px-10">
+      <AnimatePresence initial={false}>
+        {onBack && (
+          <motion.button
+            type="button"
+            aria-label={s.collections.back}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            transition={tween(duration.base)}
+            onClick={onBack}
+            className="absolute left-0 grid size-8 touch-manipulation place-items-center rounded-full bg-surface-2 text-fg-2"
+          >
+            <ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        <motion.h2
+          key={title}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tween(duration.base)}
+          className="absolute inset-x-10 truncate text-center text-headline font-semibold"
+        >
+          {title}
+        </motion.h2>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function AvatarPicker({ draft, onChange }: { draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
+  const { s } = useI18n();
+  const input = useRef<HTMLInputElement>(null);
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      haptic("error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => onChange({ avatar: String(reader.result), file });
+    reader.readAsDataURL(file);
+  };
+  return (
+    <div className="flex items-center gap-3 rounded-md bg-surface p-3 surface-ring">
+      <Pressable onClick={() => input.current?.click()} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <Avatar src={draft.avatar} name={draft.name} size={56} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-medium">{s.collections.avatar}</span>
+          <span className="block truncate text-meta text-fg-3">{s.collections.avatarHint}</span>
+        </span>
+      </Pressable>
+      {draft.avatar && <Button variant="ghost" size="sm" icon={X} aria-label={s.collections.removeAvatar} onClick={() => onChange({ avatar: null, file: null })} />}
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        hidden
+        onChange={(event) => {
+          pick(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+function Details({
+  draft,
+  edit,
+  onChange,
+  onPick,
+  onDelete,
+}: {
+  draft: Draft;
+  edit: boolean;
+  onChange: (patch: Partial<Draft>) => void;
+  onPick: () => void;
+  onDelete: () => void;
+}) {
+  const { s } = useI18n();
+  const count = draft.modules.length;
+  return (
+    <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
+      <AvatarPicker draft={draft} onChange={onChange} />
+      <TextField label={s.collections.name} value={draft.name} onChange={(name) => onChange({ name })} placeholder={s.collections.namePlaceholder} maxLength={64} />
+      <TextArea
+        label={s.collections.description}
+        value={draft.description}
+        onChange={(description) => onChange({ description })}
+        placeholder={s.collections.descriptionPlaceholder}
+        maxLength={500}
+      />
+      <div className="flex items-center gap-3 rounded-md bg-surface p-3 surface-ring">
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-medium">{s.collections.public}</p>
+          <p className="text-meta text-fg-3">{draft.public ? s.collections.publicHint : s.collections.privateHint}</p>
+        </div>
+        <Switch checked={draft.public} onChange={(value) => onChange({ public: value })} label={s.collections.public} />
+      </div>
+      <Pressable onClick={onPick} className="flex w-full items-center gap-3 rounded-md bg-surface p-3 text-left surface-ring">
+        <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-3">
+          <Layers size={18} strokeWidth={1.75} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-medium">{s.common.modules}</span>
+          <span className={cn("block truncate text-meta", count ? "text-fg-3 tabular-nums" : "text-fg-2")}>{count ? s.common.moduleCount(count) : s.collections.pickHint}</span>
+        </span>
+        <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
+      </Pressable>
+      {edit && (
+        <Button variant="danger" icon={Trash2} block onClick={onDelete} className="mt-4">
+          {s.collections.delete}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+const sameIds = (a: ModuleCard[], b: ModuleCard[]) => a.length === b.length && a.every((module, index) => module.id === b[index]?.id);
+
+export function CollectionSheet({ open, onClose, collection, modules, start = "details", onSaved, onDeleted }: Props) {
+  const { s } = useI18n();
+  const client = useQueryClient();
+  const initial = (): Draft => ({
+    name: collection?.name ?? "",
+    description: collection?.description ?? "",
+    public: collection?.public ?? true,
+    modules: collection?.modules ?? modules ?? [],
+    avatar: collection?.avatar ?? null,
+    file: null,
+  });
+  const [draft, setDraft] = useState(initial);
+  const [stage, setStage] = useState<Stage>(start);
+  const [shown, setShown] = useState(open);
+  if (open !== shown) {
+    setShown(open);
+    if (open) {
+      setDraft(initial());
+      setStage(start);
+    }
+  }
+
+  const refresh = (saved: CollectionDetail) => {
+    client.setQueryData(["collection", saved.id], saved);
+    client.invalidateQueries({ queryKey: ["collection", saved.id, "history"] });
+    client.invalidateQueries({ queryKey: ["collections"] });
+    client.invalidateQueries({ queryKey: ["search"] });
+  };
+
+  const save = useMutation({
+    mutationFn: async (value: Draft) => {
+      const body = {
+        name: value.name.trim(),
+        description: value.description.trim(),
+        public: value.public,
+      };
+      if (!collection) {
+        const created = await api.createCollection({
+          ...body,
+          modules: value.modules.map((module) => module.id),
+        });
+        return value.file
+          ? api.setAvatar(created.id, value.file).catch(() => {
+              haptic("error");
+              return created;
+            })
+          : created;
+      }
+      const patch = Object.fromEntries(Object.entries(body).filter(([key, next]) => collection[key as keyof typeof body] !== next));
+      if (Object.keys(patch).length) await api.editCollection(collection.id, patch);
+      const before = new Set(collection.modules.map((module) => module.id));
+      const after = new Set(value.modules.map((module) => module.id));
+      for (const module of value.modules) if (!before.has(module.id)) await api.collect(collection.id, module.id, true);
+      for (const module of collection.modules) if (!after.has(module.id)) await api.collect(collection.id, module.id, false);
+      if (value.file) await api.setAvatar(collection.id, value.file);
+      else if (!value.avatar && collection.avatar) await api.removeAvatar(collection.id);
+      return api.collection(collection.id);
+    },
+    onSuccess: (saved) => {
+      haptic("success");
+      refresh(saved);
+      onClose();
+      onSaved?.(saved);
+    },
+    onError: () => {
+      if (collection) client.invalidateQueries({ queryKey: ["collection", collection.id] });
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteCollection(id),
+    onSuccess: (_, id) => {
+      haptic("success");
+      client.removeQueries({ queryKey: ["collection", id] });
+      client.setQueriesData<Collection[]>({ queryKey: ["collections"] }, (list) => list?.filter((item) => item.id !== id));
+      client.invalidateQueries({ queryKey: ["collections"] });
+      client.invalidateQueries({ queryKey: ["search"] });
+      onClose();
+      onDeleted?.();
+    },
+  });
+
+  const name = draft.name.trim();
+  const ready = Boolean(name) && draft.modules.length > 0;
+  const unchanged =
+    collection &&
+    name === collection.name &&
+    draft.description.trim() === collection.description &&
+    draft.public === collection.public &&
+    draft.avatar === collection.avatar &&
+    sameIds(draft.modules, collection.modules);
+  const busy = save.isPending || remove.isPending;
+  const forward = stage === "modules";
+
+  const toggle = (module: ModuleCard) =>
+    setDraft((value) => ({
+      ...value,
+      modules: value.modules.some((item) => item.id === module.id) ? value.modules.filter((item) => item.id !== module.id) : [...value.modules, module],
+    }));
+
+  const deleteCollection = () => collection && remove.mutate(collection.id);
+
+  const title = stage === "modules" ? s.collections.pick : collection ? s.collections.editCollection : s.collections.newCollection;
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      tall
+      head={<Head title={title} onBack={stage === "modules" && start === "details" ? () => setStage("details") : undefined} />}
+      footer={
+        <Button variant="primary" block disabled={!ready || busy || unchanged} onClick={() => save.mutate(draft)}>
+          {save.isPending ? <Loader2 size={20} strokeWidth={2} aria-label={s.common.save} className="animate-spin" /> : collection ? s.common.save : s.common.create}
+        </Button>
+      }
+    >
+      <AnimatePresence initial={false} custom={forward}>
+        <motion.div
+          key={stage}
+          custom={forward}
+          variants={slide}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={tween(duration.slow)}
+          className="absolute inset-0 flex flex-col"
+        >
+          {stage === "details" ? (
+            <Details
+              draft={draft}
+              edit={Boolean(collection)}
+              onChange={(patch) => setDraft((value) => ({ ...value, ...patch }))}
+              onPick={() => setStage("modules")}
+              onDelete={deleteCollection}
+            />
+          ) : (
+            <ModulePicker selected={draft.modules} onToggle={toggle} />
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </Sheet>
+  );
+}
+
+type CollectProps = { module: ModuleCard; open: boolean; onClose: () => void };
+
+export function CollectSheet({ module, open, onClose }: CollectProps) {
+  const { s } = useI18n();
+  const client = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const key = ["collections", "mine", module.id];
+  const mine = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const found = await api.myCollections(module.id);
+      await preload(found.map((item) => item.avatar));
+      return found;
+    },
+    enabled: open,
+  });
+  const collect = useMutation({
+    mutationFn: ({ item, add }: { item: Collection; add: boolean }) => api.collect(item.id, module.id, add),
+    onMutate: ({ item, add }) => {
+      haptic("light");
+      void client.cancelQueries({ queryKey: key });
+      client.setQueryData<Collection[]>(key, (list) => list?.map((entry) => (entry.id === item.id ? { ...entry, has: add, size: entry.size + (add ? 1 : -1) } : entry)));
+    },
+    onSuccess: (_, { item }) => {
+      client.invalidateQueries({ queryKey: ["collection", item.id] });
+      client.invalidateQueries({
+        queryKey: ["collections"],
+        predicate: (query) => query.queryKey[2] !== module.id,
+      });
+    },
+    onError: (_, { item, add }) =>
+      client.setQueryData<Collection[]>(key, (list) => list?.map((entry) => (entry.id === item.id ? { ...entry, has: !add, size: entry.size + (add ? -1 : 1) } : entry))),
+  });
+
+  return (
+    <>
+      <Sheet open={open && !creating} onClose={onClose} title={s.module.toCollection}>
+        <div className="grid grid-cols-1 gap-1">
+          <ListRow
+            onClick={() => setCreating(true)}
+            leading={
+              <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg surface-ring">
+                <Plus size={20} strokeWidth={2} aria-hidden />
+              </span>
+            }
+            className="px-2"
+          >
+            <span className="font-medium">{s.collections.newCollection}</span>
+          </ListRow>
+          {mine.isPending && <Pending className="min-h-28" />}
+          {mine.data?.map((item) => (
+            <ListRow
+              key={item.id}
+              role="checkbox"
+              aria-checked={item.has}
+              disabled={collect.isPending && collect.variables?.item.id === item.id}
+              onClick={() => collect.mutate({ item, add: !item.has })}
+              leading={<Cover src={item.avatar} size={40} />}
+              trailing={<Tick on={item.has} />}
+              className="min-h-14 px-2 disabled:opacity-100"
+            >
+              <span className="block truncate font-medium">{item.name}</span>
+              <span className="block truncate text-meta text-fg-3 tabular-nums">
+                {s.common.moduleCount(item.size)}
+                {!item.public && ` · ${s.collections.private}`}
+              </span>
+            </ListRow>
+          ))}
+        </div>
+      </Sheet>
+      <CollectionSheet
+        open={open && creating}
+        onClose={() => {
+          setCreating(false);
+          onClose();
+        }}
+        modules={[module]}
+        onSaved={() => client.invalidateQueries({ queryKey: key })}
+      />
+    </>
+  );
+}

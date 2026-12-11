@@ -1,0 +1,70 @@
+import { strings } from "@/i18n/define";
+
+export const banned = strings(
+  {
+    title: "You are banned in FHeta",
+    reason: "Reason",
+    noReason: "No reason provided",
+    date: "Date",
+    hint: "If you believe the ban was made in error, message the developer",
+    contact: "Message @Fixyres",
+  },
+  {
+    ru: {
+      title: "Ты забанен в FHeta",
+      reason: "Причина",
+      noReason: "Причина не указана",
+      date: "Дата",
+      hint: "Если считаешь, что бан выдан по ошибке, напиши разработчику",
+      contact: "Написать @Fixyres",
+    },
+    uk: {
+      title: "Тебе заблоковано у FHeta",
+      reason: "Причина",
+      noReason: "Причину не вказано",
+      date: "Дата",
+      hint: "Якщо вважаєш, що бан видано помилково, напиши розробнику",
+      contact: "Написати @Fixyres",
+    },
+    de: {
+      title: "Du bist in FHeta gesperrt",
+      reason: "Grund",
+      noReason: "Kein Grund angegeben",
+      date: "Datum",
+      hint: "Wenn du glaubst, dass die Sperre ein Fehler ist, schreib dem Entwickler",
+      contact: "@Fixyres schreiben",
+    },
+    fr: {
+      title: "Vous êtes banni de FHeta",
+      reason: "Raison",
+      noReason: "Aucune raison indiquée",
+      date: "Date",
+      hint: "Si vous pensez que le bannissement est une erreur, écrivez au développeur",
+      contact: "Écrire à @Fixyres",
+    },
+    ja: {
+      title: "FHeta でBANされています",
+      reason: "理由",
+      noReason: "理由は指定されていません",
+      date: "日時",
+      hint: "BANが誤りだと思う場合は、開発者に連絡してください",
+      contact: "@Fixyres に連絡",
+    },
+    uz: {
+      title: "Siz FHeta da bloklangansiz",
+      reason: "Sabab",
+      noReason: "Sabab ko'rsatilmagan",
+      date: "Sana",
+      hint: "Agar blok xato deb hisoblasangiz, dasturchiga yozing",
+      contact: "@Fixyres ga yozish",
+    },
+    kk: {
+      title: "Сіз FHeta-да бұғатталдыңыз",
+      reason: "Себеп",
+      noReason: "Себеп көрсетілмеген",
+      date: "Күні",
+      hint: "Бұғаттау қате деп ойласаңыз, әзірлеушіге жазыңыз",
+      contact: "@Fixyres-ке жазу",
+    },
+  },
+);

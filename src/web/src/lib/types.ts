@@ -1,0 +1,158 @@
+export type Platform = "heroku" | "ataraxia";
+export type Vote = "like" | "dislike";
+export type Sort = "popular" | "new" | "updated";
+
+export type Kind = "modules" | "all" | "collections";
+export type Localized = Record<string, string>;
+
+type Person = { name: string | null; username: string | null; photo: string | null };
+
+export type Me = {
+  name: string;
+  username: string | null;
+  photo: string | null;
+  lang: "ua" | "ru" | "en" | "de" | "fr" | "jp" | "uz" | "kz" | null;
+  platform: Platform | null;
+  connected: boolean;
+  admin: boolean;
+  bot: string;
+  repo: string | null;
+  userbot: { prefix: string; bot: string | null } | null;
+  installed: string[];
+};
+
+type Command = { name: string; inline: boolean; description: Localized };
+
+type Coauthor = { username: string; kind: "user" | "channel"; name: string | null; photo: string | null; repo: string | null };
+
+export type ModuleCard = {
+  id: string;
+  name: string;
+  author: string | null;
+  owner: (Person & { repo: string }) | null;
+  coauthors: Coauthor[];
+  version: string | null;
+  description: Localized;
+  commands: Command[];
+  placeholders: { name: string; description: string | null }[];
+  icon: string | null;
+  banner: string | null;
+  banner_size: [number, number] | null;
+  platform: Platform;
+  official: boolean;
+  likes: number;
+  dislikes: number;
+  install_url: string;
+};
+
+export type ModuleDetail = ModuleCard & { repo: string; path: string; revision: string; updated_at: string };
+
+export type Rating = { likes: number; dislikes: number; my_vote: Vote | null };
+
+export type Revision = { revision: string; created_at: string };
+
+export type HighlightedSource = Revision & { lines: string[] };
+
+type DiffLine = { kind: "context" | "added" | "removed"; old: number | null; new: number | null; html: string };
+
+export type Diff = { from_revision: string; to_revision: string; hunks: { header: string; lines: DiffLine[] }[] };
+
+export type Comment = {
+  id: number;
+  parent_id: number | null;
+  root_id: number | null;
+  body: string;
+  deleted: boolean;
+  likes: number;
+  dislikes: number;
+  my_vote: Vote | null;
+  mine: boolean;
+  author: (Person & { repo: string | null }) | null;
+  created_at: string;
+  edited_at: string | null;
+};
+
+export type Thread = Comment & { replies: Comment[] };
+
+export type CommentPage = { total: number; more: boolean; items: Thread[] };
+
+export type CommentTarget = { kind: "module" | "collection"; id: string };
+
+export type Collection = {
+  id: string;
+  name: string;
+  description: string;
+  public: boolean;
+  likes: number;
+  dislikes: number;
+  my_vote: Vote | null;
+  has: boolean;
+  mine: boolean;
+  size: number;
+  avatar: string | null;
+  owner: Person & { repo: string | null };
+  updated_at: string;
+};
+
+export type CollectionDetail = Collection & { modules: ModuleCard[] };
+
+export type CollectionEvent = {
+  id: number;
+  kind: "created" | "renamed" | "described" | "avatar_set" | "avatar_removed" | "public" | "private" | "module_added" | "module_removed";
+  module_id: string | null;
+  detail: string | null;
+  at: string;
+};
+
+export type DeveloperProfile = Person & { repo: string; modules: ModuleCard[]; collections: Collection[] };
+
+type FoundCollection = Collection & { modules: { id: string; name: string; author: string | null }[] };
+
+export type SearchResult = {
+  query: string;
+  mode: "author" | "semantic" | "text";
+  collections: FoundCollection[];
+  results: ModuleCard[];
+};
+
+export type InstallStatus = { id: number; module_id: string; action: "install" | "uninstall"; status: "queued" | "sent" | "installed" | "removed" | "failed"; detail: string | null };
+
+type Review = {
+  id: number;
+  path: string;
+  name: string | null;
+  author: string | null;
+  status: "pending" | "deciding" | "accepted" | "rejected";
+  reason: string | null;
+  created_at: string;
+  decided_at: string | null;
+};
+
+export type Developer = {
+  repo: string | null;
+  modules: (ModuleCard & { installs: number })[];
+  reviews: Review[];
+};
+
+export type Metric = "installs" | "views" | "likes" | "dislikes" | "comments";
+
+export type Period = "7" | "30" | "90" | "365";
+
+type Bucket = Record<Metric, number> & { day: string };
+
+export type Stats = { unit: "day" | "week" | "month"; current: Bucket[]; previous: Bucket[] };
+
+type BindStatus = "pending" | "approved" | "rejected" | "cancelled" | "replaced" | "revoked";
+
+export type BindRequest = {
+  id: number;
+  repo: string;
+  url: string;
+  status: BindStatus;
+  reason: string | null;
+  created_at: string;
+  decided_at: string | null;
+  ended_at: string | null;
+};
+
+export type MyBind = { binding: BindRequest | null; pending: BindRequest | null; latest: BindRequest | null };

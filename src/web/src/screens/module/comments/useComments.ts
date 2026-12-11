@@ -1,0 +1,134 @@
+import { type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "@/lib/api";
+import { commentsOptions, useMe } from "@/lib/queries";
+import { cast } from "@/lib/rating";
+import { haptic } from "@/lib/telegram";
+import type { Comment, CommentPage, CommentTarget, Thread, Vote } from "@/lib/types";
+import { ancestors, prune } from "@/screens/module/comments/tree";
+
+type Pages = InfiniteData<CommentPage, number>;
+
+const holds = (thread: Thread, id: number) => thread.id === id || thread.replies.some((reply) => reply.id === id);
+
+const change = (thread: Thread, id: number, apply: (comment: Comment) => Comment): Thread =>
+  thread.id === id
+    ? { ...thread, ...apply(thread), replies: thread.replies }
+    : {
+        ...thread,
+        replies: thread.replies.map((reply) => (reply.id === id ? apply(reply) : reply)),
+      };
+
+export function useComments(target: CommentTarget) {
+  const client = useQueryClient();
+  const me = useMe();
+  const options = commentsOptions(target);
+  const key = options.queryKey;
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+  const [fresh, setFresh] = useState<number | null>(null);
+
+  const query = useInfiniteQuery(options);
+
+  const patch = (update: (threads: Thread[], page: number) => Thread[], delta = 0) =>
+    client.setQueryData<Pages>(
+      key,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page, index) => ({
+            ...page,
+            total: page.total + delta,
+            items: update(page.items, index),
+          })),
+        },
+    );
+
+  const edit = (target: number, apply: (comment: Comment) => Comment) =>
+    patch((threads) => threads.map((thread) => (holds(thread, target) ? change(thread, target, apply) : thread)));
+
+  const threads = () => client.getQueryData<Pages>(key)?.pages.flatMap((page) => page.items) ?? [];
+
+  const send = useMutation({
+    mutationFn: ({ body, parent }: { body: string; parent: Comment | null }) => api.comment(target, { body, parent_id: parent?.id ?? null }),
+    onSuccess: (created, { parent }) => {
+      haptic("success");
+      setReplyTo(null);
+      setFresh(created.id);
+      if (!parent) {
+        patch((items, index) => (index === 0 ? [{ ...created, parent_id: null, root_id: null, replies: [] }, ...items] : items), 1);
+        return;
+      }
+      const thread = threads().find((item) => holds(item, parent.id));
+      if (!thread) return void query.refetch();
+      const reply = { ...created, parent_id: parent.id, root_id: thread.id };
+      setOpen((value) => new Set([...value, parent.id, ...ancestors(thread, parent.id)]));
+      patch((items) => items.map((item) => (item.id === thread.id ? { ...item, replies: [...item.replies, reply] } : item)), 1);
+    },
+  });
+
+  const vote = async (comment: Comment, value: Vote) => {
+    haptic("light");
+    const before = {
+      likes: comment.likes,
+      dislikes: comment.dislikes,
+      my_vote: comment.my_vote,
+    };
+    const next = cast(before, value);
+    edit(comment.id, (item) => ({ ...item, ...next }));
+    try {
+      const saved = await api.rateComment(comment.id, next.my_vote);
+      edit(comment.id, (item) => ({ ...item, ...saved }));
+    } catch {
+      edit(comment.id, (item) => ({ ...item, ...before }));
+      haptic("error");
+    }
+  };
+
+  const save = useMutation({
+    mutationFn: ({ target, body }: { target: number; body: string }) => api.editComment(target, body),
+    onSuccess: (saved) => {
+      haptic("success");
+      edit(saved.id, (item) => ({
+        ...item,
+        body: saved.body,
+        edited_at: saved.edited_at,
+      }));
+    },
+  });
+
+  const remove = (comment: Comment) =>
+    api.deleteComment(comment.id).then(
+      () => {
+        haptic("success");
+        setReplyTo((current) => (current?.id === comment.id ? null : current));
+        edit(comment.id, (item) => ({
+          ...item,
+          deleted: true,
+          body: "",
+          author: null,
+          likes: 0,
+          dislikes: 0,
+          my_vote: null,
+        }));
+        patch((items) => items.flatMap((thread) => (holds(thread, comment.id) ? (prune(thread) ?? []) : [thread])), -1);
+      },
+      () => haptic("error"),
+    );
+
+  return {
+    query,
+    admin: Boolean(me.data?.admin),
+    replyTo,
+    setReplyTo,
+    open,
+    expand: (target: number) => setOpen((value) => new Set([...value, target])),
+    fresh,
+    send,
+    save,
+    vote,
+    remove,
+  };
+}
+
+export type CommentsState = ReturnType<typeof useComments>;
