@@ -97,7 +97,6 @@ export function ModulePicker({ selected, onToggle }: Props) {
       await preload(items.slice(0, 12).map((item) => item.icon));
       return items;
     },
-    enabled: !query,
   });
   const search = useQuery({
     queryKey: ["search", query, platform],
@@ -109,8 +108,11 @@ export function ModulePicker({ selected, onToggle }: Props) {
     enabled: Boolean(query),
     placeholderData: keepPreviousData,
   });
-  const active = query ? search : popular;
-  const items = query ? search.data?.results : popular.data;
+  const [showing, setShowing] = useState(false);
+  const found = query && search.isSuccess && (showing || !search.isPlaceholderData) ? search.data.results : undefined;
+  if (Boolean(found) !== showing) setShowing(Boolean(found));
+  const active = query && search.isError ? search : popular;
+  const items = found ?? popular.data;
   const picked = new Set(selected.map((module) => module.id));
   const latest = useRef(onToggle);
   latest.current = onToggle;
@@ -125,19 +127,19 @@ export function ModulePicker({ selected, onToggle }: Props) {
         <SearchField value={input} onChange={setInput} placeholder={s.collections.searchModules} clearLabel={s.common.cancel} />
         <Chips selected={selected} onToggle={toggle} />
       </div>
-      <div className="no-scrollbar mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-        <h3 className="mb-1 text-meta font-semibold text-fg-3">{query ? s.collections.results : s.collections.popularModules}</h3>
-        {active.isPending && <Pending />}
+      <div className="no-scrollbar mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
+        {!found && active.isPending && <Pending />}
         {active.isError && <Failure error={active.error} onRetry={() => active.refetch()} />}
-        {items &&
+        {!active.isError &&
+          items &&
           (items.length ? (
-            <Dim busy={Boolean(query) && search.isPlaceholderData} className="-mx-3 grid grid-cols-1">
+            <Dim busy={found ? search.isPlaceholderData : Boolean(query)} className="-mx-3 grid grid-cols-1">
               {items.map((module) => (
                 <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={toggle} />
               ))}
             </Dim>
           ) : (
-            <EmptyState icon={SearchX} title={s.common.nothing} hint={s.common.nothingHint} className="min-h-40" />
+            <EmptyState icon={SearchX} title={s.common.nothing} hint={s.common.nothingHint} className="min-h-40 flex-1" />
           ))}
       </div>
     </>
