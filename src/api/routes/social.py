@@ -53,11 +53,11 @@ def _text(value: str) -> str:
     return text
 
 
-async def _own_comment(svc: ServicesDep, user: dict[str, Any], comment_id: int) -> None:
+async def _own_comment(svc: ServicesDep, user: dict[str, Any], comment_id: int, admin: bool) -> None:
     owner = await svc.social.comment_owner(comment_id)
     if owner is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "comment not found")
-    if owner != user["uid"] and user["tg_id"] not in svc.settings.admin_ids:
+    if owner != user["uid"] and not (admin and user["tg_id"] in svc.settings.admin_ids):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not yours")
 
 
@@ -120,14 +120,14 @@ async def add_collection_comment(svc: ServicesDep, user: CurrentUser, cid: Colle
 
 @router.patch("/comments/{comment_id}")
 async def edit_comment(svc: ServicesDep, user: CurrentUser, comment_id: CommentId, body: CommentEdit) -> dict:
-    await _own_comment(svc, user, comment_id)
+    await _own_comment(svc, user, comment_id, False)
     await svc.social.edit_comment(comment_id, _text(body.body))
     return await svc.social.comment(comment_id, user["uid"])
 
 
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_comment(svc: ServicesDep, user: CurrentUser, comment_id: CommentId) -> None:
-    await _own_comment(svc, user, comment_id)
+    await _own_comment(svc, user, comment_id, True)
     await svc.social.delete_comment(comment_id)
 
 

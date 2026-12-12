@@ -46,15 +46,17 @@ export function CommentSheets({ target, onClose, state }: { target: Comment | nu
     <>
       <Sheet open={Boolean(target)} onClose={onClose}>
         <div className="grid grid-cols-1 gap-1">
-          <ListRow
-            icon={Pencil}
-            onClick={() => {
-              onClose();
-              if (shown) setEditing({ comment: shown, open: true });
-            }}
-          >
-            {s.common.edit}
-          </ListRow>
+          {shown?.mine && (
+            <ListRow
+              icon={Pencil}
+              onClick={() => {
+                onClose();
+                setEditing({ comment: shown, open: true });
+              }}
+            >
+              {s.common.edit}
+            </ListRow>
+          )}
           <ListRow
             icon={Trash2}
             danger
