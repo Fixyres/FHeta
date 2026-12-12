@@ -314,6 +314,7 @@ create table if not exists user_modules (
     uid bytea not null references users (uid) on delete cascade,
     module_id text not null references modules (id) on delete cascade,
     synced_at timestamptz not null default now(),
+    revision text,
     primary key (uid, module_id)
 );
 

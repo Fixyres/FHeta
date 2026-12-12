@@ -19,6 +19,8 @@ export type Me = {
   repo: string | null;
   userbot: { prefix: string; bot: string | null } | null;
   installed: string[];
+  outdated: string[];
+  revisions: Record<string, string>;
 };
 
 type Command = { name: string; inline: boolean; description: Localized };

@@ -123,7 +123,7 @@ export const api = {
   editComment: (id: number, body: string) => request<Comment>(`/comments/${id}`, { method: "PATCH", body: { body } }),
   deleteComment: (id: number) => request<null>(`/comments/${id}`, { method: "DELETE" }),
   rateComment: (id: number, value: Vote | null) => vote(`/comments/${id}/rating`, value),
-  install: (body: { module_id: string } | { collection_id: string }) =>
+  install: (body: { module_id: string; revision?: string } | { collection_id: string }) =>
     request<{ ids: number[] }>("/me/installs", { method: "POST", body }),
   uninstall: (module_id: string) =>
     request<{ ids: number[] }>("/me/installs", { method: "POST", body: { module_id, action: "uninstall" } }),

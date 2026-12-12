@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CircleAlert, Download, LoaderCircle, type LucideIcon, Trash2 } from "lucide-react";
+import { Check, CircleAlert, Download, LoaderCircle, type LucideIcon, RefreshCw, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
@@ -12,9 +12,9 @@ import { haptic } from "@/lib/telegram";
 import type { InstallStatus, Me } from "@/lib/types";
 import { Button } from "@/ui/Button";
 
-type Target = { module_id: string } | { collection_id: string };
+type Target = { module_id: string; revision?: string } | { collection_id: string };
 
-type Phase = "idle" | "installing" | "installed" | "failed" | "remove" | "removing" | "removed";
+type Phase = "idle" | "update" | "installing" | "installed" | "failed" | "remove" | "removing" | "removed";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -41,6 +41,7 @@ function reason(detail: string | null | undefined, removing = false) {
 
 const icons: Record<Phase, LucideIcon> = {
   idle: Download,
+  update: RefreshCw,
   installing: LoaderCircle,
   installed: Check,
   failed: CircleAlert,
@@ -55,8 +56,11 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   const client = useQueryClient();
   const [state, setPhase] = useState<Phase>("idle");
   const removable = "module_id" in target ? target.module_id : null;
+  const pinned = "module_id" in target ? target.revision : undefined;
   const synced = modules.length > 0 && modules.every((id) => me.data?.installed.includes(id));
-  const phase = state === "idle" && synced ? (removable ? "remove" : "installed") : state;
+  const outdated = modules.some((id) => me.data?.outdated.includes(id));
+  const resting = pinned ? (removable && me.data?.revisions[removable] === pinned ? "installed" : "idle") : outdated ? "update" : removable ? "remove" : "installed";
+  const phase = state === "idle" && (synced || pinned) ? resting : state;
   const [problem, setProblem] = useState("");
   const [connecting, setConnecting] = useState(false);
   const mounted = useRef(true);
@@ -84,7 +88,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   };
 
   const start = () => {
-    if (phase === "idle") return run(install);
+    if (phase === "idle" || phase === "update") return run(install);
     if (phase === "remove" && removable) return run(() => uninstall(removable));
   };
 
@@ -130,7 +134,17 @@ export function InstallButton({ target, modules, label, done }: { target: Target
       } else {
         haptic("success");
         setPhase("installed");
-        client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: [...new Set([...value.installed, ...modules])] });
+        client.setQueryData<Me>(
+          ["me"],
+          (value) =>
+            value && {
+              ...value,
+              installed: [...new Set([...value.installed, ...modules])],
+              outdated: value.outdated.filter((id) => !modules.includes(id)),
+              revisions: removable && pinned ? { ...value.revisions, [removable]: pinned } : value.revisions,
+            },
+        );
+        void client.invalidateQueries({ queryKey: ["me"] });
         if (removable) settle();
       }
     } catch (error) {
@@ -161,6 +175,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
 
   const text = {
     idle: label,
+    update: s.module.update,
     installing: s.module.installing,
     installed: done,
     failed: problem,
@@ -177,7 +192,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
         variant={
           phase === "installed" || phase === "removed"
             ? "secondary"
-            : phase === "remove" || phase === "removing" || (phase === "failed" && synced)
+            : phase === "remove" || phase === "removing" || (phase === "failed" && synced && !outdated && !pinned)
               ? "danger"
               : "primary"
         }

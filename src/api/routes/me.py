@@ -40,6 +40,11 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
         tried is None or datetime.now(UTC) - tried > timedelta(seconds=svc.settings.profiles_fresh)
     ):
         user |= await svc.profiles.refresh(user["uid"], user["tg_id"], user["photo"], user["photo_id"]) or {}
+    rows = await svc.db.fetch(
+        "select u.module_id, u.revision, u.revision <> m.revision as outdated from user_modules u "
+        "join modules m on m.id = u.module_id where u.uid = %s",
+        user["uid"],
+    )
     return {
         "name": user["name"],
         "username": user["username"],
@@ -51,10 +56,9 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
         "bot": svc.settings.bot_username,
         "repo": ((await svc.bindings.binding(user["uid"])) or {}).get("repo"),
         "userbot": {"prefix": user["prefix"], "bot": user["inline_bot"]} if user["prefix"] else None,
-        "installed": [
-            row["module_id"]
-            for row in await svc.db.fetch("select module_id from user_modules where uid = %s", user["uid"])
-        ],
+        "installed": [row["module_id"] for row in rows],
+        "outdated": [row["module_id"] for row in rows if row["outdated"]],
+        "revisions": {row["module_id"]: row["revision"] for row in rows if row["revision"]},
     }
 
 
@@ -97,6 +101,7 @@ async def set_modules(svc: ServicesDep, user: CurrentUser, body: LoadedRequest) 
 class InstallRequest(BaseModel):
     module_id: Annotated[str | None, Field(pattern=r"^[a-z2-7]{12}$")] = None
     collection_id: Annotated[str | None, Field(pattern=r"^[a-z2-7]{10}$")] = None
+    revision: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None
     done: bool = False
     action: installs.Action = "install"
 
@@ -105,6 +110,8 @@ class InstallRequest(BaseModel):
 async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> dict:
     if (body.module_id is None) == (body.collection_id is None) or (body.done and body.module_id is None):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "give module_id or collection_id")
+    if body.revision and (body.module_id is None or body.done or body.action == "uninstall"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "revision needs one module_id")
     if body.action == "uninstall" and (body.module_id is None or body.done):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "uninstall takes one module_id")
     if not svc.writes.allow(f"install:{user['uid'].hex()}"):
@@ -116,6 +123,14 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> 
         modules = found["modules"]
     else:
         modules = [await _module(svc, body.module_id)]
+    if body.revision:
+        if not await svc.db.fetchval(
+            "select exists (select 1 from revisions where module_id = %s and sha256 = %s)",
+            body.module_id,
+            body.revision,
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "revision not found")
+        modules = [modules[0] | {"revision": body.revision}]
     if body.done:
         await svc.db.execute(
             "insert into installs (uid, module_id, revision, via, status, done_at) "
@@ -124,7 +139,7 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> 
             modules[0]["id"],
             modules[0]["revision"],
         )
-        await installs.remember(svc.db, user["uid"], [modules[0]["id"]])
+        await installs.remember(svc.db, user["uid"], {modules[0]["id"]: modules[0]["revision"]})
         return {"ids": [], "skipped": 0}
     if user["via"] != "app":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "installs are queued from the app")

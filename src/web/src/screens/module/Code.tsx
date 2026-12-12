@@ -2,11 +2,13 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronRight, Copy, Download, FileCode, GitCompare } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
+import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { idle } from "@/lib/idle";
+import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { ModuleDetail } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
@@ -167,6 +169,11 @@ export function Changes({ id, revision }: { id: string; revision?: string }) {
   const lines = diff.data.lines;
   return (
     <>
+      {revision && (
+        <div className="mb-3">
+          <InstallButton target={{ module_id: id, revision }} modules={[id]} label={s.module.pick} done={s.module.picked} />
+        </div>
+      )}
       <Meta left={`${short(diff.data.from_revision)} → ${short(diff.data.to_revision)}`} />
       {lines.length ? <Table lines={lines} columns={2} /> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
     </>
@@ -176,6 +183,7 @@ export function Changes({ id, revision }: { id: string; revision?: string }) {
 export function History({ id, onPick }: { id: string; onPick: (revision: string) => void }) {
   const { s, ago } = useI18n();
   const revisions = useQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) });
+  const mine = useMe().data?.revisions[id];
   if (revisions.isPending) return <Pending />;
   if (revisions.isError) return <Failure error={revisions.error} onRetry={() => revisions.refetch()} />;
   return (
@@ -187,6 +195,7 @@ export function History({ id, onPick }: { id: string; onPick: (revision: string)
           className="flex min-h-12 w-full items-center gap-3 rounded-md bg-surface px-3 text-left surface-ring"
         >
           <span className="min-w-0 flex-1 truncate font-mono text-meta tabular-nums">{short(item.revision)}</span>
+          {item.revision === mine && <Badge>{s.module.yours}</Badge>}
           {index === 0 && <Badge>{s.module.current}</Badge>}
           <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(item.created_at)}</span>
           <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />

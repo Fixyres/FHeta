@@ -69,7 +69,7 @@ async def finish(db: Database, uid: bytes, install_id: int, result: Result, deps
     row = await db.fetchrow(
         "update installs set status = case when not %s then 'failed' when action = 'uninstall' then 'removed' "
         "else 'installed' end, detail = %s, done_at = now() "
-        "where id = %s and uid = %s and status in ('queued', 'sent') returning module_id, action",
+        "where id = %s and uid = %s and status in ('queued', 'sent') returning module_id, revision, action",
         done,
         detail,
         install_id,
@@ -78,7 +78,7 @@ async def finish(db: Database, uid: bytes, install_id: int, result: Result, deps
     if row and done and row["action"] == "uninstall":
         await db.execute("delete from user_modules where uid = %s and module_id = %s", uid, row["module_id"])
     elif row and done:
-        await remember(db, uid, [row["module_id"]])
+        await remember(db, uid, {row["module_id"]: row["revision"]})
     return row is not None
 
 
@@ -140,17 +140,20 @@ class Hub:
                 del self.waiters[key]
 
 
-async def remember(db: Database, uid: bytes, module_ids: list[str]) -> None:
+async def remember(db: Database, uid: bytes, versions: dict[str, str | None]) -> None:
     await db.execute(
-        "insert into user_modules (uid, module_id) select %s, unnest(%s::text[]) on conflict do nothing",
+        "insert into user_modules (uid, module_id, revision) select %s, * from unnest(%s::text[], %s::text[]) "
+        "on conflict (uid, module_id) do update set revision = excluded.revision, synced_at = now()",
         uid,
-        module_ids,
+        list(versions),
+        list(versions.values()),
     )
 
 
 async def sync(db: Database, uid: bytes, loaded: list[dict[str, Any]]) -> list[str]:
     shas = [m["sha256"] for m in loaded if m.get("sha256")]
     direct: list[str] = []
+    pinned: list[str] = []
     repos: list[str] = []
     rests: list[str] = []
     names: list[str] = []
@@ -158,6 +161,8 @@ async def sync(db: Database, uid: bytes, loaded: list[dict[str, Any]]) -> list[s
         origin = item.get("origin") or ""
         if found := re.search(r"/v1/modules/([a-z2-7]{12})/source", origin):
             direct.append(found.group(1))
+            if found := re.search(r"[?&]revision=([0-9a-f]{64})", origin):
+                pinned.append(found.group(1))
         elif found := re.match(
             r"https?://(?:raw\.githubusercontent\.com/([^/]+/[^/]+)/|github\.com/([^/]+/[^/]+)/(?:raw|blob)/)(.+)",
             origin.split("?")[0],
@@ -180,6 +185,14 @@ async def sync(db: Database, uid: bytes, loaded: list[dict[str, Any]]) -> list[s
         names,
     )
     ids = [row["id"] for row in rows]
+    known = await db.fetch(
+        "select module_id, sha256 from revisions where module_id = any(%s) and (sha256 = any(%s) or sha256 = any(%s)) "
+        "order by sha256 = any(%s)",
+        ids,
+        shas,
+        pinned,
+        shas,
+    )
     await db.execute("delete from user_modules where uid = %s and not (module_id = any(%s))", uid, ids)
-    await remember(db, uid, ids)
+    await remember(db, uid, dict.fromkeys(ids) | {row["module_id"]: row["sha256"] for row in known})
     return ids
