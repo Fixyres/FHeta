@@ -19,12 +19,12 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
   const description = text(module.description);
   const author = useByline(module);
   const client = useQueryClient();
-  const installed = useMe().data?.installed.includes(module.id);
+  const installed = useMe((me) => me.installed.includes(module.id)).data;
   return (
     <Pressable
       onPointerDown={() => void warmModule(client, module.id)}
       onClick={() => void open(client, { name: "module", id: module.id })}
-      className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"
+      className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring [contain-intrinsic-size:auto_136px] [content-visibility:auto]"
     >
       <ModuleIcon module={module} size={48} />
       <div className="min-w-0 flex-1">

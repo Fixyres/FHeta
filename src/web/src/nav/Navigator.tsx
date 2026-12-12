@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { LayerContext } from "@/nav/layer";
 import { cn } from "@/lib/cn";
@@ -12,8 +12,17 @@ type LayerProps = { tab: Tab; root: boolean; covered: boolean; children: ReactNo
 function Layer({ tab, root, covered, children }: LayerProps) {
   const slide = useSlide<HTMLDivElement>(covered ? "translateX(-24%)" : "none", root ? {} : { from: "translateX(100%)" });
   const layer = useMemo(() => ({ tab, root }), [tab, root]);
+  const [buried, setBuried] = useState(false);
+  useEffect(() => {
+    if (!covered) return;
+    const timer = setTimeout(() => setBuried(true), duration.slow * 2000);
+    return () => {
+      clearTimeout(timer);
+      setBuried(false);
+    };
+  }, [covered]);
   return (
-    <div ref={slide} inert={covered} className="absolute inset-0 overflow-hidden bg-bg light:shadow-[0_0_32px_rgb(0_0_0/0.12)]">
+    <div ref={slide} inert={covered} className={cn("absolute inset-0 overflow-hidden bg-bg light:shadow-[0_0_32px_rgb(0_0_0/0.12)]", covered && buried && "invisible")}>
       <LayerContext value={layer}>{children}</LayerContext>
       <motion.div
         initial={false}

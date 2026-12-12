@@ -29,6 +29,7 @@ export const module = strings(
     dislike: "Dislike",
     inline: "inline",
     copyCode: "Copy code",
+    copyDiff: "Copy diff",
     download: "Download file",
   },
   {
@@ -60,6 +61,7 @@ export const module = strings(
       dislike: "Не нравится",
       inline: "инлайн",
       copyCode: "Скопировать код",
+      copyDiff: "Скопировать изменения",
       download: "Скачать файл",
     },
     uk: {
@@ -90,6 +92,7 @@ export const module = strings(
       dislike: "Не подобається",
       inline: "інлайн",
       copyCode: "Скопіювати код",
+      copyDiff: "Скопіювати зміни",
       download: "Завантажити файл",
     },
     de: {
@@ -120,6 +123,7 @@ export const module = strings(
       dislike: "Gefällt mir nicht",
       inline: "Inline",
       copyCode: "Code kopieren",
+      copyDiff: "Änderungen kopieren",
       download: "Datei herunterladen",
     },
     fr: {
@@ -150,6 +154,7 @@ export const module = strings(
       dislike: "Je n'aime pas",
       inline: "inline",
       copyCode: "Copier le code",
+      copyDiff: "Copier les modifications",
       download: "Télécharger le fichier",
     },
     ja: {
@@ -180,6 +185,7 @@ export const module = strings(
       dislike: "よくないね",
       inline: "インライン",
       copyCode: "コードをコピー",
+      copyDiff: "差分をコピー",
       download: "ファイルをダウンロード",
     },
     uz: {
@@ -210,6 +216,7 @@ export const module = strings(
       dislike: "Yoqmadi",
       inline: "inline",
       copyCode: "Kodni nusxalash",
+      copyDiff: "Oʻzgarishlarni nusxalash",
       download: "Faylni yuklab olish",
     },
     kk: {
@@ -240,6 +247,7 @@ export const module = strings(
       dislike: "Ұнамайды",
       inline: "инлайн",
       copyCode: "Кодты көшіру",
+      copyDiff: "Өзгерістерді көшіру",
       download: "Файлды жүктеп алу",
     },
   },

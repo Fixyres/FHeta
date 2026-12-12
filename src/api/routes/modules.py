@@ -1,3 +1,4 @@
+import difflib
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
@@ -105,10 +106,9 @@ async def highlighted_source(svc: ServicesDep, module_id: ModuleId, revision: Re
     return {"revision": found["sha256"], "created_at": found["created_at"], "lines": highlighted(found["source"])}
 
 
-@router.get("/modules/{module_id}/diff", response_model=Diff)
-async def diff(
-    svc: ServicesDep, module_id: ModuleId, from_revision: RevisionSha = None, to_revision: RevisionSha = None
-) -> dict:
+async def _pair(
+    svc: ServicesDep, module_id: str, from_revision: str | None, to_revision: str | None
+) -> tuple[dict, dict]:
     new = await _source(svc, module_id, to_revision)
     old = (
         await svc.catalog.source(module_id, from_revision)
@@ -117,11 +117,52 @@ async def diff(
     )
     if not old:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no earlier revision")
+    return old, new
+
+
+@router.get("/modules/{module_id}/diff", response_model=Diff)
+async def diff(
+    svc: ServicesDep, module_id: ModuleId, from_revision: RevisionSha = None, to_revision: RevisionSha = None
+) -> dict:
+    old, new = await _pair(svc, module_id, from_revision, to_revision)
     return {
         "from_revision": old["sha256"],
         "to_revision": new["sha256"],
         "hunks": diff_view(old["source"], new["source"]),
     }
+
+
+@router.api_route("/modules/{module_id}/diff/raw", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+async def raw_diff(
+    svc: ServicesDep,
+    module_id: ModuleId,
+    from_revision: RevisionSha = None,
+    to_revision: RevisionSha = None,
+    download: bool = False,
+) -> PlainTextResponse:
+    module = await _module(svc, module_id)
+    old, new = await _pair(svc, module_id, from_revision, to_revision)
+    name = module["path"].rsplit("/", 1)[-1]
+    text = "".join(
+        difflib.unified_diff(
+            old["source"].splitlines(keepends=True),
+            new["source"].splitlines(keepends=True),
+            f"a/{name}@{old['sha256'][:10]}",
+            f"b/{name}@{new['sha256'][:10]}",
+        )
+    )
+    filename = f"{name.removesuffix('.py')}-{old['sha256'][:10]}-{new['sha256'][:10]}.diff"
+    headers = {
+        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{filename}"',
+        "Cache-Control": "no-cache",
+    }
+    if download:
+        headers["Access-Control-Allow-Origin"] = "https://web.telegram.org"
+    return PlainTextResponse(
+        text,
+        media_type="application/octet-stream" if download else "text/x-diff; charset=utf-8",
+        headers=headers,
+    )
 
 
 @router.get("/modules/{module_id}/rating", response_model=Rating)

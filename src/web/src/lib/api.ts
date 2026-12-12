@@ -114,7 +114,7 @@ export const api = {
   rating: (id: string) => request<Rating>(`/modules/${id}/rating`),
   rate: (id: string, value: Vote | null) => vote(`/modules/${id}/rating`, value),
   revisions: (id: string) => request<Revision[]>(`/modules/${id}/revisions`),
-  source: (id: string) => request<HighlightedSource>(`/modules/${id}/source/highlighted`),
+  source: (id: string, revision?: string) => request<HighlightedSource>(`/modules/${id}/source/highlighted`, { query: { revision } }),
   diff: (id: string, query: { to_revision?: string }) => request<Diff>(`/modules/${id}/diff`, { query }),
   comments: (target: CommentTarget, query: { limit: number; offset: number }) =>
     request<CommentPage>(`/${target.kind}s/${target.id}/comments`, { query }),

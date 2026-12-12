@@ -59,7 +59,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   const pinned = "module_id" in target ? target.revision : undefined;
   const synced = modules.length > 0 && modules.every((id) => me.data?.installed.includes(id));
   const outdated = modules.some((id) => me.data?.outdated.includes(id));
-  const resting = pinned ? (removable && me.data?.revisions[removable] === pinned ? "installed" : "idle") : outdated ? "update" : removable ? "remove" : "installed";
+  const resting = pinned ? (removable && me.data?.revisions[removable] === pinned ? "remove" : "idle") : outdated ? "update" : removable ? "remove" : "installed";
   const phase = state === "idle" && (synced || pinned) ? resting : state;
   const [problem, setProblem] = useState("");
   const [connecting, setConnecting] = useState(false);
@@ -161,7 +161,16 @@ export function InstallButton({ target, modules, label, done }: { target: Target
       if (row?.status === "removed") {
         haptic("success");
         setPhase("removed");
-        client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: value.installed.filter((item) => item !== id) });
+        client.setQueryData<Me>(
+          ["me"],
+          (value) =>
+            value && {
+              ...value,
+              installed: value.installed.filter((item) => item !== id),
+              outdated: value.outdated.filter((item) => item !== id),
+              revisions: Object.fromEntries(Object.entries(value.revisions).filter(([key]) => key !== id)),
+            },
+        );
       } else {
         haptic("error");
         setProblem(reason(row?.detail, true));

@@ -4,12 +4,12 @@ import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
 import { nav } from "@/nav/store";
-import type { CommentTarget, ModuleCard, Platform, Sort } from "@/lib/types";
+import type { CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
 
 const remembered = localStorage.getItem("fheta.platform");
 const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" ? remembered : null;
 
-export const useMe = () =>
+export const useMe = <T = Me>(select?: (me: Me) => T) =>
   useQuery({
     queryKey: ["me"],
     queryFn: async () => {
@@ -20,6 +20,7 @@ export const useMe = () =>
       return me;
     },
     staleTime: 5 * 60_000,
+    select,
   });
 
 export function usePlatform(): Platform | null {

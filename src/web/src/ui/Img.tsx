@@ -38,6 +38,8 @@ function useImage(src: Source) {
 
 function Picture({ image, alt = "", className }: { image: ReturnType<typeof useImage>; alt?: string; className?: string }) {
   if (image.state !== "ready" || !image.src) return null;
+  if (image.instant)
+    return <img key={image.src} src={image.src} alt={alt} draggable={false} decoding="async" onError={image.fail} className={cn("absolute inset-0 size-full object-cover", className)} />;
   return (
     <motion.img
       key={image.src}
@@ -46,7 +48,7 @@ function Picture({ image, alt = "", className }: { image: ReturnType<typeof useI
       draggable={false}
       decoding="async"
       onError={image.fail}
-      initial={image.instant ? false : { opacity: 0 }}
+      initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={tween()}
       className={cn("absolute inset-0 size-full object-cover", className)}

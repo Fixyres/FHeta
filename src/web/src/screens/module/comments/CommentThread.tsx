@@ -1,23 +1,30 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CornerDownRight, Ellipsis, MessageCircleOff } from "lucide-react";
 import { motion } from "motion/react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { memo, type ReactNode, useEffect, useRef } from "react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
 import { warmProfile } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
-import type { Comment } from "@/lib/types";
+import type { Comment, Vote } from "@/lib/types";
 import { nav } from "@/nav/store";
 import type { Node } from "@/screens/module/comments/tree";
-import type { CommentsState } from "@/screens/module/comments/useComments";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { VotePair } from "@/ui/VotePair";
 
 export const authorName = (comment: Comment) => comment.author?.name || (comment.author?.username ? `@${comment.author.username}` : "");
 
-type Shared = { state: CommentsState; onMenu: (comment: Comment) => void };
+export type Shared = {
+  fresh: number | null;
+  admin: boolean;
+  open: ReadonlySet<number>;
+  vote: (comment: Comment, value: Vote) => void;
+  reply: (comment: Comment) => void;
+  expand: (id: number) => void;
+  onMenu: (comment: Comment) => void;
+};
 
 function Profile({ comment, label, className, children }: { comment: Comment; label?: string; className: string; children: ReactNode }) {
   const client = useQueryClient();
@@ -50,17 +57,17 @@ function Branch({ last, children }: { last: boolean; children: ReactNode }) {
   );
 }
 
-function Row({ comment, depth, to, linked, state, onMenu }: Shared & { comment: Comment; depth: number; to: string; linked: boolean }) {
+function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: number; to: string; linked: boolean; shared: Shared }) {
   const { s, num, ago } = useI18n();
   const row = useRef<HTMLDivElement>(null);
-  const fresh = state.fresh === comment.id;
+  const fresh = shared.fresh === comment.id;
   const small = depth > 0;
 
   useEffect(() => {
     if (fresh) row.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [fresh]);
 
-  const canManage = comment.mine || state.admin;
+  const canManage = comment.mine || shared.admin;
 
   return (
     <motion.div
@@ -110,12 +117,12 @@ function Row({ comment, depth, to, linked, state, onMenu }: Shared & { comment: 
                 likes={comment.likes}
                 dislikes={comment.dislikes}
                 vote={comment.my_vote}
-                onVote={(value) => state.vote(comment, value)}
+                onVote={(value) => shared.vote(comment, value)}
                 format={num}
                 labels={{ like: s.module.like, dislike: s.module.dislike }}
               />
               <Pressable
-                onClick={() => state.setReplyTo(comment)}
+                onClick={() => shared.reply(comment)}
                 className="h-8 rounded-sm px-3 text-meta font-medium text-fg-2 active:bg-surface"
               >
                 {s.comments.reply}
@@ -123,7 +130,7 @@ function Row({ comment, depth, to, linked, state, onMenu }: Shared & { comment: 
               {canManage && (
                 <Pressable
                   aria-label={s.comments.actions}
-                  onClick={() => onMenu(comment)}
+                  onClick={() => shared.onMenu(comment)}
                   className="ml-auto grid size-8 place-items-center rounded-sm text-fg-3 active:bg-surface"
                 >
                   <Ellipsis size={16} strokeWidth={2} aria-hidden />
@@ -164,19 +171,19 @@ function CommentNode({ node, depth, to, shared }: { node: Node; depth: number; t
   const { s, num } = useI18n();
   const has = node.children.length > 0;
   const folds = (depth === 2 || depth === 3) && has;
-  const opened = !folds || shared.state.open.has(node.comment.id);
+  const opened = !folds || shared.open.has(node.comment.id);
   const flat = depth >= 3;
   return (
     <div>
-      <Row comment={node.comment} depth={depth} to={to} linked={has && !flat} {...shared} />
+      <Row comment={node.comment} depth={depth} to={to} linked={has && !flat} shared={shared} />
       {opened && has && <Branches node={node} depth={depth} shared={shared} reveal={folds} />}
       {!opened && (
         <div className={cn(!flat && "ml-3 pl-3")}>
           {flat ? (
-            <Toggle onClick={() => shared.state.expand(node.comment.id)} label={s.comments.showReplies} count={num(node.live)} />
+            <Toggle onClick={() => shared.expand(node.comment.id)} label={s.comments.showReplies} count={num(node.live)} />
           ) : (
             <Branch last>
-              <Toggle onClick={() => shared.state.expand(node.comment.id)} label={s.comments.showReplies} count={num(node.live)} />
+              <Toggle onClick={() => shared.expand(node.comment.id)} label={s.comments.showReplies} count={num(node.live)} />
             </Branch>
           )}
         </div>
@@ -197,10 +204,10 @@ function Toggle({ onClick, label, count }: { onClick: () => void; label: string;
   );
 }
 
-export function CommentTree({ node, state, onMenu }: { node: Node } & Shared) {
+export const CommentTree = memo(function CommentTree({ node, shared }: { node: Node; shared: Shared }) {
   return (
-    <div className="pb-3">
-      <CommentNode node={node} depth={0} to="" shared={{ state, onMenu }} />
+    <div className="pb-3 [contain-intrinsic-size:auto_128px] [content-visibility:auto]">
+      <CommentNode node={node} depth={0} to="" shared={shared} />
     </div>
   );
-}
+});

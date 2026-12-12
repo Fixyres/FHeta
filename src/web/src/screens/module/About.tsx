@@ -8,7 +8,7 @@ import { Pressable } from "@/ui/Pressable";
 
 export function About({ module }: { module: ModuleCard }) {
   const { s, text } = useI18n();
-  const userbot = useMe().data?.userbot;
+  const userbot = useMe((me) => me.userbot).data;
   if (!module.commands.length) return null;
   return (
     <div className="mt-6">

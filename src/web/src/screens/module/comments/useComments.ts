@@ -1,5 +1,5 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { commentsOptions, useMe } from "@/lib/queries";
 import { cast } from "@/lib/rating";
@@ -21,7 +21,7 @@ const change = (thread: Thread, id: number, apply: (comment: Comment) => Comment
 
 export function useComments(target: CommentTarget) {
   const client = useQueryClient();
-  const me = useMe();
+  const admin = useMe((me) => me.admin).data;
   const options = commentsOptions(target);
   const key = options.queryKey;
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
@@ -67,7 +67,7 @@ export function useComments(target: CommentTarget) {
     },
   });
 
-  const vote = async (comment: Comment, value: Vote) => {
+  const rate = async (comment: Comment, value: Vote) => {
     haptic("light");
     const before = {
       likes: comment.likes,
@@ -84,6 +84,11 @@ export function useComments(target: CommentTarget) {
       haptic("error");
     }
   };
+
+  const rating = useRef(rate);
+  rating.current = rate;
+  const vote = useCallback((comment: Comment, value: Vote) => rating.current(comment, value), []);
+  const expand = useCallback((target: number) => setOpen((value) => new Set([...value, target])), []);
 
   const save = useMutation({
     mutationFn: ({ target, body }: { target: number; body: string }) => api.editComment(target, body),
@@ -118,11 +123,11 @@ export function useComments(target: CommentTarget) {
 
   return {
     query,
-    admin: Boolean(me.data?.admin),
+    admin: Boolean(admin),
     replyTo,
     setReplyTo,
     open,
-    expand: (target: number) => setOpen((value) => new Set([...value, target])),
+    expand,
     fresh,
     send,
     save,

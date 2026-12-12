@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { SearchX, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useByline } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
@@ -22,13 +22,13 @@ import { Tick } from "@/ui/Tick";
 
 type Props = { selected: ModuleCard[]; onToggle: (module: ModuleCard) => void };
 
-function Row({ module, on, onToggle }: { module: ModuleCard; on: boolean; onToggle: () => void }) {
+const Row = memo(function Row({ module, on, onToggle }: { module: ModuleCard; on: boolean; onToggle: (module: ModuleCard) => void }) {
   const by = useByline(module);
   return (
     <Pressable
       role="checkbox"
       aria-checked={on}
-      onClick={onToggle}
+      onClick={() => onToggle(module)}
       className="flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-200 active:bg-surface"
     >
       <ModuleIcon module={module} size={40} />
@@ -39,7 +39,7 @@ function Row({ module, on, onToggle }: { module: ModuleCard; on: boolean; onTogg
       <Tick on={on} />
     </Pressable>
   );
-}
+});
 
 function Chips({ selected, onToggle }: Props) {
   const { s } = useI18n();
@@ -112,10 +112,12 @@ export function ModulePicker({ selected, onToggle }: Props) {
   const active = query ? search : popular;
   const items = query ? search.data?.results : popular.data;
   const picked = new Set(selected.map((module) => module.id));
-  const toggle = (module: ModuleCard) => {
+  const latest = useRef(onToggle);
+  latest.current = onToggle;
+  const toggle = useCallback((module: ModuleCard) => {
     haptic("select");
-    onToggle(module);
-  };
+    latest.current(module);
+  }, []);
 
   return (
     <>
@@ -131,7 +133,7 @@ export function ModulePicker({ selected, onToggle }: Props) {
           (items.length ? (
             <Dim busy={Boolean(query) && search.isPlaceholderData} className="-mx-3 grid grid-cols-1">
               {items.map((module) => (
-                <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={() => toggle(module)} />
+                <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={toggle} />
               ))}
             </Dim>
           ) : (

@@ -2,10 +2,10 @@ import { MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import type { Comment, CommentTarget } from "@/lib/types";
+import type { Comment, CommentTarget, Thread } from "@/lib/types";
 import { CommentSheets } from "@/screens/module/comments/CommentSheets";
-import { CommentTree } from "@/screens/module/comments/CommentThread";
-import { build } from "@/screens/module/comments/tree";
+import { CommentTree, type Shared } from "@/screens/module/comments/CommentThread";
+import { build, type Node } from "@/screens/module/comments/tree";
 import type { CommentsState } from "@/screens/module/comments/useComments";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -17,7 +17,20 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
   const { query } = state;
   const [menu, setMenu] = useState<Comment | null>(null);
   const reveal = useReveal(`comments-${target.kind}-${target.id}`);
-  const trees = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.items).map(build), [query.data]);
+  const [built] = useState(() => new WeakMap<Thread, Node>());
+  const trees = useMemo(
+    () =>
+      (query.data?.pages ?? []).flatMap((page) => page.items).map((thread) => {
+        const known = built.get(thread);
+        if (known) return known;
+        const node = build(thread);
+        built.set(thread, node);
+        return node;
+      }),
+    [query.data, built],
+  );
+  const { fresh, admin, open, vote, setReplyTo, expand } = state;
+  const shared = useMemo<Shared>(() => ({ fresh, admin, open, vote, reply: setReplyTo, expand, onMenu: setMenu }), [fresh, admin, open, vote, setReplyTo, expand]);
 
   return (
     <div>
@@ -28,7 +41,7 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
         <div className="divide-y divide-hair">
           {trees.map((node, index) => (
             <RevealItem key={node.comment.id} active={reveal} index={index}>
-              <CommentTree node={node} state={state} onMenu={setMenu} />
+              <CommentTree node={node} shared={shared} />
             </RevealItem>
           ))}
         </div>

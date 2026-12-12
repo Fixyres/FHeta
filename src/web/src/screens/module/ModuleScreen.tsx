@@ -1,20 +1,19 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, CodeXml, FileDiff, History as Clock, MessageCircle, PackageX, Share } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useDeferredValue, useEffect, useState } from "react";
+import { Bookmark, PackageX, Share } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
+import { idle } from "@/lib/idle";
 import { moduleOptions, ratingOptions } from "@/lib/queries";
-import { duration, tween } from "@/lib/motion";
 import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
 import { haptic } from "@/lib/telegram";
-import type { ModuleCard, Rating, Vote } from "@/lib/types";
+import type { ModuleCard, ModuleDetail, Rating, Vote } from "@/lib/types";
 import type { ModuleTab } from "@/nav/routes";
 import { Screen } from "@/nav/Screen";
 import { About } from "@/screens/module/About";
@@ -23,9 +22,11 @@ import { Comments } from "@/screens/module/comments/Comments";
 import { Composer } from "@/screens/module/comments/Composer";
 import { useComments } from "@/screens/module/comments/useComments";
 import { Hero, type Shown } from "@/screens/module/Hero";
+import { Slide } from "@/screens/module/Slide";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
+import { Sheet } from "@/ui/Sheet";
 import { Segmented } from "@/ui/Segmented";
 import { VotePair } from "@/ui/VotePair";
 
@@ -49,12 +50,20 @@ function cached(client: QueryClient, id: string): Shown | undefined {
   return undefined;
 }
 
-type View = { tab: ModuleTab; revision?: string };
+type Pane = Exclude<ModuleTab, "diff" | "code">;
 
 export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
   const { s, num } = useI18n();
   const client = useQueryClient();
-  const [view, setView] = useState<View>({ tab: tab ?? "comments" });
+  const deep = tab === "diff" || tab === "code";
+  const first = deep ? "history" : (tab ?? "comments");
+  const [pane, setPane] = useState<Pane>(first);
+  const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: first, previous: first, visited: [first] });
+  const [picked, setPicked] = useState<string | null>(deep ? "" : null);
+  const [sheetPane, setSheetPane] = useState<"diff" | "code">(tab === "code" ? "code" : "diff");
+  const [lone, setLone] = useState(false);
+  const [shown, setShown] = useState("");
+  if (picked !== null && picked !== shown) setShown(picked);
   const [collecting, setCollecting] = useState(false);
   const [composer, setComposer] = useState(0);
   const comments = useComments({ kind: "module", id });
@@ -71,6 +80,7 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
   }, [id, client]);
 
   const data = module.data;
+  const latest = module.isPlaceholderData ? "" : (module.data as ModuleDetail | undefined)?.revision;
   const score: Rating = rating.data ?? { likes: data?.likes ?? 0, dislikes: data?.dislikes ?? 0, my_vote: null };
 
   const vote = async (value: Vote) => {
@@ -86,15 +96,44 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
     }
   };
 
-  const tabs: { value: ModuleTab; label: string; icon: LucideIcon }[] = [
-    { value: "comments", label: s.module.comments, icon: MessageCircle },
-    { value: "code", label: s.module.code, icon: CodeXml },
-    { value: "diff", label: s.module.diff, icon: FileDiff },
-    { value: "history", label: s.module.history, icon: Clock },
+  const tabs: { value: Pane; label: string }[] = [
+    { value: "comments", label: s.module.comments },
+    { value: "history", label: s.module.history },
   ];
+  const place = (pane: Pane) => tabs.findIndex((item) => item.value === pane);
+  const side = (pane: Pane, from: Pane) => Math.sign(place(pane) - place(from)) * 24;
 
   const missing = module.error instanceof ApiError && module.error.status === 404;
-  const writing = Boolean(data) && view.tab === "comments";
+  const writing = Boolean(data) && pane === "comments";
+
+  const open = (next: Pane) => {
+    setPane(next);
+    startTransition(() =>
+      setView((current) => ({ pane: next, previous: current.pane, visited: current.visited.includes(next) ? current.visited : [...current.visited, next] })),
+    );
+  };
+
+  useEffect(() => {
+    if (!settled) return;
+    return idle(
+      () =>
+        startTransition(() =>
+          setView((current) => ({ ...current, visited: [...current.visited, ...(["history", "comments"] as const).filter((item) => !current.visited.includes(item))] })),
+        ),
+      2500,
+    );
+  }, [settled]);
+
+  const pick = (revision: string, oldest: boolean) => {
+    setLone(oldest);
+    setSheetPane(oldest ? "code" : "diff");
+    setPicked(revision);
+  };
+
+  const content = {
+    comments: useMemo(() => <Comments target={{ kind: "module", id }} state={comments} spacer={composer} />, [id, comments, composer]),
+    history: useMemo(() => <History id={id} onPick={pick} />, [id]),
+  };
 
   return (
     <Screen footer={<AnimatePresence>{writing && <Composer key="composer" state={comments} onHeight={setComposer} />}</AnimatePresence>}>
@@ -130,24 +169,59 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
             {settled && (
               <>
                 <About module={data} />
-                <Segmented block className="mt-6" value={view.tab} options={tabs} onChange={(value) => setView({ tab: value })} />
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={`${view.tab}${view.revision ?? ""}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0, transition: tween(duration.base) }}
-                    exit={{ opacity: 0, transition: tween(duration.fast) }}
-                    className="mt-4"
-                  >
-                    {view.tab === "comments" && <Comments target={{ kind: "module", id }} state={comments} spacer={composer} />}
-                    {view.tab === "code" && <Source module={data} />}
-                    {view.tab === "diff" && <Changes id={id} revision={view.revision} />}
-                    {view.tab === "history" && <History id={id} onPick={(revision) => setView({ tab: "diff", revision })} />}
-                  </motion.div>
-                </AnimatePresence>
+                <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
+                <div className="mt-4 grid grid-cols-1 overflow-clip">
+                  {view.visited.map((item) => {
+                    const active = item === view.pane;
+                    return (
+                      <Slide
+                        key={item}
+                        active={active}
+                        offset={side(item, active ? view.previous : view.pane)}
+                        instant={item !== view.pane && item !== view.previous}
+                        style={{ contentVisibility: item === view.pane || item === view.previous ? "visible" : "hidden" }}
+                        className="min-w-0 [grid-area:1/1]"
+                      >
+                        {content[item]}
+                      </Slide>
+                    );
+                  })}
+                </div>
               </>
             )}
             <CollectSheet module={data} open={collecting} onClose={() => setCollecting(false)} />
+            <Sheet
+              tall
+              open={picked !== null}
+              onClose={() => setPicked(null)}
+              head={
+                !lone && (
+                <Segmented
+                  block
+                  value={sheetPane}
+                  options={[
+                    { value: "diff", label: s.module.diff },
+                    { value: "code", label: s.module.code },
+                  ]}
+                  onChange={setSheetPane}
+                />
+                )
+              }
+              footer={
+                (shown || latest) && <InstallButton target={{ module_id: id, revision: shown || latest }} modules={[id]} label={s.module.pick} done={s.module.picked} />
+              }
+            >
+              <div className="relative min-h-0 flex-1 overflow-clip">
+                {(lone ? (["code"] as const) : (["diff", "code"] as const)).map((item) => {
+                  const active = item === sheetPane;
+                  return (
+                    <Slide key={item} active={active} offset={item === "diff" ? -24 : 24} className="no-scrollbar absolute inset-0 overflow-y-auto overscroll-contain px-4 pb-4">
+                      {item === "diff" ? <Changes id={id} revision={shown || undefined} /> : <Source module={data} revision={shown || undefined} />}
+                    </Slide>
+                  );
+                })}
+              </div>
+            </Sheet>
           </>
         )}
       </div>
