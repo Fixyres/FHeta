@@ -11,9 +11,9 @@ export function Dim({ busy, className, children }: { busy: boolean; className?: 
         {busy && (
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { ...tween(duration.base), delay: duration.fast } }}
-            exit={{ opacity: 0, transition: tween(duration.fast) }}
-            className="absolute inset-0 z-10 bg-bg/40"
+            animate={{ opacity: 1, transition: { ...tween(duration.slow), delay: duration.fast } }}
+            exit={{ opacity: 0, transition: tween(duration.slow) }}
+            className="absolute inset-0 z-10 bg-bg/50 [mask-image:linear-gradient(to_bottom,transparent,black_32px,black_calc(100%-160px),transparent)]"
           />
         )}
       </AnimatePresence>

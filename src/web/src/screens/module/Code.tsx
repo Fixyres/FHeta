@@ -90,23 +90,21 @@ const Rows = memo(function Rows({ lines, columns, width }: { lines: Line[]; colu
 });
 
 function Table({ lines, columns }: { lines: Line[]; columns: 1 | 2 }) {
-  const [shown, setShown] = useState(2);
+  const [shown, setShown] = useState(4);
   const parts = useMemo(() => Array.from({ length: Math.ceil(lines.length / 120) }, (_, index) => lines.slice(index * 120, (index + 1) * 120)), [lines]);
   const width = useMemo(() => {
     const digits = String(lines.reduce((top, line) => Math.max(top, line.old ?? 0, line.new ?? 0), 0)).length;
     return `calc(${Math.max(digits, 3) * columns}ch + ${columns === 2 ? "0.5rem + " : ""}1.5rem)`;
   }, [lines, columns]);
 
-  useEffect(() => (shown < parts.length ? idle(() => startTransition(() => setShown((value) => value + 1)), 120) : undefined), [shown, parts.length]);
+  useEffect(() => (shown < parts.length ? idle(() => startTransition(() => setShown((value) => value + 4)), 80) : undefined), [shown, parts.length]);
 
   return (
     <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
       <div className="code selectable no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg bg-surface [font-feature-settings:normal] [text-rendering:optimizeSpeed]">
         <div className="w-max min-w-full">
           {parts.slice(0, shown).map((part, index) => (
-            <div key={index} className="[content-visibility:auto]" style={{ containIntrinsicBlockSize: `auto ${part.length * 20}px` }}>
-              <Rows lines={part} columns={columns} width={width} />
-            </div>
+            <Rows key={index} lines={part} columns={columns} width={width} />
           ))}
           {shown < parts.length && <div style={{ height: (lines.length - shown * 120) * 20 }} />}
         </div>
