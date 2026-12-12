@@ -13,7 +13,6 @@ import { Button } from "@/ui/Button";
 import { Dim } from "@/ui/Dim";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 
 type Item = { kind: "module"; module: Module } | { kind: "collection"; collection: Collection };
 
@@ -48,7 +47,6 @@ export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platfor
     return () => clearTimeout(timer);
   }, [loaded, platform, client]);
 
-  const reveal = useReveal("feed");
   const sentinel = useRef<HTMLDivElement>(null);
   const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 600px 0px" });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
@@ -67,12 +65,10 @@ export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platfor
   if (!items.length) return <EmptyState fill icon={PackageOpen} title={s.common.nothing} className="[--above:--spacing(24)]" />;
 
   return (
-    <Dim busy={feed.isPlaceholderData} className="mt-4 grid grid-cols-1 gap-2">
-      {items.map((item, index) => (
-        <RevealItem key={item.kind === "module" ? item.module.id : `c:${item.collection.id}`} active={reveal} index={index}>
-          {item.kind === "module" ? <ModuleCard module={item.module} /> : <CollectionCard collection={item.collection} />}
-        </RevealItem>
-      ))}
+    <Dim busy={feed.isPlaceholderData} snap className="mt-4 grid grid-cols-1 gap-2">
+      {items.map((item) =>
+        item.kind === "module" ? <ModuleCard key={item.module.id} module={item.module} /> : <CollectionCard key={`c:${item.collection.id}`} collection={item.collection} />
+      )}
       <div ref={sentinel} />
       {wantsModules && isFetchNextPageError && (
         <div className="flex justify-center py-2">

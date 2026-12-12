@@ -133,7 +133,7 @@ export function ModulePicker({ selected, onToggle }: Props) {
         {!active.isError &&
           items &&
           (items.length ? (
-            <Dim busy={found ? search.isPlaceholderData : Boolean(query)} className="-mx-3 grid grid-cols-1">
+            <Dim busy={found ? search.isPlaceholderData : Boolean(query)} snap className="-mx-3 grid grid-cols-1">
               {items.map((module) => (
                 <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={toggle} />
               ))}

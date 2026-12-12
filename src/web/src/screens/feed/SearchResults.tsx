@@ -30,7 +30,7 @@ export const SearchResults = memo(function SearchResults({ found, kind, busy }: 
   if (!collections.length && !results.length) return <EmptyState fill icon={SearchX} title={s.common.nothing} hint={s.common.nothingHint} className="[--above:--spacing(24)]" />;
 
   return (
-    <Dim busy={busy} className="mt-4 grid grid-cols-1 gap-2">
+    <Dim busy={busy} snap className="mt-4 grid grid-cols-1 gap-2">
       {collections.map((collection) => (
         <CollectionCard key={collection.id} collection={collection} />
       ))}

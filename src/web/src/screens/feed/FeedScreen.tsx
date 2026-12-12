@@ -46,7 +46,7 @@ export function FeedScreen() {
       ) : found ? (
         <SearchResults found={found} kind={kind} busy={search.isPlaceholderData} />
       ) : (
-        <Dim busy={Boolean(query)}>
+        <Dim busy={Boolean(query)} snap>
           <Feed kind={kind} platform={platform} />
         </Dim>
       )}

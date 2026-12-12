@@ -19,6 +19,7 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
     const pane = panes.current.get(view.pane);
     const outer = scroller.current;
     if (!node || !pane) return;
+    if (shown.current && !still) node.style.height = `${shown.current}px`;
     let frame = 0;
     let target = -1;
     let steer = true;
@@ -48,8 +49,8 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
         const progress = eased(time);
         const height = from + (to - from) * progress;
         shown.current = height;
-        node.style.height = `${height}px`;
         if (outer && steer && end < top) outer.scrollTop = top + (end - top) * progress;
+        node.style.height = `${height}px`;
         if (time < 1) frame = requestAnimationFrame(tick);
         else settle(to);
       };

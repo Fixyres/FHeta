@@ -15,7 +15,7 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
     <Pressable
       onPointerDown={() => void warmCollection(client, collection.id)}
       onClick={() => void open(client, { name: "collection", id: collection.id })}
-      className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring [contain-intrinsic-size:auto_136px] [content-visibility:auto]"
+      className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"
     >
       <Cover src={collection.avatar} size={48} />
       <div className="min-w-0 flex-1">

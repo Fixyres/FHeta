@@ -100,7 +100,7 @@ function Table({ lines, columns }: { lines: Line[]; columns: 1 | 2 }) {
   useEffect(() => (shown < parts.length ? idle(() => startTransition(() => setShown((value) => value + 4)), 80) : undefined), [shown, parts.length]);
 
   return (
-    <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
+    <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
       <div className="code selectable no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg bg-surface [font-feature-settings:normal] [text-rendering:optimizeSpeed]">
         <div className="w-max min-w-full">
           {parts.slice(0, shown).map((part, index) => (
