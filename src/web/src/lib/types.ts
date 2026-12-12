@@ -1,3 +1,5 @@
+import type { Lang } from "@/i18n/define";
+
 export type Platform = "heroku" | "ataraxia";
 export type Vote = "like" | "dislike";
 export type Sort = "popular" | "new" | "updated";
@@ -80,10 +82,13 @@ export type CommentPage = { total: number; more: boolean; items: Thread[] };
 
 export type CommentTarget = { kind: "module" | "collection"; id: string };
 
+export type Descriptions = Partial<Record<Lang, string>>;
+
 export type Collection = {
   id: string;
   name: string;
   description: string;
+  descriptions: Descriptions;
   public: boolean;
   likes: number;
   dislikes: number;
@@ -151,7 +156,6 @@ export type BindRequest = {
   repo: string;
   url: string;
   status: BindStatus;
-  reason: string | null;
   created_at: string;
   decided_at: string | null;
   ended_at: string | null;

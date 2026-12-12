@@ -197,14 +197,7 @@ function Declined({ request, onRetry }: { request: BindRequest; onRetry: () => v
   return (
     <div className="w-full">
       <Heading title={revoked ? s.bind.revokedTitle : s.bind.rejectedTitle} lead={revoked ? s.bind.revokedLead(request.repo) : null} />
-      <RepoCard className="mt-8" repo={request.repo} url={request.url} label={s.bind.open} meta={ago(request.decided_at ?? request.created_at)}>
-        {!revoked && (
-          <div className="mt-3 rounded-sm bg-surface-2 px-3 py-2">
-            <p className="text-footnote text-fg-3">{s.cabinet.reason}</p>
-            <p className={cn("text-subhead wrap-anywhere whitespace-pre-line", request.reason ? "text-fg" : "text-fg-3")}>{request.reason ?? s.bind.noReason}</p>
-          </div>
-        )}
-      </RepoCard>
+      <RepoCard className="mt-8" repo={request.repo} url={request.url} label={s.bind.open} meta={ago(request.decided_at ?? request.created_at)} />
       <Button variant="primary" block icon={RotateCcw} onClick={onRetry} className="mt-4">
         {s.bind.retry}
       </Button>

@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useRef, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ModulePicker } from "@/blocks/ModulePicker";
 import { useI18n } from "@/i18n";
+import { type Lang, langs } from "@/i18n/define";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { preload } from "@/lib/images";
-import { duration, tween } from "@/lib/motion";
+import { duration, spring, tween } from "@/lib/motion";
 import { haptic } from "@/lib/telegram";
-import type { Collection, CollectionDetail, ModuleCard } from "@/lib/types";
+import type { Collection, CollectionDetail, Descriptions, ModuleCard } from "@/lib/types";
 import { Button } from "@/ui/Button";
 import { TextArea, TextField } from "@/ui/Field";
 import { Avatar, Cover } from "@/ui/Img";
@@ -25,6 +26,7 @@ type Stage = "details" | "modules";
 type Draft = {
   name: string;
   description: string;
+  descriptions: Descriptions;
   public: boolean;
   modules: ModuleCard[];
   avatar: string | null;
@@ -105,7 +107,7 @@ function AvatarPicker({ draft, onChange }: { draft: Draft; onChange: (patch: Par
   return (
     <div className="flex items-center gap-3 rounded-md bg-surface p-3 surface-ring">
       <Pressable onClick={() => input.current?.click()} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <Avatar src={draft.avatar} name={draft.name} size={56} />
+        <Avatar src={draft.avatar} name={draft.name} size={56} className="rounded-md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium">{s.collections.avatar}</span>
           <span className="block truncate text-meta text-fg-3">{s.collections.avatarHint}</span>
@@ -122,6 +124,84 @@ function AvatarPicker({ draft, onChange }: { draft: Draft; onChange: (patch: Par
           event.target.value = "";
         }}
       />
+    </div>
+  );
+}
+
+const clean = (value: Descriptions): Descriptions =>
+  Object.fromEntries(langs.flatMap((code) => (value[code]?.trim() ? [[code, value[code].trim()]] : [])));
+
+function Description({ draft, onChange }: { draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
+  const { s, lang } = useI18n();
+  const id = useId();
+  const [active, setActive] = useState<Lang | null>(null);
+  const names = useMemo(() => new Intl.DisplayNames([lang], { type: "language" }), [lang]);
+  const value = active ? (draft.descriptions[active] ?? "") : draft.description;
+  const write = (text: string) => onChange(active ? { descriptions: { ...draft.descriptions, [active]: text } } : { description: text });
+  const placeholder = active ? s.collections.translationPlaceholder(names.of(active) ?? active) : s.collections.descriptionPlaceholder;
+  const removable = Boolean(active && value.trim());
+  return (
+    <div>
+      <TextArea
+        label={s.collections.description}
+        value={value}
+        onChange={write}
+        placeholder={placeholder.charAt(0).toLocaleUpperCase(lang) + placeholder.slice(1)}
+        maxLength={500}
+      />
+      <div className="mt-2 flex items-center gap-2">
+        <LayoutGroup id={id}>
+          <div role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
+            {[null, ...langs].map((code) => {
+              const on = code === active;
+              const filled = Boolean((code ? draft.descriptions[code] : draft.description)?.trim());
+              return (
+                <button
+                  key={code ?? "main"}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-label={code ? names.of(code) : undefined}
+                  onClick={() => {
+                    if (on) return;
+                    haptic("select");
+                    setActive(code);
+                  }}
+                  className={cn(
+                    "relative h-8 shrink-0 touch-manipulation rounded-full px-3 text-meta font-medium transition-colors duration-200",
+                    on ? "text-fg" : filled ? "text-fg-2" : "text-fg-3",
+                  )}
+                >
+                  {on && <motion.span layoutId="tongue" transition={spring} className="absolute inset-0 rounded-full bg-surface-3 shadow-[inset_0_1px_0_var(--shine)]" />}
+                  <span className="relative">{code ? code.toUpperCase() : s.collections.descriptionMain}</span>
+                  <motion.span aria-hidden initial={false} animate={{ scale: filled ? 1 : 0 }} transition={spring} className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent" />
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
+        <AnimatePresence initial={false}>
+          {removable && (
+            <motion.button
+              type="button"
+              aria-label={s.collections.removeTranslation}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              transition={tween(duration.fast)}
+              onClick={() => {
+                haptic("light");
+                if (active) onChange({ descriptions: { ...draft.descriptions, [active]: "" } });
+                setActive(null);
+              }}
+              className="grid size-8 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-fg-2"
+            >
+              <X size={14} strokeWidth={2.5} aria-hidden />
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+      <p className="mt-1 px-1 text-footnote text-fg-3">{s.collections.translationsHint}</p>
     </div>
   );
 }
@@ -145,13 +225,7 @@ function Details({
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
       <AvatarPicker draft={draft} onChange={onChange} />
       <TextField label={s.collections.name} value={draft.name} onChange={(name) => onChange({ name })} placeholder={s.collections.namePlaceholder} maxLength={64} />
-      <TextArea
-        label={s.collections.description}
-        value={draft.description}
-        onChange={(description) => onChange({ description })}
-        placeholder={s.collections.descriptionPlaceholder}
-        maxLength={500}
-      />
+      <Description draft={draft} onChange={onChange} />
       <div className="flex items-center gap-3 rounded-md bg-surface p-3 surface-ring">
         <div className="min-w-0 flex-1">
           <p className="text-body font-medium">{s.collections.public}</p>
@@ -186,6 +260,7 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
   const initial = (): Draft => ({
     name: collection?.name ?? "",
     description: collection?.description ?? "",
+    descriptions: collection?.descriptions ?? {},
     public: collection?.public ?? true,
     modules: collection?.modules ?? modules ?? [],
     avatar: collection?.avatar ?? null,
@@ -216,19 +291,16 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
         description: value.description.trim(),
         public: value.public,
       };
-      if (!collection) {
-        const created = await api.createCollection({
+      const descriptions = clean(value.descriptions);
+      if (!collection)
+        return api.createCollection({
           ...body,
+          descriptions,
           modules: value.modules.map((module) => module.id),
+          avatar: value.file && value.avatar ? value.avatar.slice(value.avatar.indexOf(",") + 1) : null,
         });
-        return value.file
-          ? api.setAvatar(created.id, value.file).catch(() => {
-              haptic("error");
-              return created;
-            })
-          : created;
-      }
-      const patch = Object.fromEntries(Object.entries(body).filter(([key, next]) => collection[key as keyof typeof body] !== next));
+      const patch: Parameters<typeof api.editCollection>[1] = Object.fromEntries(Object.entries(body).filter(([key, next]) => collection[key as keyof typeof body] !== next));
+      if (JSON.stringify(descriptions) !== JSON.stringify(clean(collection.descriptions))) patch.descriptions = descriptions;
       if (Object.keys(patch).length) await api.editCollection(collection.id, patch);
       const before = new Set(collection.modules.map((module) => module.id));
       const after = new Set(value.modules.map((module) => module.id));
@@ -268,6 +340,7 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
     collection &&
     name === collection.name &&
     draft.description.trim() === collection.description &&
+    JSON.stringify(clean(draft.descriptions)) === JSON.stringify(clean(collection.descriptions)) &&
     draft.public === collection.public &&
     draft.avatar === collection.avatar &&
     sameIds(draft.modules, collection.modules);

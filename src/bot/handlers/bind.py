@@ -3,6 +3,7 @@ from aiogram.types import CallbackQuery, Message
 
 from src.bot.binds import settle
 from src.bot.context import Context
+from src.bot.texts import emoji
 
 router = Router(name="bind")
 
@@ -37,4 +38,4 @@ async def reason(message: Message, ctx: Context, bot: Bot) -> None:
         return
     decided = await ctx.bindings.decide(bind_id, False, message.from_user.id, message.text.strip()[:500])
     await settle(ctx, bot, bind_id)
-    await message.reply("✅" if decided else "Уже решено")
+    await message.reply(emoji(6019175208240289774, "✅") if decided else "Уже решено")

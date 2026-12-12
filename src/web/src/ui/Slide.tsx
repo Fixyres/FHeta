@@ -1,9 +1,12 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 
-export function Slide({ active, offset, instant, className, style, children }: { active: boolean; offset: number; instant?: boolean; className?: string; style?: CSSProperties; children: ReactNode }) {
+type Props = { active: boolean; offset: number; instant?: boolean; className?: string; style?: CSSProperties; children: ReactNode; ref?: Ref<HTMLDivElement> };
+
+export function Slide({ active, offset, instant, className, style, children, ref }: Props) {
   return (
     <div
+      ref={ref}
       inert={!active}
       aria-hidden={!active}
       style={{

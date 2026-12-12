@@ -22,9 +22,10 @@ import { Comments } from "@/screens/module/comments/Comments";
 import { Composer } from "@/screens/module/comments/Composer";
 import { useComments } from "@/screens/module/comments/useComments";
 import { Hero, type Shown } from "@/screens/module/Hero";
-import { Slide } from "@/screens/module/Slide";
+import { Slide } from "@/ui/Slide";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
+import { Panes } from "@/ui/Panes";
 import { Pending } from "@/ui/Pending";
 import { Sheet } from "@/ui/Sheet";
 import { Segmented } from "@/ui/Segmented";
@@ -100,8 +101,6 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
     { value: "comments", label: s.module.comments },
     { value: "history", label: s.module.history },
   ];
-  const place = (pane: Pane) => tabs.findIndex((item) => item.value === pane);
-  const side = (pane: Pane, from: Pane) => Math.sign(place(pane) - place(from)) * 24;
 
   const missing = module.error instanceof ApiError && module.error.status === 404;
   const writing = Boolean(data) && pane === "comments";
@@ -170,23 +169,7 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
               <>
                 <About module={data} />
                 <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
-                <div className="mt-4 grid grid-cols-1 overflow-clip">
-                  {view.visited.map((item) => {
-                    const active = item === view.pane;
-                    return (
-                      <Slide
-                        key={item}
-                        active={active}
-                        offset={side(item, active ? view.previous : view.pane)}
-                        instant={item !== view.pane && item !== view.previous}
-                        style={{ contentVisibility: item === view.pane || item === view.previous ? "visible" : "hidden" }}
-                        className="min-w-0 [grid-area:1/1]"
-                      >
-                        {content[item]}
-                      </Slide>
-                    );
-                  })}
-                </div>
+                <Panes order={tabs.map((item) => item.value)} view={view} content={content} className="mt-4" />
               </>
             )}
             <CollectSheet module={data} open={collecting} onClose={() => setCollecting(false)} />

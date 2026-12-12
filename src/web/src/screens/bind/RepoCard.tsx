@@ -4,9 +4,9 @@ import { cn } from "@/lib/cn";
 import { haptic, tg } from "@/lib/telegram";
 import { Pressable } from "@/ui/Pressable";
 
-type Props = { repo: string; url: string; meta?: ReactNode; label: string; className?: string; children?: ReactNode };
+type Props = { repo: string; url: string; meta?: ReactNode; label: string; className?: string };
 
-export function RepoCard({ repo, url, meta, label, className, children }: Props) {
+export function RepoCard({ repo, url, meta, label, className }: Props) {
   return (
     <div className={cn("rounded-xl bg-surface p-3 text-left surface-ring", className)}>
       <div className="flex items-center gap-3">
@@ -28,7 +28,6 @@ export function RepoCard({ repo, url, meta, label, className, children }: Props)
           <ArrowUpRight size={20} strokeWidth={1.75} aria-hidden />
         </Pressable>
       </div>
-      {children}
     </div>
   );
 }

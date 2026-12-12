@@ -80,17 +80,9 @@ const avatarSizes = {
   72: "size-18 text-large",
 };
 
-type IconProps = { module: { icon: Source }; size: keyof typeof iconSizes; className?: string };
-
-export function ModuleIcon({ module, size, className }: IconProps) {
-  const image = useImage(module.icon);
-  if (image.state === "broken") return null;
-  return (
-    <span aria-hidden className={cn("frame relative shrink-0 overflow-hidden bg-surface-2", iconSizes[size], className)}>
-      <Picture image={image} />
-    </span>
-  );
-}
+export const ModuleIcon = ({ module, size, className }: { module: { icon: Source }; size: keyof typeof iconSizes; className?: string }) => (
+  <Cover src={module.icon} size={size} className={className} />
+);
 
 type AvatarProps = { src: Source; name: string | null | undefined; size: keyof typeof avatarSizes; className?: string };
 
@@ -101,11 +93,11 @@ export const Avatar = ({ src, name, size, className }: AvatarProps) => (
   </span>
 );
 
-export function Cover({ src, size, className }: { src: Source; size: keyof typeof avatarSizes; className?: string }) {
+export function Cover({ src, size, className }: { src: Source; size: keyof typeof iconSizes; className?: string }) {
   const image = useImage(src);
   if (image.state === "broken") return null;
   return (
-    <span aria-hidden className={cn("frame relative shrink-0 overflow-hidden rounded-full bg-surface-2", avatarSizes[size], className)}>
+    <span aria-hidden className={cn("frame relative shrink-0 overflow-hidden bg-surface-2", iconSizes[size], className)}>
       <Picture image={image} />
     </span>
   );

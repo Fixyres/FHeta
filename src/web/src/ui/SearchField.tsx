@@ -20,6 +20,7 @@ export function SearchField({ value, onChange, placeholder, clearLabel, classNam
         onKeyDown={(event) => event.key === "Enter" && input.current?.blur()}
         placeholder={placeholder}
         enterKeyHint="search"
+        maxLength={168}
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}

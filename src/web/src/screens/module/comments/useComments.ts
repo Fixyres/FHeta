@@ -1,10 +1,11 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { commentsOptions, useMe } from "@/lib/queries";
 import { cast } from "@/lib/rating";
 import { haptic } from "@/lib/telegram";
 import type { Comment, CommentPage, CommentTarget, Thread, Vote } from "@/lib/types";
+import { dropStartComment, startComment } from "@/nav/start";
 import { ancestors, prune } from "@/screens/module/comments/tree";
 
 type Pages = InfiniteData<CommentPage, number>;
@@ -27,8 +28,24 @@ export function useComments(target: CommentTarget) {
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   const [fresh, setFresh] = useState<number | null>(null);
+  const [focus, setFocus] = useState(() => startComment(target));
 
   const query = useInfiniteQuery(options);
+  const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+
+  useEffect(() => {
+    if (focus === null || !data) return;
+    const thread = data.pages.flatMap((page) => page.items).find((item) => holds(item, focus));
+    if (!thread && hasNextPage) {
+      if (!isFetchingNextPage) fetchNextPage();
+      return;
+    }
+    dropStartComment();
+    setFocus(null);
+    if (!thread) return;
+    setOpen((value) => new Set([...value, ...ancestors(thread, focus)]));
+    setFresh(focus);
+  }, [focus, data, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const patch = (update: (threads: Thread[], page: number) => Thread[], delta = 0) =>
     client.setQueryData<Pages>(

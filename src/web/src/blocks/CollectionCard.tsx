@@ -7,7 +7,8 @@ import { Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 
 export function CollectionCard({ collection, owner = true }: { collection: Collection; owner?: boolean }) {
-  const { s, num, ago } = useI18n();
+  const { s, num, ago, lang } = useI18n();
+  const about = collection.descriptions[lang] || collection.description;
   const client = useQueryClient();
   const by = owner ? (collection.owner.name ?? (collection.owner.username && `@${collection.owner.username}`)) : ago(collection.updated_at);
   return (
@@ -23,7 +24,7 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
           {!collection.public && <Lock size={14} strokeWidth={2} aria-label={s.collections.private} className="shrink-0 text-fg-3" />}
         </div>
         {by && <p className="truncate text-meta text-fg-3">{by}</p>}
-        {collection.description && <p className="mt-1 clamp-2 text-subhead text-fg-2 wrap-anywhere">{collection.description}</p>}
+        {about && <p className="mt-1 clamp-2 text-subhead text-fg-2 wrap-anywhere">{about}</p>}
         <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-4 text-fg-3 tabular-nums">
           <span className="inline-flex items-center gap-1">
             <Layers size={14} strokeWidth={1.75} aria-hidden />

@@ -6,6 +6,7 @@ import secrets
 from typing import Any
 
 from PIL import Image, ImageOps
+from psycopg.types.json import Jsonb
 
 from src.config import Settings
 from src.db import Database
@@ -137,8 +138,12 @@ class Social:
                 return None
             root_id = parent["root_id"] or parent["id"]
         return await self.db.fetchval(
-            "insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
-            "values (%s, %s, %s, %s, %s, %s) returning id",
+            "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
+            "values (%s, %s, %s, %s, %s, %s) returning id, uid, parent_id), "
+            "n as (insert into notifications (uid, kind, actor, comment_id) "
+            "select p.uid, 'comment_reply', c.uid, c.id from c join comments p on p.id = c.parent_id "
+            "where p.uid <> c.uid) "
+            "select id from c",
             module,
             collection,
             uid,
@@ -223,6 +228,7 @@ class Social:
             "id": row["id"],
             "name": row["name"],
             "description": row["description"],
+            "descriptions": row["descriptions"],
             "public": row["public"],
             "likes": row["likes"],
             "dislikes": row["dislikes"],
@@ -244,9 +250,11 @@ class Social:
         pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = await self.db.fetch(
             "select *, (select value from collection_votes l where l.collection_id = v.id and l.uid = %s) my_vote "
-            "from collection_view v where public and size > 0 and (name ilike %s or description ilike %s) "
+            "from collection_view v where public and size > 0 and (name ilike %s or description ilike %s "
+            "or exists (select 1 from jsonb_each_text(descriptions) d where d.value ilike %s)) "
             "order by likes desc, updated_at desc limit 5",
             uid,
+            pattern,
             pattern,
             pattern,
         )
@@ -295,7 +303,14 @@ class Social:
         return await self.db.fetchval("select uid from collections where id = %s", cid)
 
     async def create_collection(
-        self, uid: bytes, name: str, description: str, public: bool, modules: list[str]
+        self,
+        uid: bytes,
+        name: str,
+        description: str,
+        descriptions: dict[str, str],
+        public: bool,
+        modules: list[str],
+        avatar: tuple[bytes, str] | None,
     ) -> str | None:
         cid = base64.b32encode(secrets.token_bytes(10)).decode().lower()[:10]
         ordered = list(dict.fromkeys(modules))
@@ -306,23 +321,23 @@ class Social:
             if not ordered or (await cursor.fetchone())["found"] != len(ordered):
                 return None
             await conn.execute(
-                "insert into collections (id, uid, name, description, public) values (%s, %s, %s, %s, %s)",
-                (cid, uid, name, description, public),
+                "insert into collections (id, uid, name, description, descriptions, public) "
+                "values (%s, %s, %s, %s, %s, %s)",
+                (cid, uid, name, description, Jsonb(descriptions), public),
             )
             await conn.execute(
                 "insert into collection_items (collection_id, module_id, position) "
                 "select %s, item, position from unnest(%s::text[]) with ordinality u (item, position)",
                 (cid, ordered),
             )
+            if avatar:
+                await conn.execute(
+                    "insert into collection_avatars (collection_id, data, mime, etag) values (%s, %s, %s, %s)",
+                    (cid, avatar[0], avatar[1], hashlib.sha256(avatar[0]).hexdigest()[:16]),
+                )
             await conn.execute(
                 "insert into collection_events (collection_id, kind, detail) values (%s, 'created', %s)",
                 (cid, name),
-            )
-            await conn.execute(
-                "insert into collection_events (collection_id, kind, module_id, detail) "
-                "select %s, 'module_added', m.id, m.name from unnest(%s::text[]) with ordinality u (item, position) "
-                "join modules m on m.id = u.item order by u.position",
-                (cid, ordered),
             )
         await self.announce(cid)
         return cid
@@ -346,20 +361,29 @@ class Social:
                 (cid,),
             )
 
-    async def update_collection(self, cid: str, name: str | None, description: str | None, public: bool | None) -> None:
+    async def update_collection(
+        self,
+        cid: str,
+        name: str | None,
+        description: str | None,
+        descriptions: dict[str, str] | None,
+        public: bool | None,
+    ) -> None:
         await self.db.execute(
-            "with old as (select name, description, public from collections where id = %s), "
+            "with old as (select name, description, descriptions, public from collections where id = %s), "
             "new as (update collections set name = coalesce(%s, name), description = coalesce(%s, description), "
-            "public = coalesce(%s, public), updated_at = now() where id = %s returning id, name, description, public) "
+            "descriptions = coalesce(%s, descriptions), public = coalesce(%s, public), updated_at = now() "
+            "where id = %s returning id, name, description, descriptions, public) "
             "insert into collection_events (collection_id, kind, detail) "
             "select new.id, v.kind, v.detail from old, new, lateral (values "
             "('renamed', new.name, new.name <> old.name), "
-            "('described', null, new.description <> old.description), "
+            "('described', null, new.description <> old.description or new.descriptions <> old.descriptions), "
             "(case when new.public then 'public' else 'private' end, null, new.public <> old.public)) "
             "v (kind, detail, changed) where v.changed",
             cid,
             name,
             description,
+            None if descriptions is None else Jsonb(descriptions),
             public,
             cid,
         )
@@ -415,8 +439,11 @@ class Social:
             mime,
         )
 
+    async def encode_avatar(self, data: bytes) -> tuple[bytes, str] | None:
+        return await asyncio.to_thread(_avatar, data, self.settings)
+
     async def set_avatar(self, cid: str, data: bytes) -> bool:
-        encoded = await asyncio.to_thread(_avatar, data, self.settings)
+        encoded = await self.encode_avatar(data)
         if encoded is None:
             return False
         await self.db.execute(

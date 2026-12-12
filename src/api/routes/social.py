@@ -1,3 +1,5 @@
+import base64
+import binascii
 from html import escape
 from typing import Annotated, Any, Literal
 
@@ -13,6 +15,7 @@ router = APIRouter(prefix="/v1", tags=["social"])
 
 CommentId = Annotated[int, Path(ge=1)]
 CollectionId = Annotated[str, Path(pattern=r"^[a-z2-7]{10}$")]
+Descriptions = dict[Literal["en", "ru", "uk", "de", "fr", "ja", "uz", "kk"], Annotated[str, Field(max_length=500)]]
 
 
 class CommentBody(BaseModel):
@@ -31,19 +34,39 @@ class VoteBody(BaseModel):
 class CollectionBody(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     description: str = Field(default="", max_length=500)
+    descriptions: Descriptions = Field(default_factory=dict)
     public: bool = True
     modules: list[Annotated[str, Field(pattern=r"^[a-z2-7]{12}$")]] = Field(default_factory=list, max_length=200)
+    avatar: str | None = Field(default=None, max_length=7_000_000)
 
 
 class CollectionEdit(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=64)
     description: str | None = Field(default=None, max_length=500)
+    descriptions: Descriptions | None = None
     public: bool | None = None
 
 
 def _slow(svc: ServicesDep, user: dict[str, Any], kind: str) -> None:
     if not svc.writes.allow(f"{kind}:{user['uid'].hex()}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "slow down")
+
+
+def _translations(value: dict[str, str]) -> dict[str, str]:
+    return {lang: text.strip() for lang, text in sorted(value.items()) if text.strip()}
+
+
+async def _encoded(svc: ServicesDep, value: str) -> tuple[bytes, str]:
+    try:
+        data = base64.b64decode(value, validate=True)
+    except binascii.Error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "avatar_invalid") from None
+    if len(data) > svc.settings.avatar_max_bytes:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "avatar_too_large")
+    encoded = await svc.social.encode_avatar(data)
+    if encoded is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "avatar_invalid")
+    return encoded
 
 
 def _text(value: str) -> str:
@@ -169,7 +192,13 @@ async def create_collection(svc: ServicesDep, user: CurrentUser, body: Collectio
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "collection_needs_module")
     _slow(svc, user, "collection")
     cid = await svc.social.create_collection(
-        user["uid"], _text(body.name), body.description.strip(), body.public, body.modules
+        user["uid"],
+        _text(body.name),
+        body.description.strip(),
+        _translations(body.descriptions),
+        body.public,
+        body.modules,
+        await _encoded(svc, body.avatar) if body.avatar is not None else None,
     )
     if cid is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "module not found")
@@ -198,6 +227,7 @@ async def edit_collection(svc: ServicesDep, user: CurrentUser, cid: CollectionId
         cid,
         _text(body.name) if body.name is not None else None,
         body.description.strip() if body.description is not None else None,
+        _translations(body.descriptions) if body.descriptions is not None else None,
         body.public,
     )
     return await collection(svc, user, cid)

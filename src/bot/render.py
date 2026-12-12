@@ -5,6 +5,7 @@ from typing import Any
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions
 
 from src.bot.context import Context
+from src.bot.texts import emoji
 
 
 def _pick(texts: dict[str, str] | str | None) -> str:
@@ -13,10 +14,6 @@ def _pick(texts: dict[str, str] | str | None) -> str:
     if isinstance(texts, str):
         return texts
     return texts.get("en") or texts.get("default") or next(iter(texts.values()), "")
-
-
-def _emoji(emoji_id: int, fallback: str) -> str:
-    return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
 
 def _visible(text: str) -> int:
@@ -50,23 +47,23 @@ def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version:
     version = escape(module.get("version") or "")
     if kind == "removed":
         return (
-            f"<b>{_emoji(5445267414562389170, '🗑')} {platform} module</b> <code>{name}</code>"
+            f"<b>{emoji(5445267414562389170, '🗑')} {platform} module</b> <code>{name}</code>"
             f"<b> by</b> <code>{author}</code> <b>deleted!</b>"
         )
     if kind == "added":
-        text = f"<b>{_emoji(5361979468887893611, '🆕')} Added {platform} module</b> <code>{name}</code> "
+        text = f"<b>{emoji(5361979468887893611, '🆕')} Added {platform} module</b> <code>{name}</code> "
         text += f"(<code>v{version}</code>) " if version else ""
         text += f"<b>by</b> <code>{author}</code><b>!</b>"
     else:
         old = escape(previous_version or "")
-        text = f"<b>{_emoji(5364105043907716258, '🆙')} {platform} module</b> <code>{name}</code> "
+        text = f"<b>{emoji(5364105043907716258, '🆙')} {platform} module</b> <code>{name}</code> "
         if old and version and old != version:
             text += f"(<code>v{old} -> v{version}</code>) "
         elif version:
             text += f"(<code>v{version}</code>) "
         text += f"<b>by</b> <code>{author}</code> <b>updated!</b>"
     if description := escape(_pick(module.get("description")).strip()):
-        text += f"\n\n<b>{_emoji(5334882760735598374, '📝')} Description:</b>"
+        text += f"\n\n<b>{emoji(5334882760735598374, '📝')} Description:</b>"
         text += f"\n<blockquote expandable>{description}</blockquote>"
     inline = "@your_ataraxia_bot" if ataraxia else "@your_heroku_userbot"
     commands = []
@@ -76,36 +73,36 @@ def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version:
         commands.append(
             f"<code>{inline} {cmd}</code> {desc}" if command.get("inline") else f"<code>.{cmd}</code> {desc}"
         )
-    text = _section(text, f"{_emoji(5341715473882955310, '⚙️')} Commands:", commands, "commands")
+    text = _section(text, f"{emoji(5341715473882955310, '⚙️')} Commands:", commands, "commands")
     placeholders = []
     for placeholder in module.get("placeholders") or []:
         line = f"<code>{{{escape(placeholder.get('name') or '')}}}</code>"
         if desc := escape(_pick(placeholder.get("description"))):
             line += f" {desc}"
         placeholders.append(line)
-    return _section(text, f"{_emoji(5359785904535774578, '🗒')} Placeholders:", placeholders, "placeholders")
+    return _section(text, f"{emoji(5359785904535774578, '🗒')} Placeholders:", placeholders, "placeholders")
 
 
 def collection_text(post: dict[str, Any], description: str, modules: list[dict[str, Any]]) -> str:
     name, owner = escape(post["name"]), escape(post["owner"])
     if post["pending"] == "removed":
         return (
-            f"<b>{_emoji(5445267414562389170, '🗑')} Collection</b> <code>{name}</code>"
+            f"<b>{emoji(5445267414562389170, '🗑')} Collection</b> <code>{name}</code>"
             f"<b> by</b> <code>{owner}</code> <b>deleted!</b>"
         )
     if post["pending"] == "added":
-        text = f"<b>{_emoji(5361979468887893611, '🆕')} Added collection</b> <code>{name}</code> "
+        text = f"<b>{emoji(5361979468887893611, '🆕')} Added collection</b> <code>{name}</code> "
         text += f"<b>by</b> <code>{owner}</code><b>!</b>"
     else:
-        text = f"<b>{_emoji(5364105043907716258, '🆙')} Collection</b> <code>{name}</code> "
+        text = f"<b>{emoji(5364105043907716258, '🆙')} Collection</b> <code>{name}</code> "
         text += f"<b>by</b> <code>{owner}</code> <b>updated!</b>"
     if description := escape(description.strip()):
-        text += f"\n\n<b>{_emoji(5334882760735598374, '📝')} Description:</b>"
+        text += f"\n\n<b>{emoji(5334882760735598374, '📝')} Description:</b>"
         text += f"\n<blockquote expandable>{description}</blockquote>"
     lines = [
         f"<code>{escape(m['name'] or '???')}</code> by <code>{escape(m['author'] or '???')}</code>" for m in modules
     ]
-    return _section(text, f"{_emoji(5359785904535774578, '🗒')} Modules:", lines, "modules")
+    return _section(text, f"{emoji(5359785904535774578, '🗒')} Modules:", lines, "modules")
 
 
 def collection_keyboard(ctx: Context, cid: str) -> InlineKeyboardMarkup:

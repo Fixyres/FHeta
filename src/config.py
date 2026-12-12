@@ -97,7 +97,9 @@ class Settings(BaseSettings):
     counters_interval: float = 3
     moderation_interval: float = 10
     binds_interval: float = 5
+    notifications_interval: float = 3
     edit_pause: float = 0.2
+    notify_pause: float = 0.1
     post_pause: float = 1.5
     moderation_pause: float = 3
     post_attempts: int = 5

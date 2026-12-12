@@ -83,7 +83,8 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
 }
 
 export function Hero({ collection, ids, ready, onEdit }: { collection: Collection; ids: string[]; ready: boolean; onEdit?: () => void }) {
-  const { s } = useI18n();
+  const { s, lang } = useI18n();
+  const about = collection.descriptions[lang] || collection.description;
   return (
     <>
       <Backdrop src={collection.avatar} />
@@ -103,9 +104,7 @@ export function Hero({ collection, ids, ready, onEdit }: { collection: Collectio
               </div>
             </div>
           </div>
-          {collection.description && (
-            <p className="mt-3 border-t border-hair pt-3 text-subhead leading-5 whitespace-pre-wrap text-fg-2 wrap-anywhere">{collection.description}</p>
-          )}
+          {about && <p className="mt-3 border-t border-hair pt-3 text-subhead leading-5 whitespace-pre-wrap text-fg-2 wrap-anywhere">{about}</p>}
         </Glass>
         <div className="mt-4 grid grid-cols-1 gap-2">
           {collection.size > 0 && (

@@ -230,6 +230,8 @@ create table if not exists collection_items (
 );
 
 alter table collections add column if not exists dislikes integer not null default 0 check (dislikes >= 0);
+alter table collections add column if not exists descriptions jsonb not null default '{}'
+    check (jsonb_typeof(descriptions) = 'object');
 
 create table if not exists collection_votes (
     collection_id text not null references collections (id) on delete cascade,
@@ -289,8 +291,8 @@ select c.id, 'created', null, c.name, c.created_at from collections c
 where not exists (select 1 from collection_events e where e.collection_id = c.id)
 union all
 select i.collection_id, 'module_added', i.module_id, m.name, i.added_at
-from collection_items i join modules m on m.id = i.module_id
-where not exists (select 1 from collection_events e where e.collection_id = i.collection_id);
+from collection_items i join modules m on m.id = i.module_id join collections c on c.id = i.collection_id
+where i.added_at > c.created_at and not exists (select 1 from collection_events e where e.collection_id = i.collection_id);
 
 create table if not exists installs (
     id bigint generated always as identity primary key,
@@ -385,5 +387,17 @@ create or replace function author_handles(author text) returns setof text langua
     select lower(m[1]) from regexp_matches(coalesce(author, ''),
         '(?:^|[^A-Za-z0-9_.])(?:@|t\.me/)([A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_])', 'g') m
 $$;
+
+create table if not exists notifications (
+    id bigint generated always as identity primary key,
+    uid bytea not null references users (uid) on delete cascade,
+    kind text not null check (kind in ('comment_reply', 'module_accepted', 'module_rejected')),
+    actor bytea references users (uid) on delete cascade,
+    comment_id bigint references comments (id) on delete cascade,
+    review_id bigint references moderation (id) on delete cascade,
+    attempts integer not null default 0,
+    created_at timestamptz not null default now()
+);
+create index if not exists notifications_queue on notifications (created_at);
 
 insert into meta (key, value) values ('catalog', 0) on conflict do nothing;

@@ -9,6 +9,7 @@ import type {
   CommentPage,
   CommentTarget,
   Comment,
+  Descriptions,
   Developer,
   DeveloperProfile,
   Diff,
@@ -139,9 +140,9 @@ export const api = {
   myCollections: (module?: string) => request<Collection[]>("/me/collections", { query: { module } }),
   collection: (id: string) => request<CollectionDetail>(`/collections/${id}`),
   collectionHistory: (id: string) => request<CollectionEvent[]>(`/collections/${id}/history`),
-  createCollection: (body: { name: string; description: string; public: boolean; modules: string[] }) =>
+  createCollection: (body: { name: string; description: string; descriptions: Descriptions; public: boolean; modules: string[]; avatar: string | null }) =>
     request<CollectionDetail>("/collections", { method: "POST", body }),
-  editCollection: (id: string, body: Partial<{ name: string; description: string; public: boolean }>) =>
+  editCollection: (id: string, body: Partial<{ name: string; description: string; descriptions: Descriptions; public: boolean }>) =>
     request<CollectionDetail>(`/collections/${id}`, { method: "PATCH", body }),
   deleteCollection: (id: string) => request<null>(`/collections/${id}`, { method: "DELETE" }),
   collect: (id: string, module: string, add: boolean) =>

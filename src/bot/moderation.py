@@ -8,6 +8,7 @@ from aiogram import Bot
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
 from src.bot.context import Context
+from src.bot.texts import emoji
 from src.catalog.models import module_id
 from src.catalog.service import InvalidModule
 
@@ -16,8 +17,18 @@ def _keyboard(item_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅", callback_data=f"moderate:{item_id}:accept"),
-                InlineKeyboardButton(text="❌", callback_data=f"moderate:{item_id}:reject"),
+                InlineKeyboardButton(
+                    text="Принять",
+                    icon_custom_emoji_id="5118861066981344121",
+                    style="success",
+                    callback_data=f"moderate:{item_id}:accept",
+                ),
+                InlineKeyboardButton(
+                    text="Отклонить",
+                    icon_custom_emoji_id="5210952531676504517",
+                    style="danger",
+                    callback_data=f"moderate:{item_id}:reject",
+                ),
             ]
         ]
     )
@@ -41,9 +52,9 @@ async def post_pending(ctx: Context, bot: Bot) -> None:
         "select * from moderation where status = 'pending' and not posted order by created_at limit 20"
     )
     for item in queue:
-        text = await link(ctx, item)
+        text = escape(await link(ctx, item))
         if item["kind"] == "remove":
-            text = f"🗑️ {text}"
+            text = f"{emoji(5445267414562389170, '🗑')} {text}"
         if item["kind"] == "update":
             name = item["path"].rsplit("/", 1)[-1]
             current = await ctx.catalog.source(module_id(item["repo"], item["path"]))
@@ -56,11 +67,11 @@ async def post_pending(ctx: Context, bot: Bot) -> None:
             sent = await bot.send_document(
                 ctx.settings.admin_chat_id,
                 BufferedInputFile("".join(diff).encode(), name + ".diff"),
-                caption=escape(text),
+                caption=text,
                 reply_markup=_keyboard(item["id"]),
             )
         else:
-            sent = await bot.send_message(ctx.settings.admin_chat_id, escape(text), reply_markup=_keyboard(item["id"]))
+            sent = await bot.send_message(ctx.settings.admin_chat_id, text, reply_markup=_keyboard(item["id"]))
         await ctx.db.execute(
             "update moderation set posted = true, admin_message_id = %s where id = %s", sent.message_id, item["id"]
         )
@@ -95,4 +106,12 @@ async def decide(ctx: Context, item_id: str, accept: bool, admin_id: int) -> tup
     )
     if status == "rejected" and item["kind"] != "remove":
         await ctx.db.execute("insert into rejected (sha256) values (%s) on conflict do nothing", item["sha256"])
+    if item["kind"] != "remove":
+        await ctx.db.execute(
+            "insert into notifications (uid, kind, review_id) select uid, %s, %s from repo_binds "
+            "where lower(repo) = lower(%s) and status = 'approved'",
+            f"module_{status}",
+            item["id"],
+            item["repo"],
+        )
     return item, status == "accepted"

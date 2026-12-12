@@ -5,6 +5,18 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 export const duration = { fast: 0.12, base: 0.2, slow: 0.36 } as const;
 
+export const eased = (x: number) => {
+  const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * (1 - t) * t * t + t ** 3;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 24; step++) {
+    const middle = (low + high) / 2;
+    if (at(ease[0], ease[2], middle) < x) low = middle;
+    else high = middle;
+  }
+  return at(ease[1], ease[3], (low + high) / 2);
+};
+
 export const tween = (seconds: number = duration.base): Transition => ({ type: "tween", duration: seconds, ease });
 
 export const spring: Transition = { type: "spring", bounce: 0, visualDuration: 0.32 };

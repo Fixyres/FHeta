@@ -1,33 +1,35 @@
+from html import escape
+
 _T: dict[str, dict[str, str]] = {
     "open_app": {
-        "ua": "📱 Відкрити застосунок",
-        "ru": "📱 Открыть приложение",
-        "en": "📱 Open app",
-        "de": "📱 App öffnen",
-        "fr": "📱 Ouvrir l'application",
-        "jp": "📱 アプリを開く",
-        "uz": "📱 Ilovani ochish",
-        "kz": "📱 Қолданбаны ашу",
+        "ua": "Відкрити застосунок",
+        "ru": "Открыть приложение",
+        "en": "Open app",
+        "de": "App öffnen",
+        "fr": "Ouvrir l'application",
+        "jp": "アプリを開く",
+        "uz": "Ilovani ochish",
+        "kz": "Қолданбаны ашу",
     },
     "channel": {
-        "ua": "📢 Канал",
-        "ru": "📢 Канал",
-        "en": "📢 Channel",
-        "de": "📢 Kanal",
-        "fr": "📢 Chaîne",
-        "jp": "📢 チャンネル",
-        "uz": "📢 Kanal",
-        "kz": "📢 Арна",
+        "ua": "Канал",
+        "ru": "Канал",
+        "en": "Channel",
+        "de": "Kanal",
+        "fr": "Chaîne",
+        "jp": "チャンネル",
+        "uz": "Kanal",
+        "kz": "Арна",
     },
     "how_to_connect": {
-        "ua": '✉️ Як додати "Install via FHeta" або кнопки оцінок у мій канал?',
-        "ru": '✉️ Как добавить "Install via FHeta" или кнопки оценок в мой канал?',
-        "en": '✉️ How to add "Install via FHeta" or rating buttons to my channel?',
-        "de": '✉️ Wie fügt man "Install via FHeta" oder Bewertungs-Buttons zu meinem Kanal hinzu?',
-        "fr": '✉️ Comment ajouter "Install via FHeta" ou les boutons d\'évaluation à ma chaîne ?',
-        "jp": "✉️ 私のチャンネルに「Install via FHeta」や評価ボタンを追加するには？",
-        "uz": '✉️ Mening kanalimga "Install via FHeta" yoki baholash tugmalarini qanday qo\'shish mumkin?',
-        "kz": '✉️ Менің арнама "Install via FHeta" немесе бағалау түймелерін қалай қосуға болады?',
+        "ua": 'Як додати "Install via FHeta" або кнопки оцінок у мій канал?',
+        "ru": 'Как добавить "Install via FHeta" или кнопки оценок в мой канал?',
+        "en": 'How to add "Install via FHeta" or rating buttons to my channel?',
+        "de": 'Wie fügt man "Install via FHeta" oder Bewertungs-Buttons zu meinem Kanal hinzu?',
+        "fr": 'Comment ajouter "Install via FHeta" ou les boutons d\'évaluation à ma chaîne ?',
+        "jp": "私のチャンネルに「Install via FHeta」や評価ボタンを追加するには？",
+        "uz": 'Mening kanalimga "Install via FHeta" yoki baholash tugmalarini qanday qo\'shish mumkin?',
+        "kz": 'Менің арнама "Install via FHeta" немесе бағалау түймелерін қалай қосуға болады?',
     },
     "rating_added": {
         "en": "✔ Rating submitted!",
@@ -140,24 +142,24 @@ _T: dict[str, dict[str, str]] = {
         "kz": "✘ Бұл модуль тек Ataraxia-да жұмыс істейді!",
     },
     "bind_approved": {
-        "ua": "✔ Репозиторій {repo} тепер прив'язаний до вашого акаунта FHeta!",
-        "ru": "✔ Репозиторий {repo} теперь привязан к вашему аккаунту FHeta!",
-        "en": "✔ Repository {repo} is now linked to your FHeta account!",
-        "de": "✔ Das Repository {repo} ist jetzt mit deinem FHeta-Konto verknüpft!",
-        "fr": "✔ Le dépôt {repo} est maintenant lié à votre compte FHeta !",
-        "jp": "✔ リポジトリ {repo} があなたのFHetaアカウントに紐付けられました！",
-        "uz": "✔ {repo} repozitoriyasi endi FHeta hisobingizga bog'landi!",
-        "kz": "✔ {repo} репозиторийі енді FHeta аккаунтыңызға байланыстырылды!",
+        "ua": "Репозиторій {repo} тепер прив'язаний до вашого акаунта FHeta!",
+        "ru": "Репозиторий {repo} теперь привязан к вашему аккаунту FHeta!",
+        "en": "Repository {repo} is now linked to your FHeta account!",
+        "de": "Das Repository {repo} ist jetzt mit deinem FHeta-Konto verknüpft!",
+        "fr": "Le dépôt {repo} est maintenant lié à votre compte FHeta !",
+        "jp": "リポジトリ {repo} があなたのFHetaアカウントに紐付けられました！",
+        "uz": "{repo} repozitoriyasi endi FHeta hisobingizga bog'landi!",
+        "kz": "{repo} репозиторийі енді FHeta аккаунтыңызға байланыстырылды!",
     },
     "bind_rejected": {
-        "ua": "✘ Запит на прив'язку репозиторію {repo} відхилено.",
-        "ru": "✘ Запрос на привязку репозитория {repo} отклонён.",
-        "en": "✘ Your request to link repository {repo} was rejected.",
-        "de": "✘ Deine Anfrage, das Repository {repo} zu verknüpfen, wurde abgelehnt.",
-        "fr": "✘ Votre demande de liaison du dépôt {repo} a été refusée.",
-        "jp": "✘ リポジトリ {repo} の紐付けリクエストは却下されました。",
-        "uz": "✘ {repo} repozitoriyasini bog'lash so'rovingiz rad etildi.",
-        "kz": "✘ {repo} репозиторийін байланыстыру сұрауыңыз қабылданбады.",
+        "ua": "Запит на прив'язку репозиторію {repo} відхилено.",
+        "ru": "Запрос на привязку репозитория {repo} отклонён.",
+        "en": "Your request to link repository {repo} was rejected.",
+        "de": "Deine Anfrage, das Repository {repo} zu verknüpfen, wurde abgelehnt.",
+        "fr": "Votre demande de liaison du dépôt {repo} a été refusée.",
+        "jp": "リポジトリ {repo} の紐付けリクエストは却下されました。",
+        "uz": "{repo} repozitoriyasini bog'lash so'rovingiz rad etildi.",
+        "kz": "{repo} репозиторийін байланыстыру сұрауыңыз қабылданбады.",
     },
     "bind_reason": {
         "ua": "Причина: {reason}",
@@ -169,15 +171,45 @@ _T: dict[str, dict[str, str]] = {
         "uz": "Sabab: {reason}",
         "kz": "Себебі: {reason}",
     },
+    "comment_reply": {
+        "ua": '{user} <a href="{link}">відповів на ваш коментар.</a>',
+        "ru": '{user} <a href="{link}">ответил на ваш комментарий.</a>',
+        "en": '{user} <a href="{link}">replied to your comment.</a>',
+        "de": '{user} <a href="{link}">hat auf deinen Kommentar geantwortet.</a>',
+        "fr": '{user} <a href="{link}">a répondu à votre commentaire.</a>',
+        "jp": '{user} が<a href="{link}">あなたのコメントに返信しました。</a>',
+        "uz": '{user} <a href="{link}">izohingizga javob berdi.</a>',
+        "kz": '{user} <a href="{link}">пікіріңізге жауап берді.</a>',
+    },
+    "module_accepted": {
+        "ua": "Ваш модуль {name} схвалено.",
+        "ru": "Ваш модуль {name} одобрен.",
+        "en": "Your module {name} has been approved.",
+        "de": "Dein Modul {name} wurde genehmigt.",
+        "fr": "Votre module {name} a été approuvé.",
+        "jp": "あなたのモジュール {name} が承認されました。",
+        "uz": "Sizning {name} modulingiz tasdiqlandi.",
+        "kz": "Сіздің {name} модуліңіз мақұлданды.",
+    },
+    "module_rejected": {
+        "ua": "Ваш модуль {name} відхилено.",
+        "ru": "Ваш модуль {name} отклонён.",
+        "en": "Your module {name} has been rejected.",
+        "de": "Dein Modul {name} wurde abgelehnt.",
+        "fr": "Votre module {name} a été refusé.",
+        "jp": "あなたのモジュール {name} は却下されました。",
+        "uz": "Sizning {name} modulingiz rad etildi.",
+        "kz": "Сіздің {name} модуліңіз қабылданбады.",
+    },
     "banned": {
-        "en": "❌ <b>You are banned in</b> <code>FHeta</code><b>!</b>\n\n📤 <b>Ban reason:</b> <code>{reason}</code>\n⏳ <b>Ban date and time:</b> <code>{at}UTC +2</code>\n\n🫠 <b>If you believe the ban was made in error, contact @Fixyres in private messages!</b>",
-        "ru": "❌ <b>Ты забанен в</b> <code>FHeta</code><b>!</b>\n\n📤 <b>Причина бана:</b> <code>{reason}</code>\n⏳ <b>Дата и время бана:</b> <code>{at}UTC +2</code>\n\n🫠 <b>Если считаешь, что бан выдан по ошибке, напиши @Fixyres в личные сообщения!</b>",
-        "ua": "❌ <b>Тебе заблоковано у</b> <code>FHeta</code><b>!</b>\n\n📤 <b>Причина бану:</b> <code>{reason}</code>\n⏳ <b>Дата і час бану:</b> <code>{at}UTC +2</code>\n\n🫠 <b>Якщо вважаєш, що бан видано помилково, напиши @Fixyres в особисті повідомлення!</b>",
-        "de": "❌ <b>Du bist gesperrt in</b> <code>FHeta</code><b>!</b>\n\n📤 <b>Sperrgrund:</b> <code>{reason}</code>\n⏳ <b>Datum und Uhrzeit der Sperre:</b> <code>{at}UTC +2</code>\n\n🫠 <b>Wenn du glaubst, dass die Sperre ein Fehler ist, schreib @Fixyres eine private Nachricht!</b>",
-        "fr": "❌ <b>Vous êtes banni de</b> <code>FHeta</code><b>!</b>\n\n📤 <b>Raison du bannissement :</b> <code>{reason}</code>\n⏳ <b>Date et heure du bannissement :</b> <code>{at}UTC +2</code>\n\n🫠 <b>Si vous pensez que ce bannissement est une erreur, écrivez à @Fixyres en message privé !</b>",
-        "jp": "❌ <b>あなたは</b> <code>FHeta</code><b> で BAN されています！</b>\n\n📤 <b>BANの理由:</b> <code>{reason}</code>\n⏳ <b>BANの日時:</b> <code>{at}UTC +2</code>\n\n🫠 <b>BANが誤りだと思う場合は、@Fixyres に個人メッセージで連絡してください！</b>",
-        "uz": "❌ <b>Siz</b> <code>FHeta</code><b>da bloklangansiz!</b>\n\n📤 <b>Blok sababi:</b> <code>{reason}</code>\n⏳ <b>Blok sanasi va vaqti:</b> <code>{at}UTC +2</code>\n\n🫠 <b>Agar blok xato deb hisoblasangiz, @Fixyres ga shaxsiy xabar yozing!</b>",
-        "kz": "❌ <b>Сіз</b> <code>FHeta</code><b>-да бұғатталдыңыз!</b>\n\n📤 <b>Бұғаттау себебі:</b> <code>{reason}</code>\n⏳ <b>Бұғаттау күні мен уақыты:</b> <code>{at}UTC +2</code>\n\n🫠 <b>Егер бұғаттау қате деп ойласаңыз, @Fixyres-ке жеке хабарлама жазыңыз!</b>",
+        "en": "{no} <b>You are banned in</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Ban reason:</b> <code>{reason}</code>\n{wait} <b>Ban date and time:</b> <code>{at}UTC +2</code>\n\n{talk} <b>If you believe the ban was made in error, contact @Fixyres in private messages!</b>",
+        "ru": "{no} <b>Ты забанен в</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Причина бана:</b> <code>{reason}</code>\n{wait} <b>Дата и время бана:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Если считаешь, что бан выдан по ошибке, напиши @Fixyres в личные сообщения!</b>",
+        "ua": "{no} <b>Тебе заблоковано у</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Причина бану:</b> <code>{reason}</code>\n{wait} <b>Дата і час бану:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Якщо вважаєш, що бан видано помилково, напиши @Fixyres в особисті повідомлення!</b>",
+        "de": "{no} <b>Du bist gesperrt in</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Sperrgrund:</b> <code>{reason}</code>\n{wait} <b>Datum und Uhrzeit der Sperre:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Wenn du glaubst, dass die Sperre ein Fehler ist, schreib @Fixyres eine private Nachricht!</b>",
+        "fr": "{no} <b>Vous êtes banni de</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Raison du bannissement :</b> <code>{reason}</code>\n{wait} <b>Date et heure du bannissement :</b> <code>{at}UTC +2</code>\n\n{talk} <b>Si vous pensez que ce bannissement est une erreur, écrivez à @Fixyres en message privé !</b>",
+        "jp": "{no} <b>あなたは</b> <code>FHeta</code><b> で BAN されています！</b>\n\n{out} <b>BANの理由:</b> <code>{reason}</code>\n{wait} <b>BANの日時:</b> <code>{at}UTC +2</code>\n\n{talk} <b>BANが誤りだと思う場合は、@Fixyres に個人メッセージで連絡してください！</b>",
+        "uz": "{no} <b>Siz</b> <code>FHeta</code><b>da bloklangansiz!</b>\n\n{out} <b>Blok sababi:</b> <code>{reason}</code>\n{wait} <b>Blok sanasi va vaqti:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Agar blok xato deb hisoblasangiz, @Fixyres ga shaxsiy xabar yozing!</b>",
+        "kz": "{no} <b>Сіз</b> <code>FHeta</code><b>-да бұғатталдыңыз!</b>\n\n{out} <b>Бұғаттау себебі:</b> <code>{reason}</code>\n{wait} <b>Бұғаттау күні мен уақыты:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Егер бұғаттау қате деп ойласаңыз, @Fixyres-ке жеке хабарлама жазыңыз!</b>",
     },
     "no_reason": {
         "en": "No reason provided",
@@ -192,6 +224,10 @@ _T: dict[str, dict[str, str]] = {
 }
 
 
+def emoji(emoji_id: int, fallback: str) -> str:
+    return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
+
+
 def t(key: str, lang: str | None) -> str:
     variants = _T[key]
     return variants.get(lang or "en", variants["en"])
@@ -204,4 +240,11 @@ def pick_lang(code: str | None) -> str:
 
 
 def banned_text(reason: str | None, at: str, lang: str | None) -> str:
-    return t("banned", lang).format(reason=reason or t("no_reason", lang), at=at)
+    return t("banned", lang).format(
+        no=emoji(5404553572727660202, "❌"),
+        out=emoji(6021773809483258483, "📤"),
+        wait=emoji(5807879906951960923, "⌛️"),
+        talk=emoji(6030768072296502910, "💬"),
+        reason=escape(reason or t("no_reason", lang)),
+        at=at,
+    )

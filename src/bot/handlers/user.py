@@ -44,11 +44,25 @@ async def start(message: Message, command: CommandObject, ctx: Context, bot: Bot
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=t("open_app", lang), web_app=WebAppInfo(url=f"{ctx.settings.public_url}/app/")
+                        text=t("open_app", lang),
+                        icon_custom_emoji_id="6039630677182254664",
+                        web_app=WebAppInfo(url=f"{ctx.settings.public_url}/app/"),
                     )
                 ],
-                [InlineKeyboardButton(text=t("channel", lang), url=ctx.settings.updates_channel_url)],
-                [InlineKeyboardButton(text=t("how_to_connect", lang), url=ctx.settings.connect_guide_url)],
+                [
+                    InlineKeyboardButton(
+                        text=t("channel", lang),
+                        icon_custom_emoji_id="6021418126061605425",
+                        url=ctx.settings.updates_channel_url,
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=t("how_to_connect", lang),
+                        icon_custom_emoji_id="5807800879553715710",
+                        url=ctx.settings.connect_guide_url,
+                    )
+                ],
             ]
         ),
     )

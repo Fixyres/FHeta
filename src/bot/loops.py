@@ -10,6 +10,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramRet
 from src.bot.binds import post_binds
 from src.bot.context import Context
 from src.bot.moderation import post_pending
+from src.bot.notify import drain_notifications
 from src.bot.render import (
     attached_keyboard,
     collection_keyboard,
@@ -187,4 +188,7 @@ def start(ctx: Context, bot: Bot) -> list[asyncio.Task]:
         asyncio.create_task(_every(settings.counters_interval, "counters", lambda: refresh_counters(ctx, bot))),
         asyncio.create_task(_every(settings.moderation_interval, "moderation", lambda: post_pending(ctx, bot))),
         asyncio.create_task(_every(settings.binds_interval, "binds", lambda: post_binds(ctx, bot))),
+        asyncio.create_task(
+            _every(settings.notifications_interval, "notifications", lambda: drain_notifications(ctx, bot))
+        ),
     ]

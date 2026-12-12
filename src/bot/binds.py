@@ -8,7 +8,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Message
 
 from src.bot.context import Context
-from src.bot.texts import t
+from src.bot.texts import emoji, t
 
 
 def _who(person: dict[str, Any]) -> str:
@@ -22,34 +22,47 @@ def _text(review: dict[str, Any]) -> str:
     user, target = review["user"], review["target"]
     owner = target["owner"]
     lines = [
-        "🔗 <b>Привязка репозитория</b>",
-        f"👤 {_who(user)}" + (" ⛔ <b>забанен</b>" if user["banned"] else ""),
-        f'📦 <a href="{target["url"]}">{escape(target["repo"])}</a>',
-        f"🕷 {'✅ в краулере' if target['known'] else '❌ нет в краулере'}, "
-        f"модулей: <code>{target['module_count']}</code>",
-        "🆓 Ни за кем не закреплён"
+        f"{emoji(6021452855167164269, '⛓️')} <b>Привязка репозитория</b>",
+        f"{emoji(5879770735999717115, '👤')} {_who(user)}"
+        + (f" {emoji(6028583295447472629, '🛑')} <b>забанен</b>" if user["banned"] else ""),
+        f'{emoji(6024106569430472546, "📦")} <a href="{target["url"]}">{escape(target["repo"])}</a>',
+        f"{emoji(5807928135139728476, '🌐')} "
+        + (
+            f"{emoji(6019175208240289774, '✅')} в краулере"
+            if target["known"]
+            else f"{emoji(5404553572727660202, '❌')} нет в краулере"
+        )
+        + f", модулей: <code>{target['module_count']}</code>",
+        f"{emoji(6028342760099026706, '⚪️')} Ни за кем не закреплён"
         if not owner
-        else "🔒 Закреплён за ним"
+        else f"{emoji(5870704313440932932, '🔒')} Закреплён за ним"
         if owner["id"] == user["id"]
-        else f"⚠️ <b>Уже принадлежит</b> {_who(owner)}",
+        else f"{emoji(6019102674832595118, '⚠️')} <b>Уже принадлежит</b> {_who(owner)}",
     ]
     if review["binding"] and review["binding"]["id"] != review["id"]:
-        lines.append(f"🔁 Сейчас привязан <code>{escape(review['binding']['repo'])}</code>")
+        lines.append(
+            f"{emoji(5807900819147724161, '🔄')} Сейчас привязан <code>{escape(review['binding']['repo'])}</code>"
+        )
     if target["rivals"]:
-        lines.append(f"👥 Других заявок на этот репозиторий: <code>{len(target['rivals'])}</code>")
+        lines.append(
+            f"{emoji(6021690418398239007, '👥')} Других заявок на этот репозиторий: "
+            f"<code>{len(target['rivals'])}</code>"
+        )
     judge = review["decided_by"]
     by = f' <a href="tg://user?id={judge["id"]}">{escape(judge["name"] or str(judge["id"]))}</a>' if judge else ""
     outcome = {
-        "approved": f"✅ <b>Одобрено</b>{by}",
-        "rejected": f"❌ <b>Отклонено</b>{by}",
-        "cancelled": "🚫 <b>Отменено пользователем</b>",
-        "replaced": f"♻️ <b>Одобрено</b>{by}<b>, потом заменено другим репозиторием</b>",
-        "revoked": f"↩️ <b>Одобрено</b>{by}<b>, потом передано другому пользователю</b>",
+        "approved": f"{emoji(6019175208240289774, '✅')} <b>Одобрено</b>{by}",
+        "rejected": f"{emoji(5404553572727660202, '❌')} <b>Отклонено</b>{by}",
+        "cancelled": f"{emoji(5210952531676504517, '🚫')} <b>Отменено пользователем</b>",
+        "replaced": f"{emoji(5877410604225924969, '🔄')} <b>Одобрено</b>{by}"
+        "<b>, потом заменено другим репозиторием</b>",
+        "revoked": f"{emoji(5877410604225924969, '🔄')} <b>Одобрено</b>{by}"
+        "<b>, потом передано другому пользователю</b>",
     }.get(review["status"])
     if outcome:
         lines += ["", outcome]
     if review["reason"]:
-        lines.append(f"📤 <code>{escape(review['reason'])}</code>")
+        lines.append(f"{emoji(6021773809483258483, '📤')} <code>{escape(review['reason'])}</code>")
     return "\n".join(lines)
 
 
@@ -57,8 +70,18 @@ def _keyboard(bind_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅", callback_data=f"bind:{bind_id}:approve"),
-                InlineKeyboardButton(text="❌", callback_data=f"bind:{bind_id}:reject"),
+                InlineKeyboardButton(
+                    text="Одобрить",
+                    icon_custom_emoji_id="5118861066981344121",
+                    style="success",
+                    callback_data=f"bind:{bind_id}:approve",
+                ),
+                InlineKeyboardButton(
+                    text="Отклонить",
+                    icon_custom_emoji_id="5210952531676504517",
+                    style="danger",
+                    callback_data=f"bind:{bind_id}:reject",
+                ),
             ]
         ]
     )
@@ -97,7 +120,8 @@ async def settle(ctx: Context, bot: Bot, bind_id: int | None = None) -> None:
             continue
         user = await ctx.users.by_uid(row["uid"])
         repo = f'<a href="{ctx.settings.github_url}/{escape(row["repo"])}">{escape(row["repo"])}</a>'
-        text = t(f"bind_{row['status']}", user["lang"]).replace("{repo}", repo)
+        mark = emoji(6019175208240289774, "✅") if row["status"] == "approved" else emoji(5404553572727660202, "❌")
+        text = mark + " " + t(f"bind_{row['status']}", user["lang"]).replace("{repo}", repo)
         if row["reason"]:
             text += "\n" + t("bind_reason", user["lang"]).replace("{reason}", escape(row["reason"]))
         text = f"<b>{text}</b>"
