@@ -194,6 +194,15 @@ class Bindings:
             )
             return await cursor.fetchone()
 
+    async def unlink(self, repo: str) -> bool:
+        return bool(
+            await self.db.execute(
+                "update repo_binds set status = 'unlinked', ended_at = now() "
+                "where status = 'approved' and lower(repo) = lower(%s)",
+                repo,
+            )
+        )
+
     async def owners(self, repos: list[str]) -> dict[str, dict[str, Any]]:
         if not repos:
             return {}

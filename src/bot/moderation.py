@@ -19,13 +19,13 @@ def _keyboard(item_id: int) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="Принять",
-                    icon_custom_emoji_id="5118861066981344121",
+                    icon_custom_emoji_id="6019175208240289774",
                     style="success",
                     callback_data=f"moderate:{item_id}:accept",
                 ),
                 InlineKeyboardButton(
                     text="Отклонить",
-                    icon_custom_emoji_id="5210952531676504517",
+                    icon_custom_emoji_id="5807692706507399432",
                     style="danger",
                     callback_data=f"moderate:{item_id}:reject",
                 ),
@@ -54,7 +54,7 @@ async def post_pending(ctx: Context, bot: Bot) -> None:
     for item in queue:
         text = escape(await link(ctx, item))
         if item["kind"] == "remove":
-            text = f"{emoji(5445267414562389170, '🗑')} {text}"
+            text = f"{emoji(6021413766669801212, '🗑')} {text}"
         if item["kind"] == "update":
             name = item["path"].rsplit("/", 1)[-1]
             current = await ctx.catalog.source(module_id(item["repo"], item["path"]))

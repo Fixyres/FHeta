@@ -201,6 +201,16 @@ _T: dict[str, dict[str, str]] = {
         "uz": "Sizning {name} modulingiz rad etildi.",
         "kz": "Сіздің {name} модуліңіз қабылданбады.",
     },
+    "module_deleted": {
+        "ua": "Ваш модуль {name} було видалено.",
+        "ru": "Ваш модуль {name} был удален.",
+        "en": "Your module {name} has been deleted.",
+        "de": "Dein Modul {name} wurde gelöscht.",
+        "fr": "Votre module {name} a été supprimé.",
+        "jp": "あなたのモジュール {name} は削除されました。",
+        "uz": "Sizning {name} modulingiz o'chirildi.",
+        "kz": "Сіздің {name} модуліңіз жойылды.",
+    },
     "banned": {
         "en": "{no} <b>You are banned in</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Ban reason:</b> <code>{reason}</code>\n{wait} <b>Ban date and time:</b> <code>{at}UTC +2</code>\n\n{talk} <b>If you believe the ban was made in error, contact @Fixyres in private messages!</b>",
         "ru": "{no} <b>Ты забанен в</b> <code>FHeta</code><b>!</b>\n\n{out} <b>Причина бана:</b> <code>{reason}</code>\n{wait} <b>Дата и время бана:</b> <code>{at}UTC +2</code>\n\n{talk} <b>Если считаешь, что бан выдан по ошибке, напиши @Fixyres в личные сообщения!</b>",
@@ -241,7 +251,7 @@ def pick_lang(code: str | None) -> str:
 
 def banned_text(reason: str | None, at: str, lang: str | None) -> str:
     return t("banned", lang).format(
-        no=emoji(5404553572727660202, "❌"),
+        no=emoji(5807692706507399432, "❌"),
         out=emoji(6021773809483258483, "📤"),
         wait=emoji(5807879906951960923, "⌛️"),
         talk=emoji(6030768072296502910, "💬"),

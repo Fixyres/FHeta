@@ -103,7 +103,7 @@ class FHetaUI:
         if data.get("description"):
             text += f"\n\n{self.emoji('description')} <b>{self.main.strings['description']}:</b>\n<blockquote expandable>{utils.escape_html(data['description'])}</blockquote>"
         lines = [
-            f"<code>{utils.escape_html(item.get('name') or '')}</code> {self.main.strings['author']} <code>{utils.escape_html(item.get('author') or '???')}</code>"
+            f"<code>{utils.escape_html(item.get('name') or '')}</code> <b>{self.main.strings['author']}</b> <code>{utils.escape_html(item.get('author') or '???')}</code>"
             for item in data.get("modules", [])[:40]
         ]
         return (
@@ -513,15 +513,15 @@ class FHeta(loader.Module):
 
     THEMES = {
         "default": {
-            "search": '<tg-emoji emoji-id="5188217332748527444">🔍</tg-emoji>',
-            "error": '<tg-emoji emoji-id="5465665476971471368">❌</tg-emoji>',
-            "warn": '<tg-emoji emoji-id="5447644880824181073">⚠️</tg-emoji>',
-            "description": '<tg-emoji emoji-id="5334882760735598374">📝</tg-emoji>',
-            "command": '<tg-emoji emoji-id="5341715473882955310">⚙️</tg-emoji>',
-            "placeholder": '<tg-emoji emoji-id="5359785904535774578">🗒️</tg-emoji>',
-            "module": '<tg-emoji emoji-id="5454112830989025752">📦</tg-emoji>',
+            "search": '<tg-emoji emoji-id="6021451978993834164">🔍</tg-emoji>',
+            "error": '<tg-emoji emoji-id="5807692706507399432">❌</tg-emoji>',
+            "warn": '<tg-emoji emoji-id="6019102674832595118">⚠️</tg-emoji>',
+            "description": '<tg-emoji emoji-id="6030591832608479858">📝</tg-emoji>',
+            "command": '<tg-emoji emoji-id="6021582331251268218">⚙️</tg-emoji>',
+            "placeholder": '<tg-emoji emoji-id="6021594546138257831">🏷️</tg-emoji>',
+            "module": '<tg-emoji emoji-id="6021767126514144698">📦</tg-emoji>',
             "channel": "📢",
-            "modules_list": '<tg-emoji emoji-id="5197269100878907942">📋</tg-emoji>',
+            "modules_list": '<tg-emoji emoji-id="6021405408663445899">📋</tg-emoji>',
         },
         "winter": {
             "search": '<tg-emoji emoji-id="5431895003821513760">❄️</tg-emoji>',

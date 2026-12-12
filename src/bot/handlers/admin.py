@@ -5,7 +5,6 @@ from urllib.parse import unquote
 
 import aiohttp
 from aiogram import F, Router
-from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
@@ -68,28 +67,12 @@ async def moderation(query: CallbackQuery, ctx: Context) -> None:
 
 
 async def _close(ctx: Context, message: Message, item: dict[str, Any], accepted: bool, admin: Any) -> None:
-    mark = emoji(6019175208240289774, "✅") if accepted else emoji(5404553572727660202, "❌")
+    mark = emoji(6019175208240289774, "✅") if accepted else emoji(5807692706507399432, "❌")
     text = f"{mark} <code>{escape(await link(ctx, item))}</code> {_user_link(admin)}"
     if message.document:
         await message.edit_caption(caption=text, reply_markup=None)
     else:
         await message.edit_text(text, reply_markup=None)
-
-
-@router.message(F.reply_to_message, F.text, ~F.text.startswith("/"))
-async def reason(message: Message, ctx: Context) -> None:
-    item = await ctx.db.fetchrow(
-        "update moderation set reason = %s where admin_message_id = %s returning *",
-        message.text.strip()[:1000],
-        message.reply_to_message.message_id,
-    )
-    if not item:
-        raise SkipHandler
-    if item["status"] == "pending":
-        decided = await decide(ctx, str(item["id"]), False, message.from_user.id)
-        if decided:
-            await _close(ctx, message.reply_to_message, decided[0], False, message.from_user)
-    await message.reply(emoji(6019175208240289774, "✅"))
 
 
 @router.message(Command("help"))
@@ -98,13 +81,13 @@ async def help_(message: Message) -> None:
         f"<b>{emoji(6019175208240289774, '✅')} Все команды:\n<code>/help</code> - все команды.\n"
         "<code>/update</code> - обновить базу.\n"
         "<code>/add</code> (github link) - добавить модуль.\n"
-        "<code>/delete</code> (api fixyres link) - удалить модуль.\n"
+        "<code>/delete</code> (ссылка на модуль в апке) - удалить модуль.\n"
         "<code>/dc</code> (ссылка на коллекцию в апке) - удалить коллекцию.\n"
         "<code>/addrepo</code> (owner/name) - добавить репозиторий.\n"
         "<code>/delrepo</code> (owner/name) - удалить репозиторий.\n"
+        "<code>/unlink</code> (owner/name) - отвязать репо.\n"
         "<code>/repos</code> - получить список репозиториев.\n"
-        "<code>/rates</code> (ссылка на модуль) - получить юзерайди всех кто ставил оценки на модуль.\n"
-        "Ответ текстом на модерацию - причина, разработчик увидит её в кабинете, если ещё не решено то отклонит.</b>"
+        "<code>/rates</code> (ссылка на модуль) - получить юзерайди всех кто ставил оценки на модуль.</b>"
     )
 
 
@@ -120,7 +103,7 @@ async def update(message: Message, ctx: Context) -> None:
 async def add(message: Message, command: CommandObject, ctx: Context) -> None:
     blob = _blob(command.args or "")
     if not blob:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     repo, branch, path = blob
     async with (
@@ -129,13 +112,13 @@ async def add(message: Message, command: CommandObject, ctx: Context) -> None:
     ):
         source = await response.text() if response.status == 200 else None
     if source is None:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     official = bool(await ctx.db.fetchval("select official from repos where name = %s", repo))
     try:
         await ctx.catalog.apply_revision(repo, path, source, official=official)
     except InvalidModule:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     await message.reply(emoji(6019175208240289774, "✅"))
 
@@ -144,7 +127,7 @@ async def add(message: Message, command: CommandObject, ctx: Context) -> None:
 async def delete(message: Message, command: CommandObject, ctx: Context) -> None:
     mid = _module_ref(command.args or "")
     await message.reply(
-        emoji(6019175208240289774, "✅") if mid and await ctx.catalog.remove(mid) else emoji(5404553572727660202, "❌")
+        emoji(6019175208240289774, "✅") if mid and await ctx.catalog.remove(mid) else emoji(5807692706507399432, "❌")
     )
 
 
@@ -154,7 +137,7 @@ async def delete_collection(message: Message, command: CommandObject, ctx: Conte
     await message.reply(
         emoji(6019175208240289774, "✅")
         if match and await ctx.social.delete_collection(match.group(1))
-        else emoji(5404553572727660202, "❌")
+        else emoji(5807692706507399432, "❌")
     )
 
 
@@ -162,7 +145,7 @@ async def delete_collection(message: Message, command: CommandObject, ctx: Conte
 async def add_repo(message: Message, command: CommandObject, ctx: Context) -> None:
     repo = _repo(command.args or "")
     if not repo:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     async with (
         aiohttp.ClientSession() as session,
@@ -173,14 +156,14 @@ async def add_repo(message: Message, command: CommandObject, ctx: Context) -> No
     ):
         status = response.status
     if status == 404:
-        await message.reply(f"{emoji(5404553572727660202, '❌')} <code>{escape(repo)}</code> (404 not found)")
+        await message.reply(f"{emoji(5807692706507399432, '❌')} <code>{escape(repo)}</code> (404 not found)")
         return
     added = await ctx.db.execute(
         "insert into repos (name) values (%s) on conflict (name) do update set enabled = true where not repos.enabled",
         repo,
     )
     await message.reply(
-        emoji(6019175208240289774, "✅") if status == 200 and added else emoji(5404553572727660202, "❌")
+        emoji(6019175208240289774, "✅") if status == 200 and added else emoji(5807692706507399432, "❌")
     )
 
 
@@ -188,7 +171,14 @@ async def add_repo(message: Message, command: CommandObject, ctx: Context) -> No
 async def del_repo(message: Message, command: CommandObject, ctx: Context) -> None:
     repo = _repo(command.args or "")
     done = repo and await ctx.db.execute("update repos set enabled = false where name = %s and enabled", repo)
-    await message.reply(emoji(6019175208240289774, "✅") if done else emoji(5404553572727660202, "❌"))
+    await message.reply(emoji(6019175208240289774, "✅") if done else emoji(5807692706507399432, "❌"))
+
+
+@router.message(Command("unlink"))
+async def unlink(message: Message, command: CommandObject, ctx: Context) -> None:
+    repo = _repo(command.args or "")
+    done = repo and await ctx.bindings.unlink(repo)
+    await message.reply(emoji(6019175208240289774, "✅") if done else emoji(5807692706507399432, "❌"))
 
 
 @router.message(Command("repos"))
@@ -201,13 +191,13 @@ async def repos(message: Message, ctx: Context) -> None:
 async def rates(message: Message, command: CommandObject, ctx: Context) -> None:
     mid = _module_ref(command.args or "")
     if not mid or not await ctx.catalog.get(mid, include_removed=True):
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     voters = await ctx.users.voters(mid)
     likes = "<b>,</b> ".join(f"<code>{uid}</code>" for uid in voters[1])
     dislikes = "<b>,</b> ".join(f"<code>{uid}</code>" for uid in voters[-1])
-    likes = f"{emoji(6023940002008799618, '👍')} {likes}" if likes else emoji(5404553572727660202, "❌")
-    dislikes = f"{emoji(5121063440311386962, '👎')} {dislikes}" if dislikes else emoji(5404553572727660202, "❌")
+    likes = f"{emoji(6023940002008799618, '👍')} {likes}" if likes else emoji(5807692706507399432, "❌")
+    dislikes = f"{emoji(6021852682262682598, '👎')} {dislikes}" if dislikes else emoji(5807692706507399432, "❌")
     await message.reply(f"{likes}\n\n{dislikes}")
 
 
@@ -218,13 +208,13 @@ async def ban(message: Message, command: CommandObject, ctx: Context) -> None:
     head, _, reason = (command.args or "").partition("\n")
     ids = _ids(head)
     if not ids:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     reason = reason.strip()
     banned = [uid for uid in ids if await ctx.users.ban(uid, reason or None)]
     await message.reply(
         f"{emoji(6019175208240289774, '✅')} <code>{len(banned)}</code>\n"
-        f"{emoji(5404553572727660202, '❌')} <code>{len(ids) - len(banned)}</code>\n"
+        f"{emoji(5807692706507399432, '❌')} <code>{len(ids) - len(banned)}</code>\n"
         f"{emoji(6021773809483258483, '📤')} <code>{escape(reason or '-')}</code>"
     )
 
@@ -235,12 +225,12 @@ async def unban(message: Message, command: CommandObject, ctx: Context) -> None:
         return
     ids = _ids(command.args or "")
     if not ids:
-        await message.reply(emoji(5404553572727660202, "❌"))
+        await message.reply(emoji(5807692706507399432, "❌"))
         return
     unbanned = [uid for uid in ids if await ctx.users.unban(uid)]
     await message.reply(
         f"{emoji(6019175208240289774, '✅')} <code>{len(unbanned)}</code>\n"
-        f"{emoji(5404553572727660202, '❌')} <code>{len(ids) - len(unbanned)}</code>"
+        f"{emoji(5807692706507399432, '❌')} <code>{len(ids) - len(unbanned)}</code>"
     )
 
 
@@ -253,6 +243,6 @@ async def stats(message: Message, ctx: Context) -> None:
     )
     await message.reply(
         f"{emoji(6024106569430472546, '📦')} <code>{row['modules']}</code>\n"
-        f"{emoji(5879770735999717115, '👤')} <code>{row['users']}</code>\n"
+        f"{emoji(6024039683904772353, '👤')} <code>{row['users']}</code>\n"
         f"{emoji(5807879906951960923, '⌛️')} <code>{row['pending']}</code>"
     )

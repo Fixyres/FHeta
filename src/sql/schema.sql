@@ -342,7 +342,7 @@ create table if not exists repo_binds (
     uid bytea not null references users (uid) on delete cascade,
     repo text not null check (repo ~ '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$'),
     status text not null default 'pending'
-        check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked')),
+        check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked')),
     reason text check (length(reason) <= 500),
     decided_by bigint,
     decided_at timestamptz,
@@ -352,6 +352,9 @@ create table if not exists repo_binds (
     admin_messages jsonb not null default '[]',
     created_at timestamptz not null default now()
 );
+alter table repo_binds drop constraint if exists repo_binds_status_check;
+alter table repo_binds add constraint repo_binds_status_check
+    check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked'));
 create unique index if not exists repo_binds_owner on repo_binds (lower(repo)) where status = 'approved';
 create unique index if not exists repo_binds_current on repo_binds (uid) where status = 'approved';
 create unique index if not exists repo_binds_pending on repo_binds (uid) where status = 'pending';
@@ -391,13 +394,18 @@ $$;
 create table if not exists notifications (
     id bigint generated always as identity primary key,
     uid bytea not null references users (uid) on delete cascade,
-    kind text not null check (kind in ('comment_reply', 'module_accepted', 'module_rejected')),
+    kind text not null check (kind in ('comment_reply', 'module_accepted', 'module_rejected', 'module_deleted')),
     actor bytea references users (uid) on delete cascade,
     comment_id bigint references comments (id) on delete cascade,
     review_id bigint references moderation (id) on delete cascade,
+    module_id text references modules (id) on delete cascade,
     attempts integer not null default 0,
     created_at timestamptz not null default now()
 );
+alter table notifications add column if not exists module_id text references modules (id) on delete cascade;
+alter table notifications drop constraint if exists notifications_kind_check;
+alter table notifications add constraint notifications_kind_check
+    check (kind in ('comment_reply', 'module_accepted', 'module_rejected', 'module_deleted'));
 create index if not exists notifications_queue on notifications (created_at);
 
 insert into meta (key, value) values ('catalog', 0) on conflict do nothing;
