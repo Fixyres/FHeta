@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import { type PersistedClient, type Persister, removeOldestQuery } from "@tanstack/react-query-persist-client";
 import { idle } from "@/lib/idle";
 
@@ -13,6 +14,15 @@ export function persister(key: string): Persister {
     cancel = null;
     let client = latest ?? undefined;
     latest = null;
+    if (client) {
+      client.clientState.queries = client.clientState.queries.map((query) => {
+        if (query.queryKey[0] !== "feed") return query;
+        const data = query.state.data as InfiniteData<unknown>;
+        if (data.pages.length <= 1) return query;
+        const first = { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) };
+        return { ...query, state: { ...query.state, data: first } };
+      });
+    }
     for (let errorCount = 1; client; errorCount++) {
       try {
         localStorage.setItem(key, JSON.stringify(client));

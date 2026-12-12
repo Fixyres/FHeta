@@ -1,7 +1,7 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { SearchX, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useLayoutEffect } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useByline } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
@@ -11,7 +11,7 @@ import { duration, tween } from "@/lib/motion";
 import { usePlatform } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
-import { useDebounced } from "@/lib/useDebounced";
+import { useModuleSearch } from "@/lib/useModuleSearch";
 import { Dim } from "@/ui/Dim";
 import { EmptyState } from "@/ui/EmptyState";
 import { ModuleIcon } from "@/ui/Img";
@@ -88,30 +88,21 @@ function Chips({ selected, onToggle }: Props) {
 export function ModulePicker({ selected, onToggle }: Props) {
   const { s } = useI18n();
   const platform = usePlatform() ?? "heroku";
-  const [input, setInput] = useState("");
-  const query = useDebounced(input.trim(), 380, (value) => value === "");
+  const { field, query, found: result, busy, failed, search } = useModuleSearch(platform);
+  const found = result?.results;
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [result?.query]);
   const popular = useQuery({
     queryKey: ["picker", platform],
     queryFn: async () => {
       const items = await api.feed({ sort: "popular", userbot: platform, limit: 50, offset: 0 });
-      await preload(items.slice(0, 12).map((item) => item.icon));
+      void preload(items.slice(0, 12).map((item) => item.icon));
       return items;
     },
   });
-  const search = useQuery({
-    queryKey: ["search", query, platform],
-    queryFn: async () => {
-      const found = await api.search({ query, userbot: platform });
-      await preload(found.results.slice(0, 12).map((item) => item.icon));
-      return found;
-    },
-    enabled: Boolean(query),
-    placeholderData: keepPreviousData,
-  });
-  const [showing, setShowing] = useState(false);
-  const found = query && search.isSuccess && (showing || !search.isPlaceholderData) ? search.data.results : undefined;
-  if (Boolean(found) !== showing) setShowing(Boolean(found));
-  const active = query && search.isError ? search : popular;
+  const active = failed ? search : popular;
   const items = found ?? popular.data;
   const picked = new Set(selected.map((module) => module.id));
   const latest = useRef(onToggle);
@@ -124,16 +115,16 @@ export function ModulePicker({ selected, onToggle }: Props) {
   return (
     <>
       <div className="shrink-0 px-4">
-        <SearchField value={input} onChange={setInput} placeholder={s.collections.searchModules} clearLabel={s.common.cancel} />
+        <SearchField {...field} placeholder={s.collections.searchModules} clearLabel={s.common.cancel} />
         <Chips selected={selected} onToggle={toggle} />
       </div>
-      <div className="no-scrollbar mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
+      <div ref={scroller} className="no-scrollbar mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
         {!found && active.isPending && <Pending />}
         {active.isError && <Failure error={active.error} onRetry={() => active.refetch()} />}
         {!active.isError &&
           items &&
           (items.length ? (
-            <Dim busy={found ? search.isPlaceholderData : Boolean(query)} snap className="-mx-3 grid grid-cols-1">
+            <Dim busy={found ? busy : Boolean(query)} snap className="-mx-3 grid grid-cols-1">
               {items.map((module) => (
                 <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={toggle} />
               ))}

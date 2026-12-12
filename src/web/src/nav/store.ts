@@ -45,9 +45,6 @@ export const nav = {
       scrollers.get(tab)?.scrollTo({ top: 0, behavior: "smooth" });
     }
   },
-  warm() {
-    set({ ...state, seen: [...state.seen, ...(["modules", "collections", "cabinet"] as const).filter((tab) => !state.seen.includes(tab))] });
-  },
   scroller(tab: Tab, node: HTMLElement | null) {
     if (node) scrollers.set(tab, node);
     else scrollers.delete(tab);

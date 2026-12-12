@@ -256,6 +256,7 @@ alter table comments drop constraint if exists comments_target_check;
 alter table comments add constraint comments_target_check check (num_nonnulls(module_id, collection_id) = 1);
 drop index if exists comments_by_module;
 create index if not exists comments_by_target on comments (target, created_at) where root_id is null;
+create index if not exists comments_live_by_target on comments (target) where not deleted;
 
 create table if not exists collection_posts (
     collection_id text primary key,

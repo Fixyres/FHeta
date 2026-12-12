@@ -1,11 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { imageState, loadImage } from "@/lib/images";
-import { warmProfile } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
 import { nav } from "@/nav/store";
@@ -32,10 +30,8 @@ function useBanner(src: string | null) {
 const shape = (size: [number, number] | null) => (size ? Math.min(3, Math.max(4 / 3, size[0] / size[1])) : 2);
 
 function Author({ name, photo, repo, username }: { name: string; photo: string | null; repo: string | null; username?: string }) {
-  const client = useQueryClient();
   return (
     <Pressable
-      onPointerDown={() => repo && warmProfile(client, repo)}
       onClick={() => {
         haptic("light");
         if (repo) nav.push({ name: "developer", repo });

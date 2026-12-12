@@ -1,16 +1,19 @@
 import { motion, useScroll, useTransform } from "motion/react";
-import { type ReactNode, useContext, useRef } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { nav } from "@/nav/store";
 import { LayerContext, ScrollContext } from "@/nav/layer";
 
-type Props = { children?: ReactNode; title?: string; className?: string; footer?: ReactNode };
+type Props = { children?: ReactNode; title?: string; className?: string; footer?: ReactNode; scrollKey?: string };
 
-export function Screen({ children, title, className, footer }: Props) {
+export function Screen({ children, title, className, footer, scrollKey }: Props) {
   const { tab, root } = useContext(LayerContext);
   const scroller = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll({ container: scroller });
   const fade = useTransform(scrollY, [0, 12], [0, 1]);
+  useLayoutEffect(() => {
+    if (scrollKey !== undefined && scroller.current) scroller.current.scrollTop = 0;
+  }, [scrollKey]);
   return (
     <ScrollContext value={scroller}>
       <div

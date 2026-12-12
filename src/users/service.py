@@ -30,7 +30,7 @@ class Users:
         self.keys = keys
         self.vault = vault
 
-    def _user(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
+    def decode(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
         if row is None:
             return None
         uid = row["uid"]
@@ -64,22 +64,35 @@ class Users:
         )
         return uid
 
-    async def sync(self, tg_user: dict[str, Any]) -> dict[str, Any]:
-        tg_id = int(tg_user["id"])
+    @staticmethod
+    def _profile(tg_user: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
         name = " ".join(filter(None, (tg_user.get("first_name"), tg_user.get("last_name")))) or None
-        await self.db.execute(
+        return name, tg_user.get("username"), tg_user.get("photo_url")
+
+    @staticmethod
+    def _stale(row: dict[str, Any], name: str | None, username: str | None, photo: str | None) -> bool:
+        return (row.get("name"), row.get("username")) != (name, username) or (
+            row.get("profile_at") is None and row.get("photo") != photo
+        )
+
+    async def sync(self, tg_user: dict[str, Any], row: dict[str, Any] | None = None) -> dict[str, Any]:
+        tg_id = int(tg_user["id"])
+        name, username, photo = self._profile(tg_user)
+        if row is not None and not self._stale(row, name, username, photo):
+            return self.decode(row)
+        synced = await self.db.fetchrow(
             "insert into users (uid, tg_id, name, username, photo) values (%s, %s, %s, %s, %s) "
             "on conflict (uid) do update set name = excluded.name, username = excluded.username, "
             "photo = case when users.profile_at is null then excluded.photo else users.photo end "
             "where (users.name, users.username) is distinct from (excluded.name, excluded.username) "
-            "or users.profile_at is null and users.photo is distinct from excluded.photo",
+            "or users.profile_at is null and users.photo is distinct from excluded.photo returning *",
             self.keys.user(tg_id),
             self.seal_tg(tg_id),
             name,
-            tg_user.get("username"),
-            tg_user.get("photo_url"),
+            username,
+            photo,
         )
-        return await self.get(tg_id)
+        return self.decode(synced) if synced is not None else await self.get(tg_id)
 
     async def seen(self, tg_id: int, name: str | None, username: str | None, fresh: int) -> None:
         await self.db.execute(
@@ -98,7 +111,13 @@ class Users:
         return await self.by_uid(self.keys.user(tg_id))
 
     async def by_uid(self, uid: bytes) -> dict[str, Any] | None:
-        return self._user(await self.db.fetchrow("select * from users where uid = %s", uid))
+        return self.decode(await self._row(uid))
+
+    async def _row(self, uid: bytes) -> dict[str, Any] | None:
+        return await self.db.fetchrow("select * from users where uid = %s", uid)
+
+    async def profile_row(self, tg_id: int) -> dict[str, Any] | None:
+        return await self._row(self.keys.user(tg_id))
 
     async def token(self, tg_id: int) -> str:
         user = await self.get(tg_id)
@@ -123,7 +142,7 @@ class Users:
     async def authenticate(self, token: str) -> dict[str, Any] | None:
         if not token or len(token) > 256:
             return None
-        return self._user(await self.db.fetchrow("select * from users where token_hash = %s", self.keys.token(token)))
+        return self.decode(await self.db.fetchrow("select * from users where token_hash = %s", self.keys.token(token)))
 
     async def set_lang(self, tg_id: int, lang: str) -> None:
         async with self.db.tx() as conn:

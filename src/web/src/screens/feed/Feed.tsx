@@ -1,12 +1,13 @@
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { PackageOpen } from "lucide-react";
 import { useInView } from "motion/react";
-import { memo, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CollectionCard } from "@/blocks/CollectionCard";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
-import { feedOptions, popularCollectionsOptions, warmModule } from "@/lib/queries";
+import { feedOptions, popularCollectionsOptions } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
 import { Button } from "@/ui/Button";
@@ -30,46 +31,106 @@ function mix(kind: Kind, modules: Module[], collections: Collection[], more: boo
   return more ? items : [...items, ...asCollections.slice(Math.ceil(modules.length / 4))];
 }
 
+function FeedList({ items, more }: { items: Item[]; more: boolean }) {
+  const scroller = useScroller();
+  const list = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const [focused, setFocused] = useState<number | null>(null);
+
+  useEffect(() => {
+    const element = scroller.current;
+    const node = list.current;
+    if (!element || !node) return;
+    setRoot(element);
+    const measure = () => setScrollMargin(node.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [scroller]);
+
+  const getItemKey = useCallback((index: number) => {
+    const item = items[index]!;
+    return item.kind === "module" ? `m:${item.module.id}` : `c:${item.collection.id}`;
+  }, [items]);
+
+  const rows = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => root,
+    initialOffset: () => scroller.current?.scrollTop ?? 0,
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
+    getItemKey,
+    estimateSize: () => 136,
+    gap: 8,
+    scrollMargin,
+    overscan: 5,
+    rangeExtractor(range) {
+      const visible = defaultRangeExtractor(range);
+      if (focused === null) return visible;
+      const neighbors = [focused - 1, focused, focused + 1].filter((index) => index >= 0 && index < range.count);
+      return [...new Set([...visible, ...neighbors])].sort((a, b) => a - b);
+    },
+  });
+
+  return (
+    <div ref={list} role="list" className="relative [overflow-anchor:none]" style={{ height: rows.getTotalSize() }}>
+      {rows.getVirtualItems().map(({ key, index, start }) => {
+        const item = items[index]!;
+        return (
+          <div
+            key={key}
+            ref={rows.measureElement}
+            data-index={index}
+            role="listitem"
+            aria-posinset={index + 1}
+            aria-setsize={more ? -1 : items.length}
+            onFocus={() => setFocused(index)}
+            onBlur={() => setFocused(null)}
+            className="absolute inset-x-0 top-0 grid grid-cols-1"
+            style={{ transform: `translateY(${start - scrollMargin}px)` }}
+          >
+            {item.kind === "module" ? <ModuleCard module={item.module} /> : <CollectionCard collection={item.collection} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function NextPage({ load }: { load: () => void }) {
+  const sentinel = useRef<HTMLDivElement>(null);
+  const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 600px 0px", once: true });
+  useEffect(() => {
+    if (near) load();
+  }, [near, load]);
+  return <div ref={sentinel} />;
+}
+
 export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platform: Platform | null }) {
   const { s } = useI18n();
-  const client = useQueryClient();
-  const feed = useInfiniteQuery({ ...feedOptions("popular", platform), placeholderData: keepPreviousData, enabled: platform !== null && kind !== "collections" });
-  const collections = useQuery({ ...popularCollectionsOptions(), enabled: kind !== "modules" });
-  const loaded = feed.isSuccess && !feed.isPlaceholderData;
-
-  useEffect(() => {
-    if (!loaded) return;
-    void client.prefetchQuery(popularCollectionsOptions());
-    const first = client.getQueryData(feedOptions("popular", platform).queryKey)?.pages[0] ?? [];
-    const timer = setTimeout(() => {
-      for (const item of first.slice(0, 5)) void warmModule(client, item.id);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [loaded, platform, client]);
-
-  const sentinel = useRef<HTMLDivElement>(null);
-  const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 600px 0px" });
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
-
-  useEffect(() => {
-    if (kind !== "collections" && near && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) fetchNextPage();
-  }, [kind, near, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage, feed.data?.pages.length]);
-
   const wantsModules = kind !== "collections";
   const wantsCollections = kind !== "modules";
+  const feed = useInfiniteQuery({ ...feedOptions("popular", platform), placeholderData: keepPreviousData, enabled: platform !== null && wantsModules });
+  const collections = useQuery({ ...popularCollectionsOptions(), enabled: wantsCollections });
+  const { hasNextPage, isFetchNextPageError, fetchNextPage } = feed;
   if ((wantsModules && feed.isPending) || (wantsCollections && collections.isPending)) return <Pending className="mt-4" />;
   const broken = wantsModules && feed.isError && !feed.isFetchNextPageError ? feed : wantsCollections && collections.isError ? collections : null;
   if (broken) return <Failure fill error={broken.error} onRetry={() => broken.refetch()} className="[--above:--spacing(24)]" />;
 
-  const items = mix(kind, feed.data?.pages.flat() ?? [], collections.data ?? [], wantsModules && Boolean(hasNextPage));
+  const more = wantsModules && Boolean(hasNextPage);
+  const items = mix(kind, feed.data?.pages.flat() ?? [], collections.data ?? [], more);
   if (!items.length) return <EmptyState fill icon={PackageOpen} title={s.common.nothing} className="[--above:--spacing(24)]" />;
 
   return (
     <Dim busy={feed.isPlaceholderData} snap className="mt-4 grid grid-cols-1 gap-2">
-      {items.map((item) =>
-        item.kind === "module" ? <ModuleCard key={item.module.id} module={item.module} /> : <CollectionCard key={`c:${item.collection.id}`} collection={item.collection} />
+      <FeedList items={items} more={more} />
+      {more && platform && !feed.isPlaceholderData && !feed.isFetching && !isFetchNextPageError ? (
+        <NextPage key={`${platform}:${kind}:${feed.data?.pages.length}`} load={fetchNextPage} />
+      ) : (
+        <div />
       )}
-      <div ref={sentinel} />
       {wantsModules && isFetchNextPageError && (
         <div className="flex justify-center py-2">
           <Button size="sm" onClick={() => fetchNextPage()}>

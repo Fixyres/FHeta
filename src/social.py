@@ -82,18 +82,25 @@ class Social:
         return {r["comment_id"]: r["value"] for r in rows}
 
     async def comments(self, target: str, uid: bytes | None, limit: int, offset: int) -> dict[str, Any]:
-        found = await self.db.fetch(
-            "select * from comment_view c where target = %s and root_id is null and "
-            "(not deleted or exists (select 1 from comments r where r.root_id = c.id and not r.deleted)) "
-            "order by created_at desc, id desc limit %s offset %s",
-            target,
-            limit + 1,
-            offset,
+        found, total = await asyncio.gather(
+            self.db.fetch(
+                "select * from comment_view c where target = %s and root_id is null and "
+                "(not deleted or exists (select 1 from comments r where r.root_id = c.id and not r.deleted)) "
+                "order by created_at desc, id desc limit %s offset %s",
+                target,
+                limit + 1,
+                offset,
+            ),
+            self.db.fetchval("select count(*) from comments where target = %s and not deleted", target),
         )
         roots = found[:limit]
-        branch = await self.db.fetch(
-            "select * from comment_view where root_id = any(%s) order by created_at, id",
-            [r["id"] for r in roots],
+        branch = (
+            await self.db.fetch(
+                "select * from comment_view where root_id = any(%s) order by created_at, id",
+                [r["id"] for r in roots],
+            )
+            if roots
+            else []
         )
         kept: set[int] = set()
         for row in reversed(branch):
@@ -104,10 +111,6 @@ class Social:
         grouped: dict[int, list[dict[str, Any]]] = {}
         for reply in replies:
             grouped.setdefault(reply["root_id"], []).append(_comment(reply | {"my_vote": votes.get(reply["id"])}, uid))
-        total = await self.db.fetchval(
-            "select count(*) from comments where target = %s and not deleted",
-            target,
-        )
         return {
             "total": total,
             "more": len(found) > limit,

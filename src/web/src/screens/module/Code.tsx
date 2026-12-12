@@ -1,5 +1,5 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Copy, Download, FileCode, GitCompare, LoaderCircle } from "lucide-react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { ChevronRight, Copy, Download, FileCode, GitCompare } from "lucide-react";
 import { memo, type ReactNode, startTransition, useEffect, useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
@@ -48,21 +48,35 @@ const tints = {
 
 const marks = { context: "", added: "+", removed: "-" };
 
-const Rows = memo(function Rows({ lines, columns, width }: { lines: Line[]; columns: 1 | 2; width: string }) {
+type TableData = { columns: 1; lines: string[] } | { columns: 2; lines: Line[] };
+const chunk = 120;
+const gutter = "sticky left-0 z-10 shrink-0 text-right text-fg-3 tabular-nums select-none [background:linear-gradient(var(--surface),var(--surface)),var(--bg)]";
+
+const Rows = memo(function Rows({ lines, columns, width, offset }: TableData & { width: string; offset: number }) {
+  if (columns === 1) {
+    const part = lines.slice(offset, offset + chunk);
+    return (
+      <div className="flex font-mono text-footnote leading-5 whitespace-pre">
+        <div style={{ width }} className={cn(gutter, "px-3")}>
+          {part.map((_, index) => offset + index + 1).join("\n")}
+        </div>
+        <div className="flex-1 pr-4 text-fg" dangerouslySetInnerHTML={{ __html: part.map((html) => html || " ").join("\n") }} />
+      </div>
+    );
+  }
+
+  const part = lines.slice(offset, offset + chunk);
   return (
     <div className="flex font-mono text-footnote leading-5">
-      <div
-        style={{ width }}
-        className="sticky left-0 z-10 shrink-0 text-right whitespace-nowrap text-fg-3 tabular-nums select-none [background:linear-gradient(var(--surface),var(--surface)),var(--bg)]"
-      >
-        {lines.map((line, index) =>
+      <div style={{ width }} className={cn(gutter, "whitespace-nowrap")}>
+        {part.map((line, index) =>
           line.kind === "hunk" ? (
             <div key={index} className="h-7 bg-surface-2 px-3 py-1 text-left whitespace-pre">
               {line.html}
             </div>
           ) : (
             <div key={index} className={cn(tints[line.kind], "h-5 bg-(--tint) px-3")}>
-              {(columns === 1 ? [line.new] : [line.old, line.new]).map((number, column) => (
+              {[line.old, line.new].map((number, column) => (
                 <span key={column} className={cn("inline-block min-w-[3ch]", column > 0 && "ml-2")}>
                   {number ?? ""}
                 </span>
@@ -72,14 +86,14 @@ const Rows = memo(function Rows({ lines, columns, width }: { lines: Line[]; colu
         )}
       </div>
       <div className="flex-1 text-fg">
-        {lines.map((line, index) =>
+        {part.map((line, index) =>
           line.kind === "hunk" ? (
             <div key={index} aria-hidden className="h-7 bg-surface-2 py-1 pr-3 whitespace-pre text-transparent select-none">
               {line.html}
             </div>
           ) : (
             <div key={index} className={cn(tints[line.kind], "h-5 bg-(--tint) pr-4 whitespace-pre")}>
-              {columns === 2 && <span className={cn("inline-block w-4 select-none", line.kind === "added" ? "text-good" : "text-bad")}>{marks[line.kind]}</span>}
+              <span className={cn("inline-block w-4 select-none", line.kind === "added" ? "text-good" : "text-bad")}>{marks[line.kind]}</span>
               <span dangerouslySetInnerHTML={{ __html: line.html || " " }} />
             </div>
           ),
@@ -89,24 +103,25 @@ const Rows = memo(function Rows({ lines, columns, width }: { lines: Line[]; colu
   );
 });
 
-function Table({ lines, columns }: { lines: Line[]; columns: 1 | 2 }) {
-  const [shown, setShown] = useState(4);
-  const parts = useMemo(() => Array.from({ length: Math.ceil(lines.length / 120) }, (_, index) => lines.slice(index * 120, (index + 1) * 120)), [lines]);
+function Table(data: TableData) {
+  const { lines, columns } = data;
+  const [shown, setShown] = useState(1);
+  const count = Math.ceil(lines.length / chunk);
   const width = useMemo(() => {
-    const digits = String(lines.reduce((top, line) => Math.max(top, line.old ?? 0, line.new ?? 0), 0)).length;
+    const digits = String(columns === 1 ? lines.length : lines.reduce((top, line) => Math.max(top, line.old ?? 0, line.new ?? 0), 0)).length;
     return `calc(${Math.max(digits, 3) * columns}ch + ${columns === 2 ? "0.5rem + " : ""}1.5rem)`;
   }, [lines, columns]);
 
-  useEffect(() => (shown < parts.length ? idle(() => startTransition(() => setShown((value) => value + 4)), 80) : undefined), [shown, parts.length]);
+  useEffect(() => (shown < count ? idle(() => startTransition(() => setShown((value) => value + 2)), 80) : undefined), [shown, count]);
 
   return (
     <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
       <div className="code selectable no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg bg-surface [font-feature-settings:normal] [text-rendering:optimizeSpeed]">
         <div className="w-max min-w-full">
-          {parts.slice(0, shown).map((part, index) => (
-            <Rows key={index} lines={part} columns={columns} width={width} />
+          {Array.from({ length: Math.min(shown, count) }, (_, index) => (
+            <Rows key={index} {...data} offset={index * chunk} width={width} />
           ))}
-          {shown < parts.length && <div style={{ height: (lines.length - shown * 120) * 20 }} />}
+          {shown < count && <div style={{ height: (lines.length - shown * chunk) * 20 }} />}
         </div>
       </div>
     </div>
@@ -123,13 +138,10 @@ function Meta({ left, right, children }: { left: string; right?: string; childre
   );
 }
 
-export const sourceOptions = (id: string, revision?: string) =>
+const sourceOptions = (id: string, revision?: string) =>
   queryOptions({
     queryKey: ["source", id, revision ?? null],
-    queryFn: async () => {
-      const found = await api.source(id, revision);
-      return { ...found, numbered: found.lines.map((html, index): Line => ({ kind: "context", new: index + 1, html })) };
-    },
+    queryFn: () => api.source(id, revision),
     staleTime: 10 * 60_000,
   });
 
@@ -154,7 +166,7 @@ export function Source({ module, revision: wanted }: { module: File; revision?: 
         <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyCode} onClick={() => void copy(text()).then(() => haptic("success"))} />
         <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={download} />
       </Meta>
-      <Table lines={source.data.numbered} columns={1} />
+      <Table lines={lines} columns={1} />
     </>
   );
 }
@@ -202,20 +214,10 @@ export function Changes({ id, revision }: { id: string; revision?: string }) {
   );
 }
 
-export function History({ id, onPick }: { id: string; onPick: (revision: string, first: boolean) => void }) {
+export function History({ id, active, onPick }: { id: string; active: boolean; onPick: (revision: string, first: boolean) => void }) {
   const { s, ago } = useI18n();
-  const revisions = useQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) });
+  const revisions = useQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id), enabled: active, subscribed: active });
   const mine = useMe((me) => me.revisions[id]).data;
-  const client = useQueryClient();
-  const [loading, setLoading] = useState<string | null>(null);
-  const warm = (revision: string, first: boolean) =>
-    Promise.all([client.ensureQueryData(sourceOptions(id, revision)), first ? null : client.ensureQueryData(diffOptions(id, revision))]).catch(() => null);
-  const top = revisions.data;
-
-  useEffect(() => {
-    if (!top) return;
-    return idle(() => top.slice(0, 2).forEach((item, index) => void warm(item.revision, index === top.length - 1 && top.length < 50)), 1500);
-  }, [top]);
 
   if (revisions.isPending) return <Pending />;
   if (revisions.isError) return <Failure error={revisions.error} onRetry={() => revisions.refetch()} />;
@@ -224,27 +226,14 @@ export function History({ id, onPick }: { id: string; onPick: (revision: string,
       {revisions.data.map((item, index) => (
         <Pressable
           key={item.revision}
-          onPointerDown={() => void warm(item.revision, index === revisions.data.length - 1 && revisions.data.length < 50)}
-          onClick={async () => {
-            if (loading) return;
-            const first = index === revisions.data.length - 1 && revisions.data.length < 50;
-            setLoading(item.revision);
-            await warm(item.revision, first);
-            await new Promise((resolve) => requestAnimationFrame(resolve));
-            setLoading(null);
-            onPick(item.revision, first);
-          }}
+          onClick={() => onPick(item.revision, index === revisions.data.length - 1 && revisions.data.length < 50)}
           className="flex min-h-12 w-full items-center gap-3 rounded-md bg-surface px-3 text-left surface-ring"
         >
           <span className="min-w-0 flex-1 truncate font-mono text-meta tabular-nums">{short(item.revision)}</span>
           {item.revision === mine && <Badge>{s.module.yours}</Badge>}
           {index === 0 && <Badge>{s.module.current}</Badge>}
           <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(item.created_at)}</span>
-          {loading === item.revision ? (
-            <LoaderCircle size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 animate-spin text-fg-3" />
-          ) : (
-            <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
-          )}
+          <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
         </Pressable>
       ))}
     </div>

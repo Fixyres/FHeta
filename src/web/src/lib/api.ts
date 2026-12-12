@@ -109,7 +109,7 @@ const vote = (path: string, value: Vote | null) =>
 export const api = {
   me: () => request<Me>("/me"),
   feed: (query: { sort: Sort; userbot: Platform; limit: number; offset: number }) => request<ModuleCard[]>("/modules", { query }),
-  search: (query: { query: string; userbot: Platform }) => request<SearchResult>("/search", { query }),
+  search: (query: { query: string; userbot: Platform; preview: boolean }) => request<SearchResult>("/search", { query }),
   module: (id: string) => request<ModuleDetail>(`/modules/${id}`),
   view: (id: string) => request<null>(`/modules/${id}/views`, { method: "POST" }),
   rating: (id: string) => request<Rating>(`/modules/${id}/rating`),

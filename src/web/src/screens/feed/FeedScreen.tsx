@@ -3,10 +3,11 @@ import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { usePlatform } from "@/lib/queries";
 import type { Kind } from "@/lib/types";
-import { useDebounced } from "@/lib/useDebounced";
+import { useModuleSearch } from "@/lib/useModuleSearch";
+import { useNav } from "@/nav/store";
 import { Screen } from "@/nav/Screen";
 import { Feed } from "@/screens/feed/Feed";
-import { SearchResults, useSearch } from "@/screens/feed/SearchResults";
+import { SearchResults } from "@/screens/feed/SearchResults";
 import { Dim } from "@/ui/Dim";
 import { SearchField } from "@/ui/SearchField";
 import { Segmented } from "@/ui/Segmented";
@@ -14,18 +15,13 @@ import { Segmented } from "@/ui/Segmented";
 export function FeedScreen() {
   const { s } = useI18n();
   const platform = usePlatform();
-  const [input, setInput] = useState("");
   const [kind, setKind] = useState<Kind>("all");
-  const query = useDebounced(input.trim(), 380, (value) => value === "");
-  const search = useSearch(query, platform);
-  const [showing, setShowing] = useState(false);
-  const found = query && search.isSuccess && (showing || !search.isPlaceholderData) ? search.data : undefined;
-  if (Boolean(found) !== showing) setShowing(Boolean(found));
+  const { tab, stacks } = useNav();
+  const { field, query, found, busy, failed, search } = useModuleSearch(platform, tab === "modules" && !stacks.modules.length);
   return (
-    <Screen>
+    <Screen scrollKey={kind + ":" + (found?.query ?? "")}>
       <SearchField
-        value={input}
-        onChange={setInput}
+        {...field}
         placeholder={kind === "modules" ? s.common.modules : kind === "collections" ? s.common.collections : s.feed.search}
         clearLabel={s.feed.clear}
         className="sticky top-[calc(var(--safe-top)+12px)] z-20"
@@ -41,10 +37,10 @@ export function FeedScreen() {
         ]}
         className="mt-3"
       />
-      {query && search.isError ? (
+      {failed ? (
         <Failure fill error={search.error} onRetry={() => search.refetch()} className="[--above:--spacing(24)]" />
       ) : found ? (
-        <SearchResults found={found} kind={kind} busy={search.isPlaceholderData} />
+        <SearchResults found={found} kind={kind} busy={busy} />
       ) : (
         <Dim busy={Boolean(query)} snap>
           <Feed kind={kind} platform={platform} />

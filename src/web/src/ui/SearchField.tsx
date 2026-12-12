@@ -5,9 +5,9 @@ import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
 import { Glass } from "@/ui/Glass";
 
-type Props = { value: string; onChange: (value: string) => void; placeholder: string; clearLabel: string; className?: string };
+type Props = { value: string; onChange: (value: string) => void; onSubmit: () => void; placeholder: string; clearLabel: string; className?: string };
 
-export function SearchField({ value, onChange, placeholder, clearLabel, className }: Props) {
+export function SearchField({ value, onChange, onSubmit, placeholder, clearLabel, className }: Props) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <Glass className={cn("flex h-11 items-center rounded-full pr-2 pl-3 text-fg-3", className)}>
@@ -17,7 +17,11 @@ export function SearchField({ value, onChange, placeholder, clearLabel, classNam
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => event.key === "Enter" && input.current?.blur()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          onSubmit();
+          input.current?.blur();
+        }}
         placeholder={placeholder}
         enterKeyHint="search"
         maxLength={168}

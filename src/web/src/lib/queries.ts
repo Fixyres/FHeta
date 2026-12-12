@@ -1,9 +1,8 @@
-import { infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, useQuery } from "@tanstack/react-query";
 import { setLang } from "@/i18n";
 import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
-import { nav } from "@/nav/store";
 import type { CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
 
 const remembered = localStorage.getItem("fheta.platform");
@@ -34,7 +33,7 @@ export const feedOptions = (sort: Sort, platform: Platform | null) =>
     queryKey: ["feed", sort, platform],
     queryFn: async ({ pageParam }) => {
       const items = await api.feed({ sort, userbot: platform ?? "heroku", limit: 20, offset: pageParam });
-      if (pageParam === 0) await preload(items.slice(0, 8).map((item) => item.icon));
+      if (pageParam === 0) void preload(items.slice(0, 8).map((item) => item.icon));
       return items;
     },
     initialPageParam: 0,
@@ -47,7 +46,7 @@ export const popularCollectionsOptions = () =>
     queryKey: ["collections", "popular"],
     queryFn: async () => {
       const found = await api.collections();
-      await preload(found.slice(0, 6).map((item) => item.avatar));
+      void preload(found.slice(0, 6).map((item) => item.avatar));
       return found;
     },
   });
@@ -57,7 +56,7 @@ export const moduleOptions = (id: string) =>
     queryKey: ["module", id],
     queryFn: async (): Promise<ModuleCard & { updated_at?: string }> => {
       const found = await api.module(id);
-      await preload([found.icon, found.banner, found.owner?.photo, ...found.coauthors.map((item) => item.photo)], 1200);
+      void preload([found.icon, found.banner, found.owner?.photo, ...found.coauthors.map((item) => item.photo)], 1200);
       return found;
     },
   });
@@ -70,58 +69,28 @@ export const commentsOptions = (target: CommentTarget) =>
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const page = await api.comments(target, { limit: 20, offset: pageParam });
-      await preload(page.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16));
+      void preload(page.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16));
       return page;
     },
     getNextPageParam: (last, pages) => (last.more ? pages.reduce((sum, page) => sum + page.items.length, 0) : undefined),
   });
-
-export function warmModule(client: QueryClient, id: string) {
-  return Promise.all([
-    client.prefetchQuery(moduleOptions(id)),
-    client.prefetchQuery(ratingOptions(id)),
-    client.prefetchInfiniteQuery(commentsOptions({ kind: "module", id })),
-  ]);
-}
 
 export const collectionOptions = (id: string) =>
   queryOptions({
     queryKey: ["collection", id],
     queryFn: async () => {
       const found = await api.collection(id);
-      await preload([found.avatar, found.owner.photo, ...found.modules.slice(0, 8).map((item) => item.icon)], 1200);
+      void preload([found.avatar, found.owner.photo, ...found.modules.slice(0, 8).map((item) => item.icon)], 1200);
       return found;
     },
   });
-
-export function warmCollection(client: QueryClient, id: string) {
-  return Promise.all([client.prefetchQuery(collectionOptions(id)), client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id }))]);
-}
-
-let opening = false;
-
-export async function open(client: QueryClient, route: { name: "module"; id: string } | { name: "collection"; id: string }) {
-  if (opening) return;
-  opening = true;
-  try {
-    const warm = route.name === "module" ? warmModule(client, route.id) : warmCollection(client, route.id);
-    await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, 1500))]);
-    nav.push(route);
-  } finally {
-    opening = false;
-  }
-}
 
 export const profileOptions = (repo: string) =>
   queryOptions({
     queryKey: ["profile", repo.toLowerCase()],
     queryFn: async () => {
       const found = await api.profile(repo);
-      await preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon)]);
+      void preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon)]);
       return found;
     },
   });
-
-export function warmProfile(client: QueryClient, repo: string) {
-  void client.prefetchQuery(profileOptions(repo));
-}

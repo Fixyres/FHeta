@@ -1,3 +1,4 @@
+import asyncio
 import difflib
 from typing import Annotated
 
@@ -19,6 +20,7 @@ from src.api.schemas import (
     rating,
 )
 from src.catalog.models import Platform
+from src.search.engine import SearchResult
 
 router = APIRouter(prefix="/v1", tags=["modules"])
 
@@ -47,26 +49,39 @@ async def search(
     query: Annotated[str, Query(min_length=1)],
     userbot: Platform = "heroku",
     official_only: bool = False,
+    preview: bool = False,
 ) -> dict:
     text = " ".join(query.split())
     if not text:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty query")
     if len(text) > svc.settings.query_max_length:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "query too long")
-    semantic = user is not None and await svc.users.consume_semantic(user["tg_id"], svc.quota)
-    found = await svc.engine.search(text, userbot, official_only, semantic)
-    collections = (
-        [] if official_only else await svc.social.find_collections(text, user["uid"] if user else None, userbot)
-    )
-    return {
-        "query": text,
-        "mode": found.mode,
-        "collections": [c | {"modules": await svc.bindings.attach(c["modules"])} for c in collections],
-        "results": [
-            card(m, svc.settings.public_url, c.likes, c.dislikes)
-            for c, m in zip(found.items, await svc.bindings.attach([c.entry.module for c in found.items]), strict=True)
-        ],
-    }
+
+    async def modules() -> SearchResult:
+        semantic = not preview and user is not None and await svc.users.consume_semantic(user["tg_id"], svc.quota)
+        return await svc.engine.search(text, userbot, official_only, semantic)
+
+    collections = []
+    if official_only:
+        found = await modules()
+    else:
+        found, collections = await asyncio.gather(
+            modules(), svc.social.find_collections(text, user["uid"] if user else None, userbot)
+        )
+
+    entries = [c.entry.module for c in found.items]
+    entries.extend(m for collection in collections for m in collection["modules"])
+    attached = await svc.bindings.attach(entries)
+    offset = len(found.items)
+    results = [
+        card(m, svc.settings.public_url, c.likes, c.dislikes)
+        for c, m in zip(found.items, attached[:offset], strict=True)
+    ]
+    for collection in collections:
+        end = offset + len(collection["modules"])
+        collection["modules"] = attached[offset:end]
+        offset = end
+    return {"query": text, "mode": found.mode, "collections": collections, "results": results}
 
 
 @router.get("/modules/{module_id}", response_model=ModuleDetail)

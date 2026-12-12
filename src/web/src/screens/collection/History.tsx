@@ -1,10 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Eye, EyeOff, History as Clock, ImageOff, ImagePlus, PackageMinus, PackagePlus, PenLine, Sparkles, TextQuote } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
-import { open, warmModule } from "@/lib/queries";
+import { nav } from "@/nav/store";
 import type { CollectionEvent } from "@/lib/types";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
@@ -12,7 +12,6 @@ import { Pressable } from "@/ui/Pressable";
 
 export function History({ id }: { id: string }) {
   const { s, ago } = useI18n();
-  const client = useQueryClient();
   const history = useQuery({ queryKey: ["collection", id, "history"], queryFn: () => api.collectionHistory(id) });
   if (history.isPending) return <Pending />;
   if (history.isError) return <Failure error={history.error} onRetry={() => history.refetch()} />;
@@ -48,7 +47,7 @@ export function History({ id }: { id: string }) {
         );
         const look = "flex min-h-14 w-full items-center gap-3 rounded-md bg-surface px-3 py-2 text-left surface-ring";
         return module ? (
-          <Pressable key={event.id} onPointerDown={() => void warmModule(client, module)} onClick={() => void open(client, { name: "module", id: module })} className={look}>
+          <Pressable key={event.id} onClick={() => nav.push({ name: "module", id: module })} className={look}>
             {body}
           </Pressable>
         ) : (

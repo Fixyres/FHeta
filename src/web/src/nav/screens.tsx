@@ -22,9 +22,9 @@ export const RootView = memo(function RootView({ tab }: { tab: Tab }) {
 export const RouteView = memo(function RouteView({ route }: { route: Route }) {
   switch (route.name) {
     case "module":
-      return <ModuleScreen id={route.id} tab={route.tab} />;
+      return <ModuleScreen id={route.id} card={route.card} tab={route.tab} />;
     case "collection":
-      return <CollectionScreen id={route.id} />;
+      return <CollectionScreen id={route.id} card={route.card} />;
     case "developer":
       return <DeveloperScreen repo={route.repo} />;
     case "bind":

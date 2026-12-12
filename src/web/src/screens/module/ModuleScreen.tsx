@@ -1,14 +1,13 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, PackageX, Share } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type ReactNode, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
-import { idle } from "@/lib/idle";
 import { moduleOptions, ratingOptions } from "@/lib/queries";
 import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
@@ -17,11 +16,11 @@ import type { ModuleCard, ModuleDetail, Rating, Vote } from "@/lib/types";
 import type { ModuleTab } from "@/nav/routes";
 import { Screen } from "@/nav/Screen";
 import { About } from "@/screens/module/About";
-import { Changes, History, Source, sourceOptions } from "@/screens/module/Code";
+import { Changes, History, Source } from "@/screens/module/Code";
 import { Comments } from "@/screens/module/comments/Comments";
 import { Composer } from "@/screens/module/comments/Composer";
 import { useComments } from "@/screens/module/comments/useComments";
-import { Hero, type Shown } from "@/screens/module/Hero";
+import { Hero } from "@/screens/module/Hero";
 import { Slide } from "@/ui/Slide";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -31,57 +30,59 @@ import { Sheet } from "@/ui/Sheet";
 import { Segmented } from "@/ui/Segmented";
 import { VotePair } from "@/ui/VotePair";
 
-function cached(client: QueryClient, id: string): Shown | undefined {
-  const seen = new Set<unknown>();
-  const visit = (value: unknown, depth: number): Shown | undefined => {
-    if (!value || typeof value !== "object" || depth > 5 || seen.has(value)) return undefined;
-    seen.add(value);
-    if (!Array.isArray(value) && (value as ModuleCard).id === id && "install_url" in value) return value as Shown;
-    for (const item of Array.isArray(value) ? value : Object.values(value)) {
-      const found = visit(item, depth + 1);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  const lists = new Set(["feed", "search", "picker", "collection", "profile", "developer"]);
-  for (const query of client.getQueryCache().findAll({ predicate: (query) => lists.has(String(query.queryKey[0])) })) {
-    const found = visit(query.state.data, 0);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 type Pane = Exclude<ModuleTab, "diff" | "code">;
 
-export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
+function RevisionSlide({ active, offset, children }: { active: boolean; offset: number; children: ReactNode }) {
+  const scroll = useRef({ top: 0, left: 0 });
+  const restore = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    if (scroll.current.top) node.scrollTop = scroll.current.top;
+    if (scroll.current.left) {
+      const table = node.querySelector<HTMLElement>(".code");
+      if (table) table.scrollLeft = scroll.current.left;
+    }
+    return () => {
+      scroll.current = { top: node.scrollTop, left: node.querySelector<HTMLElement>(".code")?.scrollLeft ?? 0 };
+    };
+  }, []);
+
+  return (
+    <Slide active={active} offset={offset} className="absolute inset-0">
+      {active && (
+        <div ref={restore} className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pb-4">
+          {children}
+        </div>
+      )}
+    </Slide>
+  );
+}
+
+export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; card?: ModuleCard }) {
   const { s, num } = useI18n();
   const client = useQueryClient();
   const deep = tab === "diff" || tab === "code";
   const first = deep ? "history" : (tab ?? "comments");
   const [pane, setPane] = useState<Pane>(first);
-  const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: first, previous: first, visited: [first] });
+  const [view, setView] = useState<{ pane: Pane; previous: Pane }>({ pane: first, previous: first });
   const [picked, setPicked] = useState<string | null>(deep ? "" : null);
   const [sheetPane, setSheetPane] = useState<"diff" | "code">(tab === "code" ? "code" : "diff");
   const [lone, setLone] = useState(false);
-  const [shown, setShown] = useState("");
-  if (picked !== null && picked !== shown) setShown(picked);
   const [collecting, setCollecting] = useState(false);
   const [composer, setComposer] = useState(0);
   const comments = useComments({ kind: "module", id });
   const settled = useDeferredValue(true, false);
 
-  const module = useQuery({ ...moduleOptions(id), placeholderData: () => cached(client, id) });
+  const module = useQuery({ ...moduleOptions(id), placeholderData: card });
 
   const rating = useQuery(ratingOptions(id));
 
   useEffect(() => {
     api.view(id).catch(() => undefined);
-    const timer = setTimeout(() => void client.prefetchQuery(sourceOptions(id)), 900);
-    return () => clearTimeout(timer);
-  }, [id, client]);
+  }, [id]);
 
   const data = module.data;
   const latest = module.isPlaceholderData ? "" : (module.data as ModuleDetail | undefined)?.revision;
+  const installRevision = picked || latest;
   const score: Rating = rating.data ?? { likes: data?.likes ?? 0, dislikes: data?.dislikes ?? 0, my_vote: null };
 
   const vote = async (value: Vote) => {
@@ -101,27 +102,15 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
     { value: "comments", label: s.module.comments },
     { value: "history", label: s.module.history },
   ];
+  const order = tabs.map((item) => item.value);
 
   const missing = module.error instanceof ApiError && module.error.status === 404;
   const writing = Boolean(data) && pane === "comments";
 
   const open = (next: Pane) => {
     setPane(next);
-    startTransition(() =>
-      setView((current) => ({ pane: next, previous: current.pane, visited: current.visited.includes(next) ? current.visited : [...current.visited, next] })),
-    );
+    startTransition(() => setView((current) => ({ pane: next, previous: current.pane })));
   };
-
-  useEffect(() => {
-    if (!settled) return;
-    return idle(
-      () =>
-        startTransition(() =>
-          setView((current) => ({ ...current, visited: [...current.visited, ...(["history", "comments"] as const).filter((item) => !current.visited.includes(item))] })),
-        ),
-      2500,
-    );
-  }, [settled]);
 
   const pick = (revision: string, oldest: boolean) => {
     setLone(oldest);
@@ -129,9 +118,13 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
     setPicked(revision);
   };
 
+  const historyActive = view.pane === "history" && picked === null && !collecting;
   const content = {
-    comments: useMemo(() => <Comments target={{ kind: "module", id }} state={comments} spacer={composer} />, [id, comments, composer]),
-    history: useMemo(() => <History id={id} onPick={pick} />, [id]),
+    comments: (view.pane === "comments" || view.previous === "comments") && <Comments target={{ kind: "module", id }} state={comments} spacer={composer} />,
+    history: useMemo(
+      () => (view.pane === "history" || view.previous === "history") && <History id={id} active={historyActive} onPick={pick} />,
+      [id, view, historyActive],
+    ),
   };
 
   return (
@@ -169,7 +162,7 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
               <>
                 <About module={data} />
                 <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
-                <Panes order={tabs.map((item) => item.value)} view={view} content={content} className="mt-4" />
+                <Panes order={order} view={{ ...view, visited: order }} content={content} className="mt-4" />
               </>
             )}
             <CollectSheet module={data} open={collecting} onClose={() => setCollecting(false)} />
@@ -191,16 +184,16 @@ export function ModuleScreen({ id, tab }: { id: string; tab?: ModuleTab }) {
                 )
               }
               footer={
-                (shown || latest) && <InstallButton target={{ module_id: id, revision: shown || latest }} modules={[id]} label={s.module.pick} done={s.module.picked} />
+                installRevision && <InstallButton target={{ module_id: id, revision: installRevision }} modules={[id]} label={s.module.pick} done={s.module.picked} />
               }
             >
               <div className="relative min-h-0 flex-1 overflow-clip">
                 {(lone ? (["code"] as const) : (["diff", "code"] as const)).map((item) => {
-                  const active = item === sheetPane;
+                  const active = picked !== null && item === sheetPane;
                   return (
-                    <Slide key={item} active={active} offset={item === "diff" ? -24 : 24} className="no-scrollbar absolute inset-0 overflow-y-auto overscroll-contain px-4 pb-4">
-                      {item === "diff" ? <Changes id={id} revision={shown || undefined} /> : <Source module={data} revision={shown || undefined} />}
-                    </Slide>
+                    <RevisionSlide key={item} active={active} offset={item === "diff" ? -24 : 24}>
+                      {item === "diff" ? <Changes id={id} revision={picked || undefined} /> : <Source module={data} revision={picked || undefined} />}
+                    </RevisionSlide>
                   );
                 })}
               </div>

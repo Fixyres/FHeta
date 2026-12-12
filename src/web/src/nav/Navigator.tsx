@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { LayerContext } from "@/nav/layer";
 import { cn } from "@/lib/cn";
@@ -34,12 +34,6 @@ function Layer({ tab, root, covered, children }: LayerProps) {
   );
 }
 
-function Root({ tab, active }: { tab: Tab; active: boolean }) {
-  const [eager] = useState(active);
-  const ready = useDeferredValue(true, eager);
-  return ready && <RootView tab={tab} />;
-}
-
 export function Navigator() {
   const { tab: current, stacks, seen } = useNav();
   return (
@@ -52,7 +46,7 @@ export function Navigator() {
           return (
             <div key={tab} inert={!active} className={cn("absolute inset-0", !active && "invisible")}>
               <Layer tab={tab} root covered={stack.length > 0}>
-                <Root tab={tab} active={active} />
+                <RootView tab={tab} />
               </Layer>
               <AnimatePresence initial={false}>
                 {stack.map((entry, index) => (

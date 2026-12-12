@@ -12,13 +12,6 @@ function remember(src: string) {
   saving = window.setTimeout(() => idle(() => localStorage.setItem("fheta.images", JSON.stringify([...known].slice(-600))), 2000), 2000);
 }
 
-idle(() => {
-  for (const src of [...known].slice(-160)) {
-    const image = new Image();
-    image.fetchPriority = "low";
-    image.src = src;
-  }
-}, 1500);
 const broken = new Set<string>();
 const pending = new Map<string, Promise<void>>();
 

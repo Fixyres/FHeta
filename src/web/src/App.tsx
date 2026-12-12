@@ -10,7 +10,6 @@ import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import { useBackButton } from "@/nav/back";
 import { Navigator } from "@/nav/Navigator";
-import { nav } from "@/nav/store";
 import { TabBar } from "@/nav/TabBar";
 import { Banned } from "@/screens/banned/Banned";
 
@@ -36,15 +35,11 @@ const client = new QueryClient({
 
 const saved = persister(`fheta.cache.${telegramUser()?.id ?? 0}`);
 
-const heavy = new Set(["source", "diff", "bind-review", "binds"]);
+const heavy = new Set(["source", "diff", "search", "bind-review", "binds"]);
 
 function Shell() {
   useBackButton();
   useMe();
-  useEffect(() => {
-    const timer = setTimeout(() => nav.warm(), 400);
-    return () => clearTimeout(timer);
-  }, []);
   return (
     <>
       <Navigator />

@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { History as Clock, Layers, MessageCircle, SearchX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { startTransition, useState } from "react";
@@ -8,7 +8,7 @@ import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
 import { collectionOptions } from "@/lib/queries";
-import type { Collection, SearchResult } from "@/lib/types";
+import type { Collection } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
 import { nav } from "@/nav/store";
 import { Hero } from "@/screens/collection/Hero";
@@ -25,22 +25,8 @@ import { Segmented } from "@/ui/Segmented";
 
 type Pane = "comments" | "history";
 
-function cached(client: QueryClient, id: string): Collection | undefined {
-  for (const [, list] of client.getQueriesData<Collection[]>({ queryKey: ["collections"] })) {
-    const hit = list?.find((item) => item.id === id);
-    if (hit) return hit;
-  }
-  for (const [, found] of client.getQueriesData<SearchResult>({ queryKey: ["search"] })) {
-    const hit = found?.collections.find((item) => item.id === id);
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-export function CollectionScreen({ id }: { id: string }) {
+export function CollectionScreen({ id, card }: { id: string; card?: Collection }) {
   const { s } = useI18n();
-  const client = useQueryClient();
-  const [early] = useState(() => cached(client, id));
   const [editing, setEditing] = useState(false);
   const [start, setStart] = useState<"details" | "modules">("details");
   const [composer, setComposer] = useState(0);
@@ -50,7 +36,7 @@ export function CollectionScreen({ id }: { id: string }) {
   const comments = useComments({ kind: "collection", id });
   const query = useQuery(collectionOptions(id));
   const data = query.data;
-  const head = data ?? early;
+  const head = data ?? card;
   const show = (next: Pane) => {
     setTab(next);
     startTransition(() =>

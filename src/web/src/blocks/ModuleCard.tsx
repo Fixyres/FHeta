@@ -1,8 +1,8 @@
 import { BadgeCheck, Check, ThumbsDown, ThumbsUp } from "lucide-react";
 import { memo, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
-import { open, useMe, warmModule } from "@/lib/queries";
+import { useMe } from "@/lib/queries";
+import { nav } from "@/nav/store";
 import type { ModuleCard as Module } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
 import { ModuleIcon } from "@/ui/Img";
@@ -18,12 +18,10 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
   const { s, num, text } = useI18n();
   const description = text(module.description);
   const author = useByline(module);
-  const client = useQueryClient();
   const installed = useMe((me) => me.installed.includes(module.id)).data;
   return (
     <Pressable
-      onPointerDown={() => void warmModule(client, module.id)}
-      onClick={() => void open(client, { name: "module", id: module.id })}
+      onClick={() => nav.push({ name: "module", id: module.id, card: module })}
       className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"
     >
       <ModuleIcon module={module} size={48} />
