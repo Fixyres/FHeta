@@ -643,7 +643,7 @@ class FHeta(loader.Module):
                     value = (await conversation.get_response(timeout=10)).raw_text.strip()
             except Exception:
                 return False
-            if not re.fullmatch(r"[\w-]{32,256}", value):
+            if not value.startswith("fh_"):
                 return False
             self.token = value
             self.set("token", value)
