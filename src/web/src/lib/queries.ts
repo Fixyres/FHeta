@@ -3,6 +3,7 @@ import { setLang } from "@/i18n";
 import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
+import { crawl } from "@/lib/crawl";
 import { intent } from "@/lib/intent";
 import { nav } from "@/nav/store";
 import type { Collection, CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
@@ -168,3 +169,21 @@ export function developerIntent(client: QueryClient, repo: string | null | undef
     () => nav.discard(route),
   );
 }
+
+type Reachable = { kind: "module"; module: Pick<ModuleCard, "id" | "owner"> } | { kind: "collection"; collection: Pick<Collection, "id"> };
+
+export function crawlAll(client: QueryClient, items: Reachable[]) {
+  for (const item of items) {
+    if (item.kind === "module") {
+      crawl(`module:${item.module.id}`, () => warmModule(client, item.module.id));
+      const repo = item.module.owner?.repo;
+      if (repo) crawl(`profile:${repo.toLowerCase()}`, () => client.prefetchQuery(profileOptions(repo)));
+    } else crawl(`collection:${item.collection.id}`, () => warmCollection(client, item.collection.id));
+  }
+}
+
+export const crawlModules = (client: QueryClient, modules: Pick<ModuleCard, "id" | "owner">[]) =>
+  crawlAll(
+    client,
+    modules.map((module) => ({ kind: "module", module })),
+  );

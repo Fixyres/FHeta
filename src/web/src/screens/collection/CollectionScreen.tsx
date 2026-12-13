@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History as Clock, Layers, MessageCircle, SearchX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { CollectionSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
-import { collectionOptions } from "@/lib/queries";
+import { collectionOptions, crawlModules } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
 import { nav } from "@/nav/store";
@@ -37,6 +37,10 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   const query = useQuery(collectionOptions(id));
   const data = query.data;
   const head = data ?? card;
+  const crawler = useQueryClient();
+  useEffect(() => {
+    if (data) crawlModules(crawler, data.modules);
+  }, [crawler, data]);
   const show = (next: Pane) => {
     setTab(next);
     startTransition(() =>

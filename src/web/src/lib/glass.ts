@@ -21,5 +21,4 @@ export function keepGlass() {
   window.addEventListener("pageshow", refresh);
   window.addEventListener("focus", refresh);
   tg.onEvent("activated", refresh);
-  tg.onEvent("viewportChanged", (event) => event.isStateStable && refresh());
 }

@@ -1,12 +1,12 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, SearchX } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CollectionCard } from "@/blocks/CollectionCard";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
-import { profileOptions } from "@/lib/queries";
+import { crawlModules, profileOptions } from "@/lib/queries";
 import type { CollectionDetail, ModuleCard as Module } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
 import { type Author, Hero } from "@/screens/developer/Hero";
@@ -34,6 +34,9 @@ export function DeveloperScreen({ repo }: { repo: string }) {
   const query = useQuery(profileOptions(repo));
   const data = query.data;
   const head = data ?? early;
+  useEffect(() => {
+    if (data) crawlModules(client, data.modules);
+  }, [client, data]);
 
   if (!head) {
     if (!query.isError) return <Screen />;

@@ -8,7 +8,7 @@ import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { idle } from "@/lib/idle";
-import { feedOptions, popularCollectionsOptions, warmCollection, warmModule } from "@/lib/queries";
+import { crawlAll, feedOptions, popularCollectionsOptions, warmCollection, warmModule } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
 import { Button } from "@/ui/Button";
@@ -77,6 +77,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
 
   const client = useQueryClient();
   const latest = useRef({ items, rows });
+  useEffect(() => crawlAll(client, items), [client, items]);
   latest.current = { items, rows };
 
   useEffect(() => {

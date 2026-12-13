@@ -7,7 +7,7 @@ import { tween } from "@/lib/motion";
 
 type Source = string | null | undefined;
 
-function Picture({ src, alt = "", className, cover }: { src: string; alt?: string; className?: string; cover?: boolean }) {
+function Picture({ src, alt = "", className }: { src: string; alt?: string; className?: string }) {
   const [state, setState] = useState<ImageState | "fade">(() => imageState(src));
 
   useLayoutEffect(() => {
@@ -28,7 +28,7 @@ function Picture({ src, alt = "", className, cover }: { src: string; alt?: strin
   }, [src, state]);
 
   if (state === "loading") return null;
-  if (state === "broken") return cover ? <ImageOff className="absolute inset-1/4 size-1/2 text-fg-3" strokeWidth={1.5} /> : null;
+  if (state === "broken") return null;
   const props = {
     src,
     alt,
@@ -81,10 +81,10 @@ export const Avatar = ({ src, name, size, className }: AvatarProps) => (
 );
 
 export function Cover({ src, size, className }: { src: Source; size: keyof typeof iconSizes; className?: string }) {
-  if (!src) return null;
   return (
-    <span aria-hidden className={cn("frame relative shrink-0 overflow-hidden bg-surface-2", iconSizes[size], className)}>
-      <Picture key={src} src={src} cover />
+    <span aria-hidden className={cn("frame relative grid shrink-0 place-items-center overflow-hidden bg-surface-2 text-fg-3", iconSizes[size], className)}>
+      <ImageOff strokeWidth={1.5} className="size-1/2" />
+      {src && <Picture key={src} src={src} className="bg-surface-2" />}
     </span>
   );
 }
