@@ -3,7 +3,8 @@ import { memo, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { intent } from "@/lib/intent";
-import { open, useMe, warmModule } from "@/lib/queries";
+import { nav } from "@/nav/store";
+import { open, prepare, useMe } from "@/lib/queries";
 import type { ModuleCard as Module } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
 import { ModuleIcon } from "@/ui/Img";
@@ -23,7 +24,7 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
   const client = useQueryClient();
   return (
     <Pressable
-      {...intent(() => void warmModule(client, module.id))}
+      {...intent(() => void prepare(client, { name: "module", id: module.id, card: module }), 90, () => nav.discard({ name: "module", id: module.id, card: module }))}
       onClick={() => void open(client, { name: "module", id: module.id, card: module })}
       className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"
     >

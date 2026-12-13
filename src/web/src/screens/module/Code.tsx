@@ -229,10 +229,15 @@ const oldest = (index: number, total: number) => index === total - 1 && total < 
 function RevisionPane({ active, offset, children }: { active: boolean; offset: number; children: ReactNode }) {
   return (
     <div
-      inert={!active}
       aria-hidden={!active}
-      style={{ transform: active ? "none" : `translate3d(${offset}px, 0, 0)`, transitionDuration: `${duration.slow}s`, transitionTimingFunction: easing }}
-      className={cn("absolute inset-0 transition-[opacity,transform] motion-reduce:transition-none", active ? "opacity-100" : "pointer-events-none opacity-0")}
+      style={{
+        transform: active ? "translate3d(0, 0, 0)" : `translate3d(${offset}px, 0, 0)`,
+        opacity: active ? 1 : 0,
+        zIndex: active ? 1 : 0,
+        transitionDuration: `${duration.slow}s`,
+        transitionTimingFunction: easing,
+      }}
+      className="absolute inset-0 transition-[opacity,transform] will-change-[transform,opacity] motion-reduce:transition-none"
     >
       <div className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
     </div>

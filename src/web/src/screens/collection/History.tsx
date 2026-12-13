@@ -5,7 +5,8 @@ import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
 import { intent } from "@/lib/intent";
-import { open, warmModule } from "@/lib/queries";
+import { open, prepare } from "@/lib/queries";
+import { nav } from "@/nav/store";
 import type { CollectionEvent } from "@/lib/types";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
@@ -51,7 +52,7 @@ export function History({ id }: { id: string }) {
         return module ? (
           <Pressable
             key={event.id}
-            {...intent(() => void warmModule(client, module))}
+            {...intent(() => void prepare(client, { name: "module", id: module }), 90, () => nav.discard({ name: "module", id: module }))}
             onClick={() => void open(client, { name: "module", id: module })}
             className={look}
           >

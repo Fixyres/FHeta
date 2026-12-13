@@ -1,27 +1,37 @@
 import type { PointerEvent } from "react";
 
-export function intent(run: () => void, delay = 90) {
+export function intent(run: () => void, delay = 90, cancel?: () => void) {
   let timer = 0;
   let x = 0;
   let y = 0;
+  let started = false;
   const stop = () => {
     clearTimeout(timer);
     timer = 0;
+    if (started) cancel?.();
+    started = false;
   };
   return {
     onPointerDown: (event: PointerEvent) => {
       stop();
       x = event.clientX;
       y = event.clientY;
-      if (event.pointerType === "mouse") return run();
-      timer = window.setTimeout(() => {
+      const go = () => {
         timer = 0;
+        started = true;
         run();
-      }, delay);
+      };
+      if (event.pointerType === "mouse") return go();
+      timer = window.setTimeout(go, delay);
     },
     onPointerMove: (event: PointerEvent) => {
-      if (timer && Math.hypot(event.clientX - x, event.clientY - y) > 8) stop();
+      if ((timer || started) && Math.hypot(event.clientX - x, event.clientY - y) > 8) stop();
     },
     onPointerCancel: stop,
+    onPointerUp: () => {
+      clearTimeout(timer);
+      timer = 0;
+      started = false;
+    },
   };
 }

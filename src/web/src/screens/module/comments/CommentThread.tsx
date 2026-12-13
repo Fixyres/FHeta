@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { CornerDownRight, Ellipsis, MessageCircleOff } from "lucide-react";
 import { motion } from "motion/react";
 import { memo, type ReactNode, useEffect, useRef } from "react";
@@ -6,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
 import { haptic, tg } from "@/lib/telegram";
 import type { Comment, Vote } from "@/lib/types";
+import { developerIntent } from "@/lib/queries";
 import { nav } from "@/nav/store";
 import type { Node } from "@/screens/module/comments/tree";
 import { Avatar } from "@/ui/Img";
@@ -25,11 +27,13 @@ export type Shared = {
 };
 
 function Profile({ comment, label, className, children }: { comment: Comment; label?: string; className: string; children: ReactNode }) {
+  const client = useQueryClient();
   const repo = comment.author?.repo;
   const username = comment.author?.username;
   if (!repo && !username) return <span className={className}>{children}</span>;
   return (
     <Pressable
+      {...developerIntent(client, repo)}
       aria-label={label}
       onClick={() => {
         haptic("light");

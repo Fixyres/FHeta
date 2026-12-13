@@ -3,6 +3,7 @@ import { setLang } from "@/i18n";
 import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
+import { intent } from "@/lib/intent";
 import { nav } from "@/nav/store";
 import type { Collection, CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
 
@@ -64,12 +65,29 @@ export const moduleOptions = (id: string) =>
 
 export const ratingOptions = (id: string) => queryOptions({ queryKey: ["rating", id], queryFn: () => api.rating(id) });
 
+const ahead = new Map<string, ReturnType<typeof api.comments>>();
+
+export function prefetchComments(target: CommentTarget, offset: number) {
+  const key = `${target.kind}:${target.id}:${offset}`;
+  if (ahead.has(key)) return;
+  const page = api.comments(target, { limit: 20, offset });
+  ahead.set(key, page);
+  page.then(
+    (found) => preload(found.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16), 300),
+    () => ahead.delete(key),
+  );
+  setTimeout(() => ahead.get(key) === page && ahead.delete(key), 120_000);
+}
+
 export const commentsOptions = (target: CommentTarget) =>
   infiniteQueryOptions({
     queryKey: ["comments", target.kind, target.id],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const page = await api.comments(target, { limit: 20, offset: pageParam });
+      const key = `${target.kind}:${target.id}:${pageParam}`;
+      const early = ahead.get(key);
+      ahead.delete(key);
+      const page = await (early ?? api.comments(target, { limit: 20, offset: pageParam }));
       await preload(page.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16), 300);
       return page;
     },
@@ -89,30 +107,42 @@ export const collectionOptions = (id: string) =>
 export function warmModule(client: QueryClient, id: string) {
   return Promise.all([
     client.prefetchQuery(moduleOptions(id)),
+    client.prefetchQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) }),
     client.prefetchQuery(ratingOptions(id)),
     client.prefetchInfiniteQuery(commentsOptions({ kind: "module", id })),
   ]);
 }
 
 export function warmCollection(client: QueryClient, id: string) {
-  return Promise.all([client.prefetchQuery(collectionOptions(id)), client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id }))]);
+  return Promise.all([
+    client.prefetchQuery(collectionOptions(id)),
+    client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id })),
+    client.prefetchQuery({ queryKey: ["collection", id, "history"], queryFn: () => api.collectionHistory(id) }),
+  ]);
 }
 
 const fresh = (client: QueryClient, keys: unknown[][]) => keys.every((queryKey) => client.getQueryState(queryKey)?.status === "success");
 
 let opening = 0;
 
-export async function open(client: QueryClient, route: { name: "module"; id: string; card?: ModuleCard } | { name: "collection"; id: string; card?: Collection }) {
+type Openable = { name: "module"; id: string; card?: ModuleCard } | { name: "collection"; id: string; card?: Collection };
+
+const warmRoute = (client: QueryClient, route: Openable) => (route.name === "module" ? warmModule(client, route.id) : warmCollection(client, route.id));
+
+export function prepare(client: QueryClient, route: Openable) {
+  void warmRoute(client, route).catch(() => undefined);
+  return nav.prepare(route);
+}
+
+export async function open(client: QueryClient, route: Openable) {
   const ticket = ++opening;
+  const shown = nav.prepare(route);
   const ready =
     route.name === "module"
       ? fresh(client, [["module", route.id], ["rating", route.id], ["comments", "module", route.id]])
       : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]);
-  if (!ready) {
-    const warm = route.name === "module" ? warmModule(client, route.id) : warmCollection(client, route.id);
-    await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, 700))]);
-    if (ticket !== opening) return;
-  }
+  await Promise.race([Promise.all([ready ? null : warmRoute(client, route).catch(() => undefined), shown]), new Promise((resolve) => setTimeout(resolve, 700))]);
+  if (ticket !== opening) return;
   nav.push(route);
 }
 
@@ -125,3 +155,16 @@ export const profileOptions = (repo: string) =>
       return found;
     },
   });
+
+export function developerIntent(client: QueryClient, repo: string | null | undefined) {
+  if (!repo) return {};
+  const route = { name: "developer", repo } as const;
+  return intent(
+    () => {
+      void client.prefetchQuery(profileOptions(repo));
+      void nav.prepare(route);
+    },
+    90,
+    () => nav.discard(route),
+  );
+}

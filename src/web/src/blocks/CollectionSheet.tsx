@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { useId, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useMemo, useRef, useState } from "react";
 import { ModulePicker } from "@/blocks/ModulePicker";
 import { useI18n } from "@/i18n";
 import { type Lang, langs } from "@/i18n/define";
@@ -17,6 +17,7 @@ import { Avatar, Cover } from "@/ui/Img";
 import { ListRow } from "@/ui/ListRow";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
+import { Knob } from "@/ui/Knob";
 import { Sheet } from "@/ui/Sheet";
 import { Switch } from "@/ui/Switch";
 import { Tick } from "@/ui/Tick";
@@ -133,7 +134,6 @@ const clean = (value: Descriptions): Descriptions =>
 
 function Description({ draft, onChange }: { draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
   const { s, lang } = useI18n();
-  const id = useId();
   const [active, setActive] = useState<Lang | null>(null);
   const names = useMemo(() => new Intl.DisplayNames([lang], { type: "language" }), [lang]);
   const value = active ? (draft.descriptions[active] ?? "") : draft.description;
@@ -150,36 +150,34 @@ function Description({ draft, onChange }: { draft: Draft; onChange: (patch: Part
         maxLength={500}
       />
       <div className="mt-2 flex items-center gap-2">
-        <LayoutGroup id={id}>
-          <div role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {[null, ...langs].map((code) => {
-              const on = code === active;
-              const filled = Boolean((code ? draft.descriptions[code] : draft.description)?.trim());
-              return (
-                <button
-                  key={code ?? "main"}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  aria-label={code ? names.of(code) : undefined}
-                  onClick={() => {
-                    if (on) return;
-                    haptic("select");
-                    setActive(code);
-                  }}
-                  className={cn(
-                    "relative h-8 shrink-0 touch-manipulation rounded-full px-3 text-meta font-medium transition-colors duration-200",
-                    on ? "text-fg" : filled ? "text-fg-2" : "text-fg-3",
-                  )}
-                >
-                  {on && <motion.span layoutId="tongue" transition={spring} className="absolute inset-0 rounded-full bg-surface-3 shadow-[inset_0_1px_0_var(--shine)]" />}
-                  <span className="relative">{code ? code.toUpperCase() : s.collections.descriptionMain}</span>
-                  <motion.span aria-hidden initial={false} animate={{ scale: filled ? 1 : 0 }} transition={spring} className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent" />
-                </button>
-              );
-            })}
-          </div>
-        </LayoutGroup>
+        <div role="tablist" className="no-scrollbar relative flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          <Knob index={[null, ...langs].indexOf(active)} selector=":scope > [role=tab]" className="rounded-full bg-surface-3 shadow-[inset_0_1px_0_var(--shine)]" />
+          {[null, ...langs].map((code) => {
+            const on = code === active;
+            const filled = Boolean((code ? draft.descriptions[code] : draft.description)?.trim());
+            return (
+              <button
+                key={code ?? "main"}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-label={code ? names.of(code) : undefined}
+                onClick={() => {
+                  if (on) return;
+                  haptic("select");
+                  setActive(code);
+                }}
+                className={cn(
+                  "relative h-8 shrink-0 touch-manipulation rounded-full px-3 text-meta font-medium transition-colors duration-200",
+                  on ? "text-fg" : filled ? "text-fg-2" : "text-fg-3",
+                )}
+              >
+                <span className="relative">{code ? code.toUpperCase() : s.collections.descriptionMain}</span>
+                <motion.span aria-hidden initial={false} animate={{ scale: filled ? 1 : 0 }} transition={spring} className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent" />
+              </button>
+            );
+          })}
+        </div>
         <AnimatePresence initial={false}>
           {removable && (
             <motion.button

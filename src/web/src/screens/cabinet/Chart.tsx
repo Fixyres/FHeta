@@ -1,15 +1,16 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download, Eye, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { duration, spring, tween } from "@/lib/motion";
+import { duration, tween } from "@/lib/motion";
 import { haptic } from "@/lib/telegram";
 import type { Metric, Period, Stats } from "@/lib/types";
 import { useReveal } from "@/ui/Reveal";
+import { Knob } from "@/ui/Knob";
 import { Segmented } from "@/ui/Segmented";
 
 type Row = Stats["current"][number];
@@ -17,7 +18,6 @@ type Row = Stats["current"][number];
 export function Chart({ repo }: { repo: string }) {
   const { s, num, lang } = useI18n();
   const first = useReveal("cabinet-chart");
-  const knob = useId();
   const [days, setDays] = useState<Period>("30");
   const [metric, setMetric] = useState<Metric>("installs");
   const [active, setActive] = useState<number | null>(null);
@@ -181,7 +181,8 @@ export function Chart({ repo }: { repo: string }) {
         <span>{current[0] && label(current[0].day, true)}</span>
         <span>{current.at(-1) && label(current.at(-1)!.day, true)}</span>
       </div>
-      <div className={cn("mt-4 grid grid-cols-5 gap-1", !data && "invisible")}>
+      <div className={cn("relative mt-4 grid grid-cols-5 gap-1", !data && "invisible")}>
+        <Knob index={metrics.findIndex((item) => item.key === metric)} selector=":scope > button" className="rounded-md bg-surface-3 shadow-[inset_0_1px_0_var(--shine)]" />
         {metrics.map((item) => {
           const selected = item.key === metric;
           const Icon = item.icon;
@@ -201,9 +202,6 @@ export function Chart({ repo }: { repo: string }) {
                 selected ? "text-fg" : "text-fg-3",
               )}
             >
-              {selected && (
-                <motion.span layoutId={knob} transition={spring} className="absolute inset-0 rounded-md bg-surface-3 shadow-[inset_0_1px_0_var(--shine)]" />
-              )}
               <Icon size={16} strokeWidth={1.75} aria-hidden className="relative" />
               <span className={cn("relative max-w-full truncate px-1 text-footnote font-medium tabular-nums", !selected && "text-fg-2")}>
                 {num(shown ? shown[item.key] : sum(current, item.key))}

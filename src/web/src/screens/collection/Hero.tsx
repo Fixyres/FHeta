@@ -9,6 +9,7 @@ import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
 import { haptic, tg } from "@/lib/telegram";
 import type { Collection, Rating, Vote } from "@/lib/types";
+import { developerIntent } from "@/lib/queries";
 import { nav } from "@/nav/store";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
@@ -54,6 +55,7 @@ function Rate({ collection, ready }: { collection: Collection; ready: boolean })
 }
 
 function Owner({ owner }: { owner: Collection["owner"] }) {
+  const client = useQueryClient();
   const by = owner.name ?? (owner.username ? `@${owner.username}` : null);
   if (!by) return null;
   const { repo, username } = owner;
@@ -67,6 +69,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
   return (
     <div className="-ml-1 flex min-w-0 text-subhead font-medium text-fg-2">
       <Pressable
+        {...developerIntent(client, repo)}
         onClick={() => {
           haptic("light");
           if (repo) nav.push({ name: "developer", repo });

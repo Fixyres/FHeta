@@ -50,8 +50,6 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
       <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[calc(var(--floor)+40px)] bg-linear-to-t from-bg/80 to-transparent" />
       <Glass
         ref={box}
-        layout
-        transition={tween(duration.base)}
         style={{ borderRadius: 28 }}
         className="pointer-events-auto mx-auto max-w-172 overflow-hidden p-1"
       >
@@ -59,12 +57,11 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
           {replyTo && (
             <motion.div
               key={replyTo.id}
-              layout="position"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: tween(duration.fast) }}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 32 }}
+              exit={{ opacity: 0, height: 0, transition: tween(duration.fast) }}
               transition={tween(duration.base)}
-              className="flex h-8 items-center gap-2 pl-3 text-meta text-fg-2"
+              className="flex items-center gap-2 overflow-hidden pl-3 text-meta text-fg-2"
             >
               <CornerUpLeft size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">{s.comments.replyingTo(authorName(replyTo))}</span>
@@ -78,7 +75,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
             </motion.div>
           )}
         </AnimatePresence>
-        <motion.div layout="position" transition={tween(duration.base)} className="flex items-end gap-1">
+        <div className="flex items-end gap-1">
           <textarea
             ref={field}
             rows={1}
@@ -102,7 +99,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
           >
             <ArrowUp size={20} strokeWidth={2.25} aria-hidden />
           </Pressable>
-        </motion.div>
+        </div>
       </Glass>
     </div>
   );

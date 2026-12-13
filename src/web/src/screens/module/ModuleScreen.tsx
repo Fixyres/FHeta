@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, PackageX, Share } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
+import { duration } from "@/lib/motion";
 import { moduleOptions, ratingOptions } from "@/lib/queries";
 import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
 import { haptic } from "@/lib/telegram";
 import type { ModuleCard, Rating, Vote } from "@/lib/types";
+import { useForeground } from "@/nav/layer";
 import type { ModuleTab } from "@/nav/routes";
 import { Screen } from "@/nav/Screen";
 import { About } from "@/screens/module/About";
@@ -30,6 +32,20 @@ import { VotePair } from "@/ui/VotePair";
 
 type Pane = Exclude<ModuleTab, "diff" | "code">;
 
+function Viewed({ id }: { id: string }) {
+  const foreground = useForeground();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!foreground || done.current) return;
+    const timer = setTimeout(() => {
+      done.current = true;
+      api.view(id).catch(() => undefined);
+    }, duration.slow * 1000 + 120);
+    return () => clearTimeout(timer);
+  }, [id, foreground]);
+  return null;
+}
+
 export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; card?: ModuleCard }) {
   const { s, num } = useI18n();
   const client = useQueryClient();
@@ -45,9 +61,6 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
 
   const rating = useQuery(ratingOptions(id));
 
-  useEffect(() => {
-    api.view(id).catch(() => undefined);
-  }, [id]);
 
   const data = module.data;
   const score: Rating = rating.data ?? { likes: data?.likes ?? 0, dislikes: data?.dislikes ?? 0, my_vote: null };
@@ -94,6 +107,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
 
   return (
     <Screen footer={<AnimatePresence>{writing && <Composer key="composer" state={comments} onHeight={setComposer} />}</AnimatePresence>}>
+      <Viewed id={id} />
       {data && <Backdrop src={data.banner ?? data.icon} />}
       <div className="relative">
         {module.isPending && <Pending />}

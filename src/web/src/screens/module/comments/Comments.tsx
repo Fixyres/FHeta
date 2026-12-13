@@ -1,7 +1,10 @@
 import { MessageCircle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
+import { idle } from "@/lib/idle";
+import { prefetchComments } from "@/lib/queries";
+import { useForeground } from "@/nav/layer";
 import type { Comment, CommentTarget, Thread } from "@/lib/types";
 import { CommentSheets } from "@/screens/module/comments/CommentSheets";
 import { CommentTree, type Shared } from "@/screens/module/comments/CommentThread";
@@ -11,6 +14,15 @@ import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
 import { RevealItem, useReveal } from "@/ui/Reveal";
+
+function Lookahead({ target, offset }: { target: CommentTarget; offset: number }) {
+  const foreground = useForeground();
+  useEffect(() => {
+    if (!foreground) return;
+    return idle(() => prefetchComments(target, offset), 1500);
+  }, [foreground, offset, target]);
+  return null;
+}
 
 export function Comments({ target, state, spacer }: { target: CommentTarget; state: CommentsState; spacer: number }) {
   const { s } = useI18n();
@@ -30,6 +42,8 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
     [query.data, built],
   );
   const { fresh, admin, open, vote, setReplyTo, expand } = state;
+  const pages = query.data?.pages;
+  const next = query.hasNextPage && pages ? pages.reduce((sum, page) => sum + page.items.length, 0) : null;
   const shared = useMemo<Shared>(() => ({ fresh, admin, open, vote, reply: setReplyTo, expand, onMenu: setMenu }), [fresh, admin, open, vote, setReplyTo, expand]);
 
   return (
@@ -54,6 +68,7 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
         </div>
       )}
       <div aria-hidden style={{ height: spacer }} />
+      {next !== null && <Lookahead target={target} offset={next} />}
       <CommentSheets target={menu} onClose={() => setMenu(null)} state={state} />
     </div>
   );
