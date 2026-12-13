@@ -1,6 +1,8 @@
 import { Layers, Lock, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { nav } from "@/nav/store";
+import { useQueryClient } from "@tanstack/react-query";
+import { intent } from "@/lib/intent";
+import { open, warmCollection } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
 import { Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
@@ -8,10 +10,12 @@ import { Pressable } from "@/ui/Pressable";
 export function CollectionCard({ collection, owner = true }: { collection: Collection; owner?: boolean }) {
   const { s, num, ago, lang } = useI18n();
   const about = collection.descriptions[lang] || collection.description;
+  const client = useQueryClient();
   const by = owner ? (collection.owner.name ?? (collection.owner.username && `@${collection.owner.username}`)) : ago(collection.updated_at);
   return (
     <Pressable
-      onClick={() => nav.push({ name: "collection", id: collection.id, card: collection })}
+      {...intent(() => void warmCollection(client, collection.id))}
+      onClick={() => void open(client, { name: "collection", id: collection.id, card: collection })}
       className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"
     >
       <Cover src={collection.avatar} size={48} />

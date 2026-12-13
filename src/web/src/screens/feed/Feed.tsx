@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { PackageOpen } from "lucide-react";
 import { useInView } from "motion/react";
@@ -7,7 +7,8 @@ import { CollectionCard } from "@/blocks/CollectionCard";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
-import { feedOptions, popularCollectionsOptions } from "@/lib/queries";
+import { idle } from "@/lib/idle";
+import { feedOptions, popularCollectionsOptions, warmCollection, warmModule } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
 import { Button } from "@/ui/Button";
@@ -73,6 +74,48 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
       return [...new Set([...visible, ...neighbors])].sort((a, b) => a - b);
     },
   });
+
+  const client = useQueryClient();
+  const latest = useRef({ items, rows });
+  latest.current = { items, rows };
+
+  useEffect(() => {
+    if (!root) return;
+    let timer = 0;
+    let cancel = () => {};
+    const run = () => {
+      cancel();
+      cancel = idle(() => {
+        const { items, rows } = latest.current;
+        const top = root.scrollTop;
+        const bottom = top + root.clientHeight;
+        let modules = 0;
+        let collections = 0;
+        for (const row of rows.getVirtualItems()) {
+          if (row.end < top || row.start > bottom) continue;
+          const item = items[row.index];
+          if (item?.kind === "module" && modules < 4) {
+            modules++;
+            void warmModule(client, item.module.id);
+          } else if (item?.kind === "collection" && collections < 2) {
+            collections++;
+            void warmCollection(client, item.collection.id);
+          }
+        }
+      }, 1200);
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(run, 350);
+    };
+    timer = window.setTimeout(run, 900);
+    root.addEventListener("scroll", settle, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      cancel();
+      root.removeEventListener("scroll", settle);
+    };
+  }, [root, client, items.length]);
 
   return (
     <div ref={list} role="list" className="relative [overflow-anchor:none]" style={{ height: rows.getTotalSize() }}>

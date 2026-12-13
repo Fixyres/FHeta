@@ -1,15 +1,17 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { MotionConfig } from "motion/react";
-import { useEffect } from "react";
+import { startTransition, useEffect } from "react";
 import { ApiError } from "@/lib/api";
 import { useBan } from "@/lib/banned";
 import { tween } from "@/lib/motion";
+import { idle } from "@/lib/idle";
 import { persister } from "@/lib/persist";
 import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import { useBackButton } from "@/nav/back";
 import { Navigator } from "@/nav/Navigator";
+import { nav } from "@/nav/store";
 import { TabBar } from "@/nav/TabBar";
 import { Banned } from "@/screens/banned/Banned";
 
@@ -40,6 +42,16 @@ const heavy = new Set(["source", "diff", "search", "bind-review", "binds"]);
 function Shell() {
   useBackButton();
   useMe();
+  useEffect(() => {
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      cancel = idle(() => startTransition(() => nav.warm()), 1500);
+    }, 900);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, []);
   return (
     <>
       <Navigator />

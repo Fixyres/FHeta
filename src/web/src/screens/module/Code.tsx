@@ -1,20 +1,26 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ChevronRight, Copy, Download, FileCode, GitCompare } from "lucide-react";
-import { memo, type ReactNode, startTransition, useEffect, useMemo, useState } from "react";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Copy, Download, FileCode, GitCompare, LoaderCircle } from "lucide-react";
+import { memo, type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
+import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { idle } from "@/lib/idle";
+import { intent } from "@/lib/intent";
+import { duration, easing } from "@/lib/motion";
 import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
-import type { ModuleDetail } from "@/lib/types";
+import type { ModuleCard, ModuleDetail } from "@/lib/types";
+import type { ModuleTab } from "@/nav/routes";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
+import { Segmented } from "@/ui/Segmented";
+import { Sheet } from "@/ui/Sheet";
 
 const short = (revision: string) => revision.slice(0, 10);
 
@@ -138,6 +144,8 @@ function Meta({ left, right, children }: { left: string; right?: string; childre
   );
 }
 
+const revisionsOptions = (id: string) => queryOptions({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) });
+
 const sourceOptions = (id: string, revision?: string) =>
   queryOptions({
     queryKey: ["source", id, revision ?? null],
@@ -145,9 +153,9 @@ const sourceOptions = (id: string, revision?: string) =>
     staleTime: 10 * 60_000,
   });
 
-type File = Pick<ModuleDetail, "id" | "name" | "install_url"> & Partial<Pick<ModuleDetail, "path">>;
+type File = Pick<ModuleCard, "id" | "name" | "install_url"> & Partial<Pick<ModuleDetail, "path">>;
 
-export function Source({ module, revision: wanted }: { module: File; revision?: string }) {
+const Source = memo(function Source({ module, revision: wanted }: { module: File; revision?: string }) {
   const { s, ago } = useI18n();
   const source = useQuery(sourceOptions(module.id, wanted));
   if (source.isPending) return <Pending />;
@@ -169,7 +177,7 @@ export function Source({ module, revision: wanted }: { module: File; revision?: 
       <Table lines={lines} columns={1} />
     </>
   );
-}
+});
 
 const diffOptions = (id: string, revision?: string) =>
   queryOptions({
@@ -182,7 +190,7 @@ const diffOptions = (id: string, revision?: string) =>
     retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status < 500),
   });
 
-export function Changes({ id, revision }: { id: string; revision?: string }) {
+const Changes = memo(function Changes({ id, revision }: { id: string; revision?: string }) {
   const { s } = useI18n();
   const diff = useQuery(diffOptions(id, revision));
   if (diff.isPending) return <Pending />;
@@ -212,30 +220,134 @@ export function Changes({ id, revision }: { id: string; revision?: string }) {
       {lines.length ? <Table lines={lines} columns={2} /> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
     </>
   );
+});
+
+type Picked = { revision: string; lone: boolean };
+
+const oldest = (index: number, total: number) => index === total - 1 && total < 50;
+
+function RevisionPane({ active, offset, children }: { active: boolean; offset: number; children: ReactNode }) {
+  return (
+    <div
+      inert={!active}
+      aria-hidden={!active}
+      style={{ transform: active ? "none" : `translate3d(${offset}px, 0, 0)`, transitionDuration: `${duration.slow}s`, transitionTimingFunction: easing }}
+      className={cn("absolute inset-0 transition-[opacity,transform] motion-reduce:transition-none", active ? "opacity-100" : "pointer-events-none opacity-0")}
+    >
+      <div className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+    </div>
+  );
 }
 
-export function History({ id, active, onPick }: { id: string; active: boolean; onPick: (revision: string, first: boolean) => void }) {
+export function History({ module, active, visible, deep }: { module: ModuleCard; active: boolean; visible: boolean; deep?: ModuleTab }) {
   const { s, ago } = useI18n();
-  const revisions = useQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id), enabled: active, subscribed: active });
+  const id = module.id;
+  const client = useQueryClient();
+  const revisions = useQuery({ ...revisionsOptions(id), subscribed: active || visible });
   const mine = useMe((me) => me.revisions[id]).data;
+  const [picked, setPicked] = useState<Picked | null>(deep === "diff" || deep === "code" ? { revision: "", lone: false } : null);
+  const [shown, setShown] = useState<Picked>(picked ?? { revision: "", lone: false });
+  const [pane, setPane] = useState<"diff" | "code">(deep === "code" ? "code" : "diff");
+  const [loading, setLoading] = useState<string | null>(null);
+  const opening = useRef(0);
+  const list = revisions.data;
 
-  if (revisions.isPending) return <Pending />;
-  if (revisions.isError) return <Failure error={revisions.error} onRetry={() => revisions.refetch()} />;
+  const warm = useCallback(
+    (revision: string, lone: boolean) =>
+      Promise.all([client.ensureQueryData(sourceOptions(id, revision || undefined)), lone ? null : client.ensureQueryData(diffOptions(id, revision || undefined))]).catch(
+        () => null,
+      ),
+    [client, id],
+  );
+
+  useEffect(() => {
+    if (!list?.length || !visible) return;
+    const skip = deep === "diff" || deep === "code" ? 1 : 0;
+    return idle(() => list.slice(skip, 2).forEach((item, index) => void warm(item.revision, oldest(index + skip, list.length))), 600);
+  }, [list, visible, warm, deep]);
+
+  const show = (next: Picked) => {
+    setShown(next);
+    setPane(next.lone ? "code" : "diff");
+    setPicked(next);
+  };
+
+  const choose = async (revision: string, lone: boolean) => {
+    const ticket = ++opening.current;
+    const ready = client.getQueryState(sourceOptions(id, revision).queryKey)?.status === "success" && (lone || client.getQueryState(diffOptions(id, revision).queryKey)?.status === "success");
+    if (!ready) {
+      setLoading(revision);
+      await Promise.race([warm(revision, lone), new Promise((resolve) => setTimeout(resolve, 1500))]);
+      if (ticket !== opening.current) return;
+      setLoading(null);
+    }
+    show({ revision, lone });
+  };
+
+  const latest = "revision" in module ? (module as ModuleDetail).revision : undefined;
+  const install = shown.revision || latest;
+
   return (
-    <div className="grid grid-cols-1 gap-2">
-      {revisions.data.map((item, index) => (
-        <Pressable
-          key={item.revision}
-          onClick={() => onPick(item.revision, index === revisions.data.length - 1 && revisions.data.length < 50)}
-          className="flex min-h-12 w-full items-center gap-3 rounded-md bg-surface px-3 text-left surface-ring"
-        >
-          <span className="min-w-0 flex-1 truncate font-mono text-meta tabular-nums">{short(item.revision)}</span>
-          {item.revision === mine && <Badge>{s.module.yours}</Badge>}
-          {index === 0 && <Badge>{s.module.current}</Badge>}
-          <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(item.created_at)}</span>
-          <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
-        </Pressable>
-      ))}
-    </div>
+    <>
+      {revisions.isPending ? (
+        <Pending />
+      ) : revisions.isError ? (
+        <Failure error={revisions.error} onRetry={() => revisions.refetch()} />
+      ) : (
+        <div className="grid grid-cols-1 gap-2">
+          {revisions.data.map((item, index) => {
+            const lone = oldest(index, revisions.data.length);
+            return (
+              <Pressable
+                key={item.revision}
+                {...intent(() => void warm(item.revision, lone), 60)}
+                onClick={() => void choose(item.revision, lone)}
+                className="flex min-h-12 w-full items-center gap-3 rounded-md bg-surface px-3 text-left surface-ring"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-meta tabular-nums">{short(item.revision)}</span>
+                {item.revision === mine && <Badge>{s.module.yours}</Badge>}
+                {index === 0 && <Badge>{s.module.current}</Badge>}
+                <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(item.created_at)}</span>
+                {loading === item.revision ? (
+                  <LoaderCircle size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 animate-spin text-fg-3" />
+                ) : (
+                  <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
+                )}
+              </Pressable>
+            );
+          })}
+        </div>
+      )}
+      <Sheet
+        tall
+        open={picked !== null}
+        onClose={() => setPicked(null)}
+        head={
+          !shown.lone && (
+            <Segmented
+              block
+              value={pane}
+              options={[
+                { value: "diff", label: s.module.diff },
+                { value: "code", label: s.module.code },
+              ]}
+              onChange={setPane}
+            />
+          )
+        }
+        footer={install && <InstallButton target={{ module_id: id, revision: install }} modules={[id]} label={s.module.pick} done={s.module.picked} />}
+      >
+        <div key={`${shown.revision}:${shown.lone}`} className="relative min-h-0 flex-1 overflow-clip">
+          {!shown.lone && (
+            <RevisionPane active={pane === "diff"} offset={-24}>
+              <Changes id={id} revision={shown.revision || undefined} />
+            </RevisionPane>
+          )}
+          <RevisionPane active={shown.lone || pane === "code"} offset={24}>
+            <Source module={module} revision={shown.revision || undefined} />
+          </RevisionPane>
+        </div>
+      </Sheet>
+    </>
   );
 }

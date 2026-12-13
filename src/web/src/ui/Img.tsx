@@ -1,63 +1,50 @@
+import { ImageOff } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { cn } from "@/lib/cn";
-import { forget, imageState, loadImage } from "@/lib/images";
+import { forget, imageState, type ImageState, loadImage } from "@/lib/images";
 import { tween } from "@/lib/motion";
 
 type Source = string | null | undefined;
 
-function useImage(src: Source) {
-  const [entry, setEntry] = useState(() => ({ src, state: imageState(src), instant: imageState(src) === "ready" }));
+function Picture({ src, alt = "", className, cover }: { src: string; alt?: string; className?: string; cover?: boolean }) {
+  const [state, setState] = useState<ImageState | "fade">(() => imageState(src));
 
-  let current = entry;
-  if (entry.src !== src) {
-    const state = imageState(src);
-    current = { src, state, instant: state === "ready" };
-    setEntry(current);
-  }
-
-  useEffect(() => {
-    if (!src || entry.state !== "loading") return;
+  useLayoutEffect(() => {
+    if (state !== "loading") return;
+    const current = imageState(src);
+    if (current !== "loading") {
+      setState(current);
+      return;
+    }
     let alive = true;
-    const settle = (state: "ready" | "broken") => alive && setEntry((value) => (value.src === src ? { ...value, state } : value));
     loadImage(src).then(
-      () => settle("ready"),
-      () => settle("broken"),
+      () => alive && setState("fade"),
+      () => alive && setState("broken"),
     );
     return () => {
       alive = false;
     };
-  }, [src, entry.state]);
+  }, [src, state]);
 
-  const fail = () => {
-    if (src) forget(src);
-    setEntry((value) => (value.src === src ? { ...value, state: "broken" } : value));
+  if (state === "loading") return null;
+  if (state === "broken") return cover ? <ImageOff className="absolute inset-1/4 size-1/2 text-fg-3" strokeWidth={1.5} /> : null;
+  const props = {
+    src,
+    alt,
+    draggable: false,
+    className: cn("absolute inset-0 size-full object-cover", className),
+    onError: () => {
+      forget(src);
+      setState("broken");
+    },
   };
-  return { ...current, fail };
-}
-
-function Picture({ image, alt = "", className }: { image: ReturnType<typeof useImage>; alt?: string; className?: string }) {
-  if (image.state !== "ready" || !image.src) return null;
-  if (image.instant)
-    return <img key={image.src} src={image.src} alt={alt} draggable={false} decoding="async" onError={image.fail} className={cn("absolute inset-0 size-full object-cover", className)} />;
-  return (
-    <motion.img
-      key={image.src}
-      src={image.src}
-      alt={alt}
-      draggable={false}
-      decoding="async"
-      onError={image.fail}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={tween()}
-      className={cn("absolute inset-0 size-full object-cover", className)}
-    />
-  );
+  if (state === "ready") return <img {...props} decoding="sync" />;
+  return <motion.img {...props} decoding="async" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={tween()} />;
 }
 
 export function Img({ src, alt, className }: { src: Source; alt?: string; className?: string }) {
-  return <Picture image={useImage(src)} alt={alt} className={className} />;
+  return src ? <Picture key={src} src={src} alt={alt} className={className} /> : null;
 }
 
 const letter = (name: string | null | undefined) => Array.from((name ?? "").trim())[0]?.toUpperCase() ?? "?";
@@ -94,11 +81,10 @@ export const Avatar = ({ src, name, size, className }: AvatarProps) => (
 );
 
 export function Cover({ src, size, className }: { src: Source; size: keyof typeof iconSizes; className?: string }) {
-  const image = useImage(src);
-  if (image.state === "broken") return null;
+  if (!src) return null;
   return (
     <span aria-hidden className={cn("frame relative shrink-0 overflow-hidden bg-surface-2", iconSizes[size], className)}>
-      <Picture image={image} />
+      <Picture key={src} src={src} cover />
     </span>
   );
 }

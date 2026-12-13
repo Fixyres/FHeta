@@ -1,9 +1,10 @@
-import { infiniteQueryOptions, queryOptions, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { setLang } from "@/i18n";
 import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
-import type { CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
+import { nav } from "@/nav/store";
+import type { Collection, CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
 
 const remembered = localStorage.getItem("fheta.platform");
 const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" ? remembered : null;
@@ -33,7 +34,7 @@ export const feedOptions = (sort: Sort, platform: Platform | null) =>
     queryKey: ["feed", sort, platform],
     queryFn: async ({ pageParam }) => {
       const items = await api.feed({ sort, userbot: platform ?? "heroku", limit: 20, offset: pageParam });
-      if (pageParam === 0) void preload(items.slice(0, 8).map((item) => item.icon));
+      await preload(items.slice(0, pageParam === 0 ? 8 : 20).map((item) => item.icon), pageParam === 0 ? 400 : 250);
       return items;
     },
     initialPageParam: 0,
@@ -46,7 +47,7 @@ export const popularCollectionsOptions = () =>
     queryKey: ["collections", "popular"],
     queryFn: async () => {
       const found = await api.collections();
-      void preload(found.slice(0, 6).map((item) => item.avatar));
+      await preload(found.slice(0, 6).map((item) => item.avatar));
       return found;
     },
   });
@@ -56,7 +57,7 @@ export const moduleOptions = (id: string) =>
     queryKey: ["module", id],
     queryFn: async (): Promise<ModuleCard & { updated_at?: string }> => {
       const found = await api.module(id);
-      void preload([found.icon, found.banner, found.owner?.photo, ...found.coauthors.map((item) => item.photo)], 1200);
+      await preload([found.icon, found.banner, found.owner?.photo, ...found.coauthors.map((item) => item.photo)], 600);
       return found;
     },
   });
@@ -69,7 +70,7 @@ export const commentsOptions = (target: CommentTarget) =>
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const page = await api.comments(target, { limit: 20, offset: pageParam });
-      void preload(page.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16));
+      await preload(page.items.flatMap((thread) => [thread, ...thread.replies].map((comment) => comment.author?.photo)).slice(0, 16), 300);
       return page;
     },
     getNextPageParam: (last, pages) => (last.more ? pages.reduce((sum, page) => sum + page.items.length, 0) : undefined),
@@ -80,17 +81,47 @@ export const collectionOptions = (id: string) =>
     queryKey: ["collection", id],
     queryFn: async () => {
       const found = await api.collection(id);
-      void preload([found.avatar, found.owner.photo, ...found.modules.slice(0, 8).map((item) => item.icon)], 1200);
+      await preload([found.avatar, found.owner.photo, ...found.modules.slice(0, 8).map((item) => item.icon)], 600);
       return found;
     },
   });
+
+export function warmModule(client: QueryClient, id: string) {
+  return Promise.all([
+    client.prefetchQuery(moduleOptions(id)),
+    client.prefetchQuery(ratingOptions(id)),
+    client.prefetchInfiniteQuery(commentsOptions({ kind: "module", id })),
+  ]);
+}
+
+export function warmCollection(client: QueryClient, id: string) {
+  return Promise.all([client.prefetchQuery(collectionOptions(id)), client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id }))]);
+}
+
+const fresh = (client: QueryClient, keys: unknown[][]) => keys.every((queryKey) => client.getQueryState(queryKey)?.status === "success");
+
+let opening = 0;
+
+export async function open(client: QueryClient, route: { name: "module"; id: string; card?: ModuleCard } | { name: "collection"; id: string; card?: Collection }) {
+  const ticket = ++opening;
+  const ready =
+    route.name === "module"
+      ? fresh(client, [["module", route.id], ["rating", route.id], ["comments", "module", route.id]])
+      : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]);
+  if (!ready) {
+    const warm = route.name === "module" ? warmModule(client, route.id) : warmCollection(client, route.id);
+    await Promise.race([warm, new Promise((resolve) => setTimeout(resolve, 700))]);
+    if (ticket !== opening) return;
+  }
+  nav.push(route);
+}
 
 export const profileOptions = (repo: string) =>
   queryOptions({
     queryKey: ["profile", repo.toLowerCase()],
     queryFn: async () => {
       const found = await api.profile(repo);
-      void preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon)]);
+      await preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon)]);
       return found;
     },
   });

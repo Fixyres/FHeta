@@ -1,6 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import { type PersistedClient, type Persister, removeOldestQuery } from "@tanstack/react-query-persist-client";
 import { idle } from "@/lib/idle";
+import { preload } from "@/lib/images";
 
 export function persister(key: string): Persister {
   let latest: PersistedClient | null = null;
@@ -46,9 +47,18 @@ export function persister(key: string): Persister {
         cancel = idle(save, 2000);
       }, 1500);
     },
-    restoreClient: () => {
+    restoreClient: async () => {
       const saved = localStorage.getItem(key);
-      return saved ? (JSON.parse(saved) as PersistedClient) : undefined;
+      if (!saved) return undefined;
+      const client = JSON.parse(saved) as PersistedClient;
+      const images: unknown[] = [];
+      for (const query of client.clientState.queries) {
+        const data = query.state.data;
+        if (query.queryKey[0] === "feed") images.push(...((data as InfiniteData<{ icon?: string | null }[]>).pages[0] ?? []).slice(0, 8).map((item) => item.icon));
+        else if (query.queryKey[0] === "collections" && Array.isArray(data)) images.push(...data.slice(0, 6).map((item: { avatar?: string | null }) => item.avatar));
+      }
+      await preload(images.filter((src): src is string => typeof src === "string"), 250);
+      return client;
     },
     removeClient: () => localStorage.removeItem(key),
   };

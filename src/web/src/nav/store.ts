@@ -45,6 +45,10 @@ export const nav = {
       scrollers.get(tab)?.scrollTo({ top: 0, behavior: "smooth" });
     }
   },
+  warm() {
+    const missing = (["modules", "collections", "cabinet"] as const).filter((tab) => !state.seen.includes(tab));
+    if (missing.length) set({ ...state, seen: [...state.seen, ...missing] });
+  },
   scroller(tab: Tab, node: HTMLElement | null) {
     if (node) scrollers.set(tab, node);
     else scrollers.delete(tab);
