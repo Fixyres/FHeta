@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 
 from src.config import Settings
 from src.db import Database
-from src.limits import consume
+from src.limits import consume_collection, reserve_comment
 
 
 def avatar_url(base: str, cid: str, mime: str | None, etag: str | None) -> str | None:
@@ -136,28 +136,39 @@ class Social:
     async def add_comment(
         self, uid: bytes, body: str, parent_id: int | None, *, module: str | None = None, collection: str | None = None
     ) -> int | None:
-        root_id = None
-        if parent_id is not None:
-            parent = await self.db.fetchrow(
-                "select id, root_id from comments where id = %s and target = %s and not deleted",
-                parent_id,
-                module or collection,
-            )
-            if not parent:
-                return None
-            root_id = parent["root_id"] or parent["id"]
+        target = module or collection
+        if not target:
+            return None
         async with self.db.tx() as conn:
-            await consume(conn, uid, "comment")
-            cursor = await conn.execute(
-                "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
-                "values (%s, %s, %s, %s, %s, %s) returning id, uid, parent_id), "
-                "n as (insert into notifications (uid, kind, actor, comment_id) "
-                "select p.uid, 'comment_reply', c.uid, c.id from c join comments p on p.id = c.parent_id "
-                "where p.uid <> c.uid) "
-                "select id from c",
-                (module, collection, uid, parent_id, root_id, body),
-            )
-            return (await cursor.fetchone())["id"]
+            root_id = None
+            dialogue = False
+            if parent_id is not None:
+                cursor = await conn.execute(
+                    "select coalesce(p.root_id, p.id) as root_id, "
+                    "p.uid <> %s and p.created_at > now() - interval '10 minutes' and original.uid = %s "
+                    "and not original.deleted as dialogue "
+                    "from comments p left join comments original on original.id = p.parent_id "
+                    "where p.id = %s and p.target = %s and not p.deleted for share of p",
+                    (uid, uid, parent_id, target),
+                )
+                parent = await cursor.fetchone()
+                if not parent:
+                    return None
+                root_id = parent["root_id"]
+                dialogue = bool(parent["dialogue"])
+            blocked = await reserve_comment(conn, uid, body, target, dialogue=dialogue)
+            if blocked is None:
+                cursor = await conn.execute(
+                    "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
+                    "values (%s, %s, %s, %s, %s, %s) returning id, uid, parent_id), "
+                    "n as (insert into notifications (uid, kind, actor, comment_id) "
+                    "select p.uid, 'comment_reply', c.uid, c.id from c join comments p on p.id = c.parent_id "
+                    "where p.uid <> c.uid) "
+                    "select id from c",
+                    (module, collection, uid, parent_id, root_id, body),
+                )
+                return (await cursor.fetchone())["id"]
+        raise blocked
 
     async def comment_owner(self, comment_id: int) -> bytes | None:
         return await self.db.fetchval("select uid from comments where id = %s and not deleted", comment_id)
@@ -165,12 +176,20 @@ class Social:
     async def edit_comment(self, comment_id: int, body: str) -> None:
         async with self.db.tx() as conn:
             cursor = await conn.execute(
-                "update comments set body = %s, edited_at = now() where id = %s and not deleted and body <> %s "
-                "returning uid",
-                (body, comment_id, body),
+                "select uid, target, edit_count from comments where id = %s and not deleted and body <> %s for update",
+                (comment_id, body),
             )
-            if row := await cursor.fetchone():
-                await consume(conn, row["uid"], "comment")
+            row = await cursor.fetchone()
+            if not row:
+                return
+            blocked = await reserve_comment(conn, row["uid"], body, row["target"], free_edit=row["edit_count"] < 2)
+            if blocked is None:
+                await conn.execute(
+                    "update comments set body = %s, edited_at = now(), edit_count = edit_count + 1 where id = %s",
+                    (body, comment_id),
+                )
+                return
+        raise blocked
 
     async def delete_comment(self, comment_id: int) -> None:
         await self.db.execute("update comments set deleted = true, body = '-' where id = %s", comment_id)
@@ -334,7 +353,7 @@ class Social:
             )
             if not ordered or (await cursor.fetchone())["found"] != len(ordered):
                 return None
-            await consume(conn, uid, "collection")
+            await consume_collection(conn, uid)
             await conn.execute(
                 "insert into collections (id, uid, name, description, descriptions, public) "
                 "values (%s, %s, %s, %s, %s, %s)",
@@ -457,7 +476,7 @@ class Social:
                     raise InvalidCollectionModules
             if not events and not changed:
                 return True
-            await consume(conn, old["uid"], "collection")
+            await consume_collection(conn, old["uid"])
             if changed and not await self._items(conn, cid, ordered):
                 raise InvalidCollectionModules
             if avatar and etag != old["etag"]:

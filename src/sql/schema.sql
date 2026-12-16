@@ -222,6 +222,10 @@ create table if not exists comments (
     created_at timestamptz not null default now(),
     edited_at timestamptz
 );
+alter table write_limits add column if not exists regular_full_at timestamptz;
+alter table write_limits add column if not exists total_full_at timestamptz;
+alter table write_limits add column if not exists comment_history jsonb not null default '[]';
+alter table comments add column if not exists edit_count integer not null default 0;
 create index if not exists comments_by_root on comments (root_id, created_at) where root_id is not null;
 create index if not exists comments_by_user on comments (uid);
 

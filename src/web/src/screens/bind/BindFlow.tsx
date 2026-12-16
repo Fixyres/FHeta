@@ -127,7 +127,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={tween(duration.fast)}
-              className={cn("absolute inset-x-0 top-0 px-2 text-center wrap-anywhere clamp-2", message.kind === "error" ? "text-bad" : "text-fg-3")}
+              className={cn("absolute inset-x-0 top-1/2 -translate-y-1/2 px-2 text-center wrap-anywhere clamp-2", message.kind === "error" ? "text-bad" : "text-fg-3")}
             >
               {Mark && <Mark size={16} strokeWidth={2} aria-hidden className={cn("mr-1.5 inline-block align-[-3px]", message.kind === "preview" && "text-good")} />}
               {message.content}

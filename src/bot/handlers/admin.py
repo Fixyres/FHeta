@@ -1,7 +1,7 @@
 import re
 from html import escape
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import aiohttp
 from aiogram import F, Router
@@ -47,6 +47,25 @@ def _module_ref(value: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _app_module(value: str, username: str) -> str | None:
+    value = value.strip()
+    try:
+        link = urlsplit(value if "://" in value else f"https://{value}")
+    except ValueError:
+        return None
+    params = parse_qs(link.query)
+    if link.scheme == "tg" and link.hostname == "resolve":
+        bot = params.get("domain", [""])[0]
+    elif link.scheme in ("http", "https") and link.hostname in ("t.me", "telegram.me"):
+        bot = link.path.strip("/").split("/")[0]
+    else:
+        return None
+    if bot.casefold() != username.casefold():
+        return None
+    match = re.fullmatch(r"(?:module|diff)_([a-z2-7]{12})(?:_\d+)?", params.get("startapp", [""])[0])
+    return match.group(1) if match else None
+
+
 def _ids(value: str) -> list[int]:
     return [int(part) for part in re.split(r"[\s,]+", value.strip()) if part.isdigit()]
 
@@ -86,7 +105,7 @@ async def help_(message: Message) -> None:
         "<code>/delrepo</code> (owner/name) - удалить репозиторий.\n"
         "<code>/unlink</code> (owner/name) - отвязать репо.\n"
         "<code>/repos</code> - получить список репозиториев.\n"
-        "<code>/rates</code> (ссылка на модуль) - получить юзерайди всех кто ставил оценки на модуль.</b>"
+        "<code>/rates</code> (ссылка на модуль в апке) - показать ID пользователей, оценивших модуль.</b>"
     )
 
 
@@ -180,8 +199,11 @@ async def repos(message: Message, ctx: Context) -> None:
 
 @router.message(Command("rates"))
 async def rates(message: Message, command: CommandObject, ctx: Context) -> None:
-    mid = _module_ref(command.args or "")
-    if not mid or not await ctx.catalog.get(mid, include_removed=True):
+    mid = _app_module(command.args or "", ctx.username)
+    if not mid:
+        await message.reply("<code>/rates</code> (ссылка на модуль в апке)")
+        return
+    if not await ctx.catalog.get(mid, include_removed=True):
         await message.reply(emoji(5807692706507399432, "❌"))
         return
     voters = await ctx.users.voters(mid)
