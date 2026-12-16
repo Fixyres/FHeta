@@ -102,7 +102,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
         className="mt-6"
         value={tab}
         options={[
-          { value: "comments", label: s.module.comments, icon: MessageCircle },
+          { value: "comments", label: s.common.comments, icon: MessageCircle },
           { value: "history", label: s.module.history, icon: Clock },
         ]}
         onChange={show}

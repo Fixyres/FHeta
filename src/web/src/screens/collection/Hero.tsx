@@ -49,7 +49,7 @@ function Rate({ collection, ready }: { collection: Collection; ready: boolean })
       vote={collection.my_vote}
       onVote={(value) => ready && void vote(value)}
       format={num}
-      labels={{ like: s.collections.like, dislike: s.collections.dislike }}
+      labels={{ like: s.common.like, dislike: s.common.dislike }}
     />
   );
 }
@@ -109,7 +109,7 @@ export function Hero({ collection, ids, ready, onEdit }: { collection: Collectio
         </Glass>
         <div className="mt-4 grid grid-cols-1 gap-2">
           {collection.size > 0 && (
-            <InstallButton target={{ collection_id: collection.id }} modules={ids} label={s.collections.install} done={s.collections.installed} />
+            <InstallButton target={{ collection_id: collection.id }} modules={ids} label={s.common.install} done={s.collections.installed} />
           )}
           <div className="flex items-center gap-2">
             <Rate collection={collection} ready={ready} />

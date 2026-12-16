@@ -45,7 +45,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
     { key: "views", label: s.cabinet.views, icon: Eye },
     { key: "likes", label: s.cabinet.likes, icon: ThumbsUp },
     { key: "dislikes", label: s.cabinet.dislikes, icon: ThumbsDown },
-    { key: "comments", label: s.cabinet.comments, icon: MessageCircle },
+    { key: "comments", label: s.common.comments, icon: MessageCircle },
   ] as const;
   const data = stats.data;
   const unit = data?.unit ?? "day";

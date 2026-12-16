@@ -119,7 +119,7 @@ function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: 
                 vote={comment.my_vote}
                 onVote={(value) => shared.vote(comment, value)}
                 format={num}
-                labels={{ like: s.module.like, dislike: s.module.dislike }}
+                labels={{ like: s.common.like, dislike: s.common.dislike }}
               />
               <Pressable
                 onClick={() => shared.reply(comment)}

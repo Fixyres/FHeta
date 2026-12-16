@@ -85,7 +85,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
 
   return (
     <form onSubmit={submit} className="w-full">
-      <Heading title={binding ? s.bind.changeTitle : s.bind.title} lead={binding ? s.bind.changeLead(binding.repo) : s.bind.lead} />
+      <Heading title={binding ? s.bind.change : s.bind.title} lead={binding ? s.bind.changeLead(binding.repo) : s.bind.lead} />
       <TextField
         className="mt-8"
         value={value}

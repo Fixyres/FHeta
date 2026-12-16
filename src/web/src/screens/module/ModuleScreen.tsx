@@ -98,7 +98,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
   };
 
   const tabs: { value: Pane; label: string }[] = [
-    { value: "comments", label: s.module.comments },
+    { value: "comments", label: s.common.comments },
     { value: "history", label: s.module.history },
   ];
   const order = tabs.map((item) => item.value);
@@ -117,7 +117,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
         <>
           <Hero module={data} />
           <div className="relative mt-4 grid grid-cols-1 gap-2">
-            <InstallButton target={{ module_id: data.id }} modules={[data.id]} label={s.module.install} done={s.module.installed} />
+            <InstallButton target={{ module_id: data.id }} modules={[data.id]} label={s.common.install} done={s.module.installed} />
             <div className="flex items-center gap-2">
               <VotePair
                 likes={score.likes}
@@ -125,7 +125,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
                 vote={score.my_vote}
                 onVote={vote}
                 format={num}
-                labels={{ like: s.module.like, dislike: s.module.dislike }}
+                labels={{ like: s.common.like, dislike: s.common.dislike }}
               />
               <Button icon={Bookmark} aria-label={s.module.toCollection} className="ml-auto" onClick={() => collect.current(true)} />
               <Button

@@ -2,7 +2,6 @@ import { strings } from "@/i18n/define";
 
 export const cabinet = strings(
   {
-    comments: "Comments",
     yourModules: "Your modules",
     yourCollections: "Your collections",
     reviews: "Reviews",
@@ -31,7 +30,6 @@ export const cabinet = strings(
   },
   {
     ru: {
-      comments: "Комментарии",
       yourModules: "Твои модули",
       yourCollections: "Твои коллекции",
       reviews: "Проверка",
@@ -59,7 +57,6 @@ export const cabinet = strings(
       reason: "Причина",
     },
     uk: {
-      comments: "Коментарі",
       yourModules: "Твої модулі",
       yourCollections: "Твої колекції",
       reviews: "Перевірка",
@@ -87,7 +84,6 @@ export const cabinet = strings(
       reason: "Причина",
     },
     de: {
-      comments: "Kommentare",
       yourModules: "Deine Module",
       yourCollections: "Deine Sammlungen",
       reviews: "Prüfungen",
@@ -115,7 +111,6 @@ export const cabinet = strings(
       reason: "Grund",
     },
     fr: {
-      comments: "Commentaires",
       yourModules: "Vos modules",
       yourCollections: "Vos collections",
       reviews: "Vérifications",
@@ -143,7 +138,6 @@ export const cabinet = strings(
       reason: "Raison",
     },
     ja: {
-      comments: "コメント",
       yourModules: "あなたのモジュール",
       yourCollections: "あなたのコレクション",
       reviews: "審査",
@@ -171,7 +165,6 @@ export const cabinet = strings(
       reason: "理由",
     },
     uz: {
-      comments: "Izohlar",
       yourModules: "Sizning modullaringiz",
       yourCollections: "Sizning kolleksiyalaringiz",
       reviews: "Tekshiruvlar",
@@ -199,7 +192,6 @@ export const cabinet = strings(
       reason: "Sabab",
     },
     kk: {
-      comments: "Пікірлер",
       yourModules: "Сіздің модульдеріңіз",
       yourCollections: "Сіздің жинақтарыңыз",
       reviews: "Тексерулер",
