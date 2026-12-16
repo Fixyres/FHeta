@@ -58,7 +58,6 @@ export function Chart({ repo }: { repo: string }) {
   const nice = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((factor) => factor * magnitude).find((value) => value >= half && Number.isInteger(value));
   const top = 2 * (nice ?? Math.ceil(half));
   const compact = new Intl.NumberFormat(lang, { notation: "compact" });
-  const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
   const parse = (day: string) => new Date(`${day}T00:00:00`);
   const label = (day: string, short?: boolean) => {
     const start = parse(day);
@@ -72,8 +71,6 @@ export function Chart({ repo }: { repo: string }) {
   const shown = active === null ? null : current[active];
   const before = active === null ? null : previous[active];
   const value = shown ? shown[metric] : sum(current, metric);
-  const past = before ? before[metric] : sum(previous, metric);
-  const change = past ? (value - past) / past : null;
   const name = metrics.find((item) => item.key === metric)?.label;
   const y = (amount: number) => size.height - (amount / top) * size.height;
   const line = previous.map((row, index) => `${index ? "L" : "M"}${((index + 0.5) / count) * size.width},${y(row[metric])}`).join("");
@@ -106,21 +103,9 @@ export function Chart({ repo }: { repo: string }) {
         ]}
       />
       <div aria-live="polite" className={cn("mt-4 mb-4 min-w-0", !data && "invisible")}>
-        <p className="truncate text-meta text-fg-2 tabular-nums">{shown ? label(shown.day) : name}</p>
-        <div className="flex min-w-0 items-center gap-2">
-          <p className="truncate text-large font-semibold tracking-tight tabular-nums">{num(value)}</p>
-          {change !== null && (
-            <span
-              className={cn(
-                "shrink-0 rounded-full bg-surface-2 px-2 text-footnote leading-5 font-medium tabular-nums",
-                change > 0 ? "text-good" : change < 0 ? "text-bad" : "text-fg-2",
-              )}
-            >
-              {percent.format(change)}
-            </span>
-          )}
-        </div>
-        <p className="truncate text-footnote text-fg-3 tabular-nums">{before ? `${num(past)} · ${label(before.day)}` : s.cabinet[`was${days}` as const](num(past))}</p>
+        <p className="truncate text-meta text-fg-2 tabular-nums">{name}</p>
+        <p className="truncate text-large font-semibold tracking-tight tabular-nums">{num(value)}</p>
+        <p className="truncate text-footnote text-fg-3 tabular-nums">{shown ? label(shown.day) : s.cabinet[`span${days}` as const]}</p>
       </div>
       <div
         onPointerDown={pick}

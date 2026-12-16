@@ -5,7 +5,7 @@ import { ForegroundContext, LayerContext } from "@/nav/layer";
 import { cn } from "@/lib/cn";
 import { type Tab, tabs } from "@/nav/routes";
 import { RootView, RouteView } from "@/nav/screens";
-import { currentPreview, nav, subscribePreview, useNav } from "@/nav/store";
+import { currentGhosts, currentPreview, nav, subscribePreview, useNav } from "@/nav/store";
 
 type LayerProps = { tab: Tab; root: boolean; covered: boolean; preview?: number; children: ReactNode };
 
@@ -55,11 +55,16 @@ export function Navigator() {
   }, [live, state]);
   const { tab: current, stacks, seen } = state;
   const [preview, setPreview] = useState(currentPreview);
+  const [ghosts, setGhosts] = useState(currentGhosts);
   useEffect(
     () =>
       subscribePreview(() => {
         const next = currentPreview();
-        startTransition(() => setPreview(next));
+        const haunting = currentGhosts();
+        startTransition(() => {
+          setPreview(next);
+          setGhosts(haunting);
+        });
       }),
     [],
   );
@@ -72,19 +77,21 @@ export function Navigator() {
             const active = tab === current;
             const stack = stacks[tab];
             const ahead = preview && preview.tab === tab && !stack.some((entry) => entry.key === preview.entry.key) ? preview.entry : null;
+            const waiting = ghosts.filter((ghost) => ghost.tab === tab && ghost.entry !== ahead && !stack.some((entry) => entry.key === ghost.entry.key)).map((ghost) => ghost.entry);
+            const offstage = [...(ahead ? [ahead] : []), ...waiting];
             return (
               <div key={tab} aria-hidden={!active || undefined} data-veil style={active ? undefined : { clipPath: "inset(0 0 100% 0)" }} className="absolute inset-0 overflow-hidden">
                 <Layer tab={tab} root covered={stack.length > 0}>
                   <RootView tab={tab} />
                 </Layer>
                 <AnimatePresence initial={false}>
-                  {[...stack, ...(ahead ? [ahead] : [])].map((entry, index) => (
+                  {[...stack, ...offstage].map((entry, index) => (
                     <Layer
                       key={entry.key}
                       tab={tab}
                       root={false}
                       covered={index < stack.length - 1}
-                      preview={entry === ahead ? entry.key : undefined}
+                      preview={offstage.includes(entry) ? entry.key : undefined}
                     >
                       <RouteView route={entry.route} />
                     </Layer>
@@ -95,6 +102,6 @@ export function Navigator() {
           })}
       </>
     ),
-    [current, stacks, seen, preview],
+    [current, stacks, seen, preview, ghosts],
   );
 }

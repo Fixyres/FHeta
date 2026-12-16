@@ -12,6 +12,7 @@ import { duration } from "@/lib/motion";
 import { moduleOptions, ratingOptions } from "@/lib/queries";
 import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
+import { useStaged } from "@/lib/idle";
 import { haptic } from "@/lib/telegram";
 import type { ModuleCard, Rating, Vote } from "@/lib/types";
 import { useForeground } from "@/nav/layer";
@@ -73,6 +74,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
   }, []);
   const spacer = useSpacer();
   const comments = useComments({ kind: "module", id });
+  const stage = useStaged(8);
 
   const module = useQuery({ ...moduleOptions(id), placeholderData: card });
 
@@ -136,15 +138,14 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
               />
             </div>
           </div>
-          <About module={data} />
         </>
       ),
     [data, score.likes, score.dislikes, score.my_vote, s, num],
   );
 
   const content = {
-    comments: <Comments target={{ kind: "module", id }} state={comments} spacer={spacer} />,
-    history: data && (
+    comments: <Comments target={{ kind: "module", id }} state={comments} spacer={spacer} limit={stage >= 8 ? undefined : (stage - 2) * 4 + 4} />,
+    history: data && stage >= 3 && (
       <History
         key={id}
         module={data}
@@ -165,8 +166,13 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
         {data && (
           <>
             {header}
-            <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
-            <Panes order={order} view={{ ...view, visited: order }} content={content} className="mt-4" />
+            {stage >= 1 && <About module={data} />}
+            {stage >= 2 && (
+              <>
+                <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
+                <Panes order={order} view={{ ...view, visited: order }} content={content} className="mt-4" />
+              </>
+            )}
             <Collect module={data} control={collect} onToggle={toggle} />
           </>
         )}

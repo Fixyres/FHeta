@@ -11,6 +11,7 @@ import { idle } from "@/lib/idle";
 import { crawlAll, feedOptions, popularCollectionsOptions, warmCollection, warmModule } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
+import { nav } from "@/nav/store";
 import { Button } from "@/ui/Button";
 import { Dim } from "@/ui/Dim";
 import { EmptyState } from "@/ui/EmptyState";
@@ -90,19 +91,29 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
         const { items, rows } = latest.current;
         const top = root.scrollTop;
         const bottom = top + root.clientHeight;
+        const middle = (top + bottom) / 2;
         let modules = 0;
         let collections = 0;
+        const shown: { id: string; card: Module; distance: number; warm: Promise<unknown> }[] = [];
         for (const row of rows.getVirtualItems()) {
           if (row.end < top || row.start > bottom) continue;
           const item = items[row.index];
           if (item?.kind === "module" && modules < 4) {
             modules++;
-            void warmModule(client, item.module.id);
+            shown.push({ id: item.module.id, card: item.module, distance: Math.abs((row.start + row.end) / 2 - middle), warm: warmModule(client, item.module.id) });
           } else if (item?.kind === "collection" && collections < 2) {
             collections++;
             void warmCollection(client, item.collection.id);
           }
         }
+        const nearest = shown.sort((a, b) => a.distance - b.distance).slice(0, 3);
+        void Promise.allSettled(nearest.map((entry) => entry.warm)).then(() => {
+          if (latest.current.items !== items) return;
+          nav.ghost(
+            nearest.map((entry) => ({ name: "module" as const, id: entry.id, card: entry.card })),
+            "modules",
+          );
+        });
       }, 1200);
     };
     const settle = () => {

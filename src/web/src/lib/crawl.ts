@@ -1,30 +1,21 @@
-import { idle } from "@/lib/idle";
+import { calmIn, idle } from "@/lib/idle";
 
 const seen = new Set<string>();
 const queue: (() => Promise<unknown>)[] = [];
 const limit = 2;
 let running = 0;
-let busy = 0;
 let waiting = false;
 
 const saving = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
-export const calmIn = () => Math.max(0, busy - performance.now());
-
-const touch = () => {
-  busy = performance.now() + 700;
-};
-
-for (const event of ["pointerdown", "touchmove", "wheel", "keydown", "scroll"]) addEventListener(event, touch, { passive: true, capture: true });
-
 function pump() {
   if (waiting || running >= limit || !queue.length) return;
-  const rest = busy - performance.now();
+  const rest = calmIn();
   waiting = true;
   const go = () =>
     idle(() => {
       waiting = false;
-      if (performance.now() < busy) return pump();
+      if (calmIn() > 0) return pump();
       const task = queue.shift();
       if (!task) return;
       running++;

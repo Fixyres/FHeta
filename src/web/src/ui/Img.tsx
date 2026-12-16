@@ -1,13 +1,13 @@
 import { ImageOff } from "lucide-react";
 import { motion } from "motion/react";
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { forget, imageState, type ImageState, loadImage } from "@/lib/images";
 import { tween } from "@/lib/motion";
 
 type Source = string | null | undefined;
 
-function Picture({ src, alt = "", className }: { src: string; alt?: string; className?: string }) {
+function Picture({ src, alt = "", className, fallback }: { src: string; alt?: string; className?: string; fallback?: ReactNode }) {
   const [state, setState] = useState<ImageState | "fade">(() => imageState(src));
 
   useLayoutEffect(() => {
@@ -27,8 +27,7 @@ function Picture({ src, alt = "", className }: { src: string; alt?: string; clas
     };
   }, [src, state]);
 
-  if (state === "loading") return null;
-  if (state === "broken") return null;
+  if (state === "loading" || state === "broken") return fallback ?? null;
   const props = {
     src,
     alt,
@@ -40,11 +39,20 @@ function Picture({ src, alt = "", className }: { src: string; alt?: string; clas
     },
   };
   if (state === "ready") return <img {...props} decoding="sync" />;
-  return <motion.img {...props} decoding="async" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={tween()} />;
+  return (
+    <>
+      {fallback && (
+        <motion.span aria-hidden className="absolute inset-0 grid place-items-center" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={tween()}>
+          {fallback}
+        </motion.span>
+      )}
+      <motion.img {...props} decoding="async" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={tween()} />
+    </>
+  );
 }
 
-export function Img({ src, alt, className }: { src: Source; alt?: string; className?: string }) {
-  return src ? <Picture key={src} src={src} alt={alt} className={className} /> : null;
+export function Img({ src, alt, className, fallback }: { src: Source; alt?: string; className?: string; fallback?: ReactNode }) {
+  return src ? <Picture key={src} src={src} alt={alt} className={className} fallback={fallback} /> : (fallback ?? null);
 }
 
 const letter = (name: string | null | undefined) => Array.from((name ?? "").trim())[0]?.toUpperCase() ?? "?";
@@ -75,16 +83,14 @@ type AvatarProps = { src: Source; name: string | null | undefined; size: keyof t
 
 export const Avatar = ({ src, name, size, className }: AvatarProps) => (
   <span aria-hidden className={cn("frame relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 font-semibold text-fg-2 select-none", avatarSizes[size], className)}>
-    {letter(name)}
-    <Img src={src} />
+    {src ? <Picture key={src} src={src} fallback={letter(name)} /> : letter(name)}
   </span>
 );
 
 export function Cover({ src, size, className }: { src: Source; size: keyof typeof iconSizes; className?: string }) {
   return (
     <span aria-hidden className={cn("frame relative grid shrink-0 place-items-center overflow-hidden bg-surface-2 text-fg-3", iconSizes[size], className)}>
-      <ImageOff strokeWidth={1.5} className="size-1/2" />
-      {src && <Picture key={src} src={src} className="bg-surface-2" />}
+      {src ? <Picture key={src} src={src} className="bg-surface-2" fallback={<ImageOff strokeWidth={1.5} className="size-1/2" />} /> : <ImageOff strokeWidth={1.5} className="size-1/2" />}
     </span>
   );
 }

@@ -54,14 +54,40 @@ export function subscribePreview(listener: () => void) {
 
 export const currentPreview = () => preview;
 
+type Ghost = { tab: Tab; entry: Entry };
+
+let ghosts: Ghost[] = [];
+
+export const currentGhosts = () => ghosts;
+
+function setGhosts(next: Ghost[]) {
+  for (const ghost of ghosts) if (!next.includes(ghost)) waiting.delete(ghost.entry.key);
+  ghosts = next;
+  for (const listener of previewers) listener();
+}
+
+function expect(key: number) {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  waiting.set(key, { promise, resolve });
+}
+
+const ghostOf = (route: Route) => ghosts.find((ghost) => ghost.tab === state.tab && identity(ghost.entry.route) === identity(route));
+
 export const nav = {
   push(route: Route) {
-    const ready = preview && preview.tab === state.tab && identity(preview.entry.route) === identity(route) ? preview.entry : null;
+    const ghost = ghostOf(route);
+    const ready = preview && preview.tab === state.tab && identity(preview.entry.route) === identity(route) ? preview.entry : (ghost?.entry ?? null);
     if (preview) showPreview(null);
+    if (ghost) setGhosts(ghosts.filter((item) => item !== ghost));
     const stack = [...state.stacks[state.tab], ready ?? { key: ++key, route }];
     set({ ...state, stacks: { ...state.stacks, [state.tab]: stack } });
   },
   prepare(route: Route): Promise<void> {
+    const ghost = ghostOf(route);
+    if (ghost) return waiting.get(ghost.entry.key)?.promise ?? Promise.resolve();
     if (preview && preview.tab === state.tab && identity(preview.entry.route) === identity(route)) {
       showPreview(preview);
       return waiting.get(preview.entry.key)?.promise ?? Promise.resolve();
@@ -74,6 +100,26 @@ export const nav = {
     waiting.set(entry.key, { promise, resolve });
     showPreview({ tab: state.tab, entry });
     return promise;
+  },
+  ghost(routes: Route[], tab: Tab) {
+    const open = new Set(state.stacks[tab].map((entry) => identity(entry.route)));
+    if (preview) open.add(identity(preview.entry.route));
+    const kept: Ghost[] = [];
+    for (const route of routes.slice(0, 3)) {
+      if (open.has(identity(route))) continue;
+      const known = ghosts.find((ghost) => ghost.tab === tab && identity(ghost.entry.route) === identity(route));
+      if (known) {
+        kept.push(known);
+        continue;
+      }
+      const entry = { key: ++key, route };
+      expect(entry.key);
+      kept.push({ tab, entry });
+    }
+    const rest = ghosts.filter((ghost) => ghost.tab !== tab);
+    const next = [...rest, ...kept];
+    if (next.length === ghosts.length && next.every((ghost, index) => ghost === ghosts[index])) return;
+    setGhosts(next);
   },
   ready(key: number) {
     waiting.get(key)?.resolve();

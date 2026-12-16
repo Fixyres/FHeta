@@ -25,11 +25,12 @@ function Lookahead({ target, offset }: { target: CommentTarget; offset: number }
   return null;
 }
 
-export function Comments({ target, state, spacer }: { target: CommentTarget; state: CommentsState; spacer: Spacer }) {
+export function Comments({ target, state, spacer, limit }: { target: CommentTarget; state: CommentsState; spacer: Spacer; limit?: number }) {
   const { s } = useI18n();
   const { query } = state;
   const [menu, setMenu] = useState<Comment | null>(null);
-  const reveal = useReveal(`comments-${target.kind}-${target.id}`);
+  const foreground = useForeground();
+  const reveal = useReveal(`comments-${target.kind}-${target.id}`, foreground);
   const [built] = useState(() => new WeakMap<Thread, Node>());
   const trees = useMemo(
     () =>
@@ -54,8 +55,8 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
       {query.isSuccess && !trees.length && <EmptyState icon={MessageCircle} title={s.comments.none} hint={s.comments.noneHint} className="min-h-48" />}
       {trees.length > 0 && (
         <div className="divide-y divide-hair">
-          {trees.map((node, index) => (
-            <RevealItem key={node.comment.id} active={reveal} index={index}>
+          {(limit === undefined ? trees : trees.slice(0, limit)).map((node, index) => (
+            <RevealItem key={node.comment.id} active={reveal} held={!foreground} index={index}>
               <CommentTree node={node} shared={shared} />
             </RevealItem>
           ))}

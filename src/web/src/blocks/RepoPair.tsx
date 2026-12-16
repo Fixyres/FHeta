@@ -34,8 +34,7 @@ export function RepoPair({ state, photo, name, repoPhoto }: Props) {
       </span>
       <span className="h-px w-3 bg-hair-2" />
       <span className="frame relative grid size-14 place-items-center overflow-hidden rounded-lg bg-surface-2 text-fg">
-        <FolderGit2 size={24} strokeWidth={1.75} />
-        <Img src={repoPhoto} />
+        <Img src={repoPhoto} fallback={<FolderGit2 size={24} strokeWidth={1.75} />} />
       </span>
     </div>
   );

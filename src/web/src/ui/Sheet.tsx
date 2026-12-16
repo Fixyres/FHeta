@@ -120,7 +120,7 @@ function Presence({ present, onDone, children }: { present: boolean; onDone: () 
 export function Sheet({ open: wanted, onClose, heavy, ...props }: Props) {
   useOverlay(wanted, onClose);
   const open = useDeferredValue(wanted);
-  const settled = useSettled();
+  const settled = useSettled(1500, true);
   const [shown, setShown] = useState(open);
   const [round, setRound] = useState(0);
   if (open && !shown) setShown(true);

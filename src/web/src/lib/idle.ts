@@ -1,6 +1,16 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { duration } from "@/lib/motion";
 import { useForeground } from "@/nav/layer";
+
+let busy = 0;
+
+const touch = () => {
+  busy = performance.now() + 700;
+};
+
+for (const event of ["pointerdown", "touchmove", "wheel", "keydown", "scroll"]) addEventListener(event, touch, { passive: true, capture: true });
+
+export const calmIn = () => Math.max(0, busy - performance.now());
 
 export function idle(run: () => void, timeout: number) {
   if (typeof requestIdleCallback === "function") {
@@ -11,19 +21,48 @@ export function idle(run: () => void, timeout: number) {
   return () => clearTimeout(handle);
 }
 
-export function useSettled(timeout = 1500) {
+export function useSettled(timeout = 1500, offstage = false) {
   const foreground = useForeground();
+  const allowed = foreground || offstage;
   const [settled, setSettled] = useState(false);
   useEffect(() => {
-    if (!foreground || settled) return;
+    if (!allowed || settled) return;
     let cancel = () => {};
-    const timer = setTimeout(() => {
+    const attempt = () => {
+      const wait = calmIn();
+      if (wait > 0) {
+        const timer = window.setTimeout(attempt, wait + 30);
+        cancel = () => clearTimeout(timer);
+        return;
+      }
       cancel = idle(() => setSettled(true), timeout);
-    }, duration.slow * 1000 + 120);
+    };
+    const timer = setTimeout(attempt, duration.slow * 1000 + 120);
     return () => {
       clearTimeout(timer);
       cancel();
     };
-  }, [foreground, settled, timeout]);
+  }, [allowed, settled, timeout]);
   return settled;
+}
+
+export function useStaged(total: number) {
+  const foreground = useForeground();
+  const [stage, setStage] = useState(foreground ? total : 0);
+  useEffect(() => {
+    if (foreground || stage >= total) return;
+    let cancel = () => {};
+    const step = () => {
+      const wait = calmIn();
+      if (wait > 0) {
+        const timer = window.setTimeout(step, wait + 30);
+        cancel = () => clearTimeout(timer);
+        return;
+      }
+      cancel = idle(() => startTransition(() => setStage((value) => value + 1)), 500);
+    };
+    step();
+    return () => cancel();
+  }, [foreground, stage, total]);
+  return foreground ? total : stage;
 }
