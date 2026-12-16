@@ -357,12 +357,14 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
       tall
       head={<Head title={title} onBack={stage === "modules" && start === "details" ? () => setStage("details") : undefined} />}
       footer={
-        <>
-          {limit.message && <WaitNotice message={limit.message} className="mb-2" />}
+        <div className="relative">
           <Button variant="primary" block disabled={!ready || busy || unchanged} onClick={() => save.mutate(draft)}>
-            {save.isPending ? <Loader2 size={20} strokeWidth={2} aria-label={s.common.save} className="animate-spin" /> : collection ? s.common.save : s.common.create}
+            <span className={cn("block transition-opacity duration-150", limit.visible && "opacity-0")}>
+              {save.isPending ? <Loader2 size={20} strokeWidth={2} aria-label={s.common.save} className="animate-spin" /> : collection ? s.common.save : s.common.create}
+            </span>
           </Button>
-        </>
+          <WaitNotice limit={limit} className="inset-y-0" />
+        </div>
       }
     >
       <AnimatePresence initial={false} custom={forward}>
@@ -433,8 +435,14 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
       <Sheet
         open={open && !creating}
         onClose={onClose}
-        title={s.module.toCollection}
-        footer={limit.message && <WaitNotice message={limit.message} />}
+        head={
+          <div className="relative">
+            <h2 className={cn("truncate px-10 text-center text-headline leading-8 font-semibold transition-opacity duration-150", limit.visible && "opacity-0")}>
+              {s.module.toCollection}
+            </h2>
+            <WaitNotice limit={limit} className="inset-y-0" />
+          </div>
+        }
       >
         <div className="grid grid-cols-1 gap-1">
           <ListRow

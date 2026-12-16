@@ -1,19 +1,24 @@
 import { useEffect, useReducer } from "react";
-import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
 
 export function useRateLimit(error: unknown) {
-  const { s, wait } = useI18n();
-  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const limited = error instanceof ApiError && error.status === 429;
   const until = limited ? error.retryAt : null;
-  const seconds = until ? Math.ceil((until - Date.now()) / 1000) : 0;
-  const blocked = seconds > 0;
+  const blocked = until !== null && until > Date.now();
+
   useEffect(() => {
-    if (!blocked) return;
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    if (!blocked || until === null) return;
+    const timer = setTimeout(refresh, Math.max(0, until - Date.now()) + 1);
+    const resume = () => {
+      if (!document.hidden && Date.now() >= until) refresh();
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [blocked, until]);
-  const message = blocked ? s.common.retryAfter(wait(seconds)) : limited && !until ? s.common.slow : null;
-  return { message, blocked };
+
+  return { until, blocked, visible: blocked || (limited && until === null) };
 }

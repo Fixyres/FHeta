@@ -117,8 +117,9 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
           </AnimatePresence>
         }
       />
-      {limit.message ? <WaitNotice message={limit.message} className="mt-2 min-h-10" /> : (
-        <div aria-live="polite" className="relative mt-2 min-h-10 text-meta">
+      <div className="relative mt-2 min-h-10 text-meta">
+        <WaitNotice limit={limit} className="inset-y-0" />
+        <div aria-live="polite" aria-hidden={limit.visible} className={cn("transition-opacity duration-150", limit.visible && "opacity-0")}>
           <AnimatePresence initial={false}>
             <motion.p
               key={message.kind}
@@ -133,7 +134,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
             </motion.p>
           </AnimatePresence>
         </div>
-      )}
+      </div>
       <Button type="submit" variant="primary" block busy={send.isPending} disabled={!repo || same || limit.blocked} className="mt-2">
         {s.bind.submit}
       </Button>

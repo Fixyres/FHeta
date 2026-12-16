@@ -52,6 +52,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
   return (
     <div ref={slide} className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-[var(--floor)]">
       <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[calc(var(--floor)+40px)] bg-linear-to-t from-bg/80 to-transparent" />
+      <WaitNotice limit={limit} floating className="bottom-full mb-2" />
       <Glass
         ref={box}
         style={{ borderRadius: 28 }}
@@ -79,7 +80,6 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
             </motion.div>
           )}
         </AnimatePresence>
-        {limit.message && <WaitNotice message={limit.message} className="px-3 pt-2" />}
         <div className="flex items-end gap-1">
           <textarea
             ref={field}

@@ -32,10 +32,12 @@ function EditForm({ comment, state, onDone }: { comment: Comment; state: Comment
         autoFocus
         className="block max-h-60 min-h-30 w-full resize-none rounded-md bg-surface px-3 py-3 text-input text-fg outline-none surface-ring placeholder:text-fg-3"
       />
-      {limit.message && <WaitNotice message={limit.message} className="mt-2" />}
-      <Button type="submit" variant="primary" block className="mt-4" disabled={disabled}>
-        {s.common.save}
-      </Button>
+      <div className="relative mt-4">
+        <Button type="submit" variant="primary" block disabled={disabled}>
+          <span className={limit.visible ? "opacity-0" : "transition-opacity duration-150"}>{s.common.save}</span>
+        </Button>
+        <WaitNotice limit={limit} className="inset-y-0" />
+      </div>
     </form>
   );
 }

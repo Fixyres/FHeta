@@ -26,10 +26,7 @@ function pick(code: string | null | undefined): Lang | null {
 function locale(lang: Lang) {
   const number = new Intl.NumberFormat(lang);
   const relative = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
-  const unit = (unit: string) => new Intl.NumberFormat(lang, { style: "unit", unit });
-  const hours = unit("hour");
-  const minutes = unit("minute");
-  const seconds = unit("second");
+  const clock = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const joined = new Intl.ListFormat(lang, { type: "conjunction" });
   const day = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" });
   const dated = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric" });
@@ -38,12 +35,7 @@ function locale(lang: Lang) {
     lang,
     s,
     num: (value: number | null | undefined) => number.format(value ?? 0),
-    wait: (total: number) =>
-      [
-        total >= 3600 && hours.format(Math.floor(total / 3600)),
-        total % 3600 >= 60 && minutes.format(Math.floor(total / 60) % 60),
-        total % 60 && seconds.format(total % 60),
-      ].filter(Boolean).join(" "),
+    clock: (time: number) => clock.format(time),
     list: (items: string[]) => joined.format(items),
     text: (value: Localized | null | undefined) => {
       if (!value) return "";
