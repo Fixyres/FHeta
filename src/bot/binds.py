@@ -28,17 +28,10 @@ def _text(review: dict[str, Any]) -> str:
     user, target = review["user"], review["target"]
     owner = target["owner"]
     lines = [
-        f"{emoji(6021452855167164269, '⛓️')} <b>Привязка репозитория</b>",
-        f"{emoji(6024039683904772353, '👤')} <b>Пользователь</b> · {_who(user)}"
+        f"{emoji(6024039683904772353, '👤')} {_who(user)}"
         + (f" {emoji(6028583295447472629, '🛑')} <b>забанен</b>" if user["banned"] else ""),
-        f"{emoji(6024106569430472546, '📦')} <b>Репозиторий</b> · "
+        f"{emoji(6024106569430472546, '📦')} "
         f'<a href="{escape(target["url"])}">{escape(target["repo"])}</a>',
-        (
-            f"{emoji(6019175208240289774, '✅')} В краулере"
-            if target["known"]
-            else f"{emoji(5807692706507399432, '❌')} Нет в краулере"
-        )
-        + f" · Модулей в FHeta <code>{target['module_count']}</code>",
         f"{emoji(6028342760099026706, '⚪️')} Ни за кем не закреплён"
         if not owner
         else f"{emoji(6019568309417023812, '🔒')} Закреплён за ним"

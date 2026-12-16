@@ -259,10 +259,6 @@ class Bindings:
         if not row:
             return None
         repo = row["repo"]
-        known = await self.db.fetchval("select exists (select 1 from repos where lower(name) = lower(%s))", repo)
-        count = await self.db.fetchval(
-            "select count(*) from modules where lower(repo) = lower(%s) and not removed", repo
-        )
         owner = await self.db.fetchrow(
             "select uid, decided_at from repo_binds where status = 'approved' and lower(repo) = lower(%s)", repo
         )
@@ -283,8 +279,6 @@ class Bindings:
             "target": {
                 "repo": repo,
                 "url": repo_url(repo),
-                "known": known,
-                "module_count": count,
                 "owner": person(await self.users.by_uid(owner["uid"])) | {"since": owner["decided_at"]}
                 if owner
                 else None,
