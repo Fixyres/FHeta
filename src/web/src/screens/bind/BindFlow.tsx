@@ -202,7 +202,7 @@ function Declined({ request, onRetry }: { request: BindRequest; onRetry: () => v
   );
 }
 
-export function BindFlow({ root }: { root?: boolean }) {
+export function BindFlow() {
   const bind = useMyBind();
   const me = useMe();
   const user = telegramUser();
@@ -234,7 +234,7 @@ export function BindFlow({ root }: { root?: boolean }) {
     <div
       className={cn(
         "mx-auto flex w-full max-w-96 flex-col items-center justify-center py-4",
-        root ? "min-h-[calc(100dvh-var(--safe-top)-var(--floor)-var(--dock)-100px)]" : "min-h-[calc(100dvh-var(--safe-top)-var(--floor)-60px)]",
+        "min-h-[calc(100dvh-var(--safe-top)-var(--floor)-60px)]",
       )}
     >
       <RepoPair state={state} photo={me.data?.photo ?? user?.photo_url} name={user?.first_name ?? me.data?.name} />

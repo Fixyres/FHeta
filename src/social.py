@@ -261,7 +261,22 @@ class Social:
                 ids,
             )
         }
-        return [self._collection(r | {"my_vote": votes.get(r["id"]), "has": r["id"] in has}, uid) for r in rows]
+        counts: dict[str, int] = {}
+        if owner:
+            counts = {
+                r["collection_id"]: r["installs"]
+                for r in await self.db.fetch(
+                    "select collection_id, count(distinct (uid, created_at)) installs from installs "
+                    "where collection_id = any(%s) and status = 'installed' "
+                    "and created_at > now() - interval '30 days' group by collection_id",
+                    ids,
+                )
+            }
+        items = [self._collection(r | {"my_vote": votes.get(r["id"]), "has": r["id"] in has}, uid) for r in rows]
+        if owner:
+            for item in items:
+                item["installs"] = counts.get(item["id"], 0)
+        return items
 
     def _collection(self, row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
         return {

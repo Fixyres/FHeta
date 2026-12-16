@@ -99,6 +99,7 @@ export type Collection = {
   avatar: string | null;
   owner: Person & { repo: string | null };
   updated_at: string;
+  installs?: number;
 };
 
 export type CollectionDetail = Collection & { modules: ModuleCard[] };

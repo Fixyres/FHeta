@@ -9,7 +9,7 @@ type State = { tab: Tab; stacks: Record<Tab, Entry[]>; seen: Tab[] };
 
 let key = 0;
 const start = fromStart(startParam());
-const stacks: Record<Tab, Entry[]> = { modules: [], collections: [], cabinet: [] };
+const stacks: Record<Tab, Entry[]> = { modules: [], cabinet: [] };
 if (start.route) stacks[start.tab] = [{ key: ++key, route: start.route }];
 let state: State = { tab: start.tab, stacks, seen: [start.tab] };
 const listeners = new Set<() => void>();
@@ -142,7 +142,7 @@ export const nav = {
     }
   },
   warm() {
-    const missing = (["modules", "collections", "cabinet"] as const).filter((tab) => !state.seen.includes(tab));
+    const missing = (["modules", "cabinet"] as const).filter((tab) => !state.seen.includes(tab));
     if (missing.length) set({ ...state, seen: [...state.seen, ...missing] });
   },
   scroller(tab: Tab, node: HTMLElement | null) {

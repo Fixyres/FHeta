@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import type { ReactNode } from "react";
+import { ClipboardCheck, Download, PackageOpen } from "lucide-react";
 import { Failure } from "@/blocks/Failure";
-import { CollectionCard } from "@/blocks/CollectionCard";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
@@ -13,7 +13,7 @@ import { Pending } from "@/ui/Pending";
 import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Section } from "@/ui/Section";
 
-export function Dashboard({ repo }: { repo: string }) {
+export function Dashboard({ repo, collections }: { repo: string; collections: ReactNode }) {
   const { s, num } = useI18n();
   const reveal = useReveal("cabinet-modules");
   const developer = useQuery({
@@ -25,15 +25,6 @@ export function Dashboard({ repo }: { repo: string }) {
     },
   });
   const data = developer.data;
-  const shelf = useReveal("cabinet-collections");
-  const collections = useQuery({
-    queryKey: ["collections", "mine"],
-    queryFn: async () => {
-      const found = await api.myCollections();
-      await preload(found.slice(0, 6).map((item) => item.avatar));
-      return found;
-    },
-  });
   return (
     <div className="mt-6 flex flex-col gap-6">
       <Chart repo={repo} />
@@ -59,26 +50,10 @@ export function Dashboard({ repo }: { repo: string }) {
                 ))}
               </div>
             ) : (
-              <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" title={s.cabinet.noModules} />
+              <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={PackageOpen} title={s.cabinet.noModules} hint={s.cabinet.noModulesHint} />
             )}
           </Section>
-          <Section title={s.cabinet.yourCollections}>
-            {collections.data?.length ? (
-              <div className="grid grid-cols-1 gap-2">
-                {collections.data.map((collection, index) => (
-                  <RevealItem key={collection.id} active={shelf} index={index}>
-                    <CollectionCard collection={collection} owner={false} />
-                  </RevealItem>
-                ))}
-              </div>
-            ) : collections.isError ? (
-              <Failure error={collections.error} onRetry={() => collections.refetch()} />
-            ) : collections.isPending ? (
-              <Pending />
-            ) : (
-              <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" title={s.collections.noMine} />
-            )}
-          </Section>
+          {collections}
           <Section title={s.cabinet.reviews}>
             {data.reviews.length ? (
               <div className="grid grid-cols-1 gap-2">
@@ -87,7 +62,7 @@ export function Dashboard({ repo }: { repo: string }) {
                 ))}
               </div>
             ) : (
-              <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" title={s.cabinet.noReviews} />
+              <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ClipboardCheck} title={s.cabinet.noReviews} hint={s.cabinet.noReviewsHint} />
             )}
           </Section>
         </>

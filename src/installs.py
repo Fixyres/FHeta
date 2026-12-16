@@ -29,14 +29,20 @@ async def connected(db: Database, uid: bytes) -> bool:
 
 
 async def queue(
-    db: Database, uid: bytes, modules: list[dict[str, Any]], via: Via, action: Action = "install"
+    db: Database,
+    uid: bytes,
+    modules: list[dict[str, Any]],
+    via: Via,
+    action: Action = "install",
+    collection: str | None = None,
 ) -> list[int]:
     async with db.tx() as conn:
         ids = []
         for module in modules:
             cursor = await conn.execute(
-                "insert into installs (uid, module_id, revision, via, action) values (%s, %s, %s, %s, %s) returning id",
-                (uid, module["id"], module["revision"], via, action),
+                "insert into installs (uid, module_id, revision, via, action, collection_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning id",
+                (uid, module["id"], module["revision"], via, action, collection),
             )
             ids.append((await cursor.fetchone())["id"])
         return ids

@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, Layers, type LucideIcon, Search } from "lucide-react";
+import { ChartNoAxesColumn, type LucideIcon, Search } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useSlide } from "@/lib/motion";
@@ -9,9 +9,8 @@ import { Glass } from "@/ui/Glass";
 import { Knob } from "@/ui/Knob";
 import { Pressable } from "@/ui/Pressable";
 
-const items: { tab: Tab; icon: LucideIcon; label: "search" | "collections" | "cabinet" }[] = [
+const items: { tab: Tab; icon: LucideIcon; label: "search" | "cabinet" }[] = [
   { tab: "modules", icon: Search, label: "search" },
-  { tab: "collections", icon: Layers, label: "collections" },
   { tab: "cabinet", icon: ChartNoAxesColumn, label: "cabinet" },
 ];
 
@@ -26,7 +25,7 @@ export function TabBar() {
       className={cn("fixed inset-x-0 bottom-[var(--floor)] z-30 flex justify-center px-4", hidden && "pointer-events-none")}
     >
       <Glass className="h-16 w-full max-w-90 rounded-3xl">
-        <div className="relative grid h-full grid-cols-3 p-1">
+        <div className="relative grid h-full grid-cols-2 p-1">
           <Knob index={items.findIndex((item) => item.tab === tab)} selector=":scope > button" className="rounded-2xl bg-surface-2 surface-ring" />
           {items.map(({ tab: item, icon: Icon, label }) => {
             const active = item === tab;

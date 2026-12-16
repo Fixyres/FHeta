@@ -341,6 +341,8 @@ alter table installs drop constraint if exists installs_status_check;
 alter table installs add constraint installs_status_check check (status in ('queued', 'sent', 'installed', 'removed', 'failed'));
 create index if not exists installs_queue on installs (uid, created_at) where status = 'queued';
 create index if not exists installs_stats on installs (module_id, created_at) where status = 'installed';
+alter table installs add column if not exists collection_id text references collections (id) on delete set null;
+create index if not exists installs_by_collection on installs (collection_id, created_at) where collection_id is not null and status = 'installed';
 
 create table if not exists user_modules (
     uid bytea not null references users (uid) on delete cascade,

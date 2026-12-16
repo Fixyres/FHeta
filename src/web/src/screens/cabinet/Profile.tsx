@@ -48,6 +48,25 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
           <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
         </Pressable>
       )}
+      {repo === null && (
+        <Pressable onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="flex w-full items-center gap-3 border-t border-hair px-4 py-3 text-left">
+          <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
+            <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body font-medium">{bind?.pending ? bind.pending.repo : s.bind.connect}</span>
+            {bind?.pending ? (
+              <span className="mt-1 flex items-center gap-1 text-footnote text-fg-2">
+                <Clock size={12} strokeWidth={2.25} aria-hidden className="shrink-0" />
+                <span className="min-w-0 truncate">{s.bind.pendingTitle}</span>
+              </span>
+            ) : (
+              <span className="block text-footnote text-fg-3">{s.bind.connectHint}</span>
+            )}
+          </span>
+          <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
+        </Pressable>
+      )}
     </div>
   );
 }

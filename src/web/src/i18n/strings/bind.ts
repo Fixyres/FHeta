@@ -3,6 +3,8 @@ import { strings } from "@/i18n/define";
 export const bind = strings(
   {
     title: "Link your repo",
+    connect: "Link a repository",
+    connectHint: "Needed for your modules to appear in FHeta.",
     lead: "Modules belong to a git repository, not a nickname. Link yours to see stats and reviews of your modules.",
     manual: "Every request is checked by hand",
     changeTitle: "Change repo",
@@ -31,6 +33,8 @@ export const bind = strings(
   {
     ru: {
       title: "Привяжи репозиторий",
+      connect: "Привязать репозиторий",
+      connectHint: "Нужно для появления ваших модулей в FHeta.",
       lead: "Модули привязаны к git-репозиторию, а не к нику. Привяжи свой, чтобы видеть статистику и проверки своих модулей.",
       manual: "Каждую заявку проверяют вручную",
       changeTitle: "Сменить репозиторий",
@@ -58,6 +62,8 @@ export const bind = strings(
     },
     uk: {
       title: "Прив'яжи репозиторій",
+      connect: "Прив'язати репозиторій",
+      connectHint: "Потрібно, щоб ваші модулі з'явилися у FHeta.",
       lead: "Модулі прив'язані до git-репозиторію, а не до ніка. Прив'яжи свій, щоб бачити статистику й перевірки своїх модулів.",
       manual: "Кожну заявку перевіряють вручну",
       changeTitle: "Змінити репозиторій",
@@ -85,6 +91,8 @@ export const bind = strings(
     },
     de: {
       title: "Verknüpfe dein Repo",
+      connect: "Repository verknüpfen",
+      connectHint: "Nötig, damit deine Module in FHeta erscheinen.",
       lead: "Module gehören zu einem Git-Repository, nicht zu einem Nickname. Verknüpfe deins, um Statistiken und Prüfungen deiner Module zu sehen.",
       manual: "Jede Anfrage wird von Hand geprüft",
       changeTitle: "Repo ändern",
@@ -112,6 +120,8 @@ export const bind = strings(
     },
     fr: {
       title: "Associez votre dépôt",
+      connect: "Lier un dépôt",
+      connectHint: "Nécessaire pour que vos modules apparaissent dans FHeta.",
       lead: "Les modules sont liés à un dépôt git, pas à un pseudo. Associez le vôtre pour voir les statistiques et les vérifications de vos modules.",
       manual: "Chaque demande est vérifiée à la main",
       changeTitle: "Changer de dépôt",
@@ -139,6 +149,8 @@ export const bind = strings(
     },
     ja: {
       title: "リポジトリを連携",
+      connect: "リポジトリを連携",
+      connectHint: "あなたのモジュールをFHetaに表示するために必要です。",
       lead: "モジュールはニックネームではなく git リポジトリに紐づきます。連携すると、自分のモジュールの統計と審査を確認できます。",
       manual: "申請はすべて手動で確認されます",
       changeTitle: "リポジトリを変更",
@@ -166,6 +178,8 @@ export const bind = strings(
     },
     uz: {
       title: "Repozitoriyni bog'lang",
+      connect: "Repozitoriyni ulash",
+      connectHint: "Modullaringiz FHeta'da paydo bo'lishi uchun kerak.",
       lead: "Modullar taxallusga emas, git repozitoriyga bog'langan. Modullaringiz statistikasi va tekshiruvlarini ko'rish uchun o'zingiznikini bog'lang.",
       manual: "Har bir so'rov qo'lda tekshiriladi",
       changeTitle: "Repozitoriyni almashtirish",
@@ -193,6 +207,8 @@ export const bind = strings(
     },
     kk: {
       title: "Репозиторийді байланыстырыңыз",
+      connect: "Репозиторийді байланыстыру",
+      connectHint: "Модульдеріңіз FHeta-да көрінуі үшін қажет.",
       lead: "Модульдер лақап атқа емес, git-репозиторийге байланған. Модульдеріңіздің статистикасы мен тексерулерін көру үшін өзіңіздікін байланыстырыңыз.",
       manual: "Әр өтінімді қолмен тексереді",
       changeTitle: "Репозиторийді ауыстыру",

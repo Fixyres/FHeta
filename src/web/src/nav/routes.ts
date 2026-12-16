@@ -1,6 +1,6 @@
 import type { Collection, ModuleCard } from "@/lib/types";
 
-export const tabs = ["modules", "collections", "cabinet"] as const;
+export const tabs = ["modules", "cabinet"] as const;
 
 export type Tab = (typeof tabs)[number];
 

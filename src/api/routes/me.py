@@ -157,7 +157,7 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> 
     if not allowed:
         raise HTTPException(status.HTTP_409_CONFLICT, "module needs ataraxia")
     return {
-        "ids": await installs.queue(svc.db, user["uid"], allowed, "app"),
+        "ids": await installs.queue(svc.db, user["uid"], allowed, "app", collection=body.collection_id),
         "skipped": len(modules) - len(allowed),
     }
 

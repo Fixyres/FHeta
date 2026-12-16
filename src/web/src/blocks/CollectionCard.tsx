@@ -1,4 +1,4 @@
-import { Layers, Lock, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Download, Layers, Lock, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { intent } from "@/lib/intent";
@@ -28,6 +28,12 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
         {by && <p className="truncate text-meta text-fg-3">{by}</p>}
         {about && <p className="mt-1 clamp-2 text-subhead text-fg-2 wrap-anywhere">{about}</p>}
         <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-4 text-fg-3 tabular-nums">
+          {collection.installs !== undefined && (
+            <span className="inline-flex items-center gap-1">
+              <Download size={14} strokeWidth={1.75} aria-hidden />
+              {num(collection.installs)}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1">
             <Layers size={14} strokeWidth={1.75} aria-hidden />
             {s.common.moduleCount(collection.size)}
