@@ -43,5 +43,7 @@ export function useModuleSearch(platform: Platform | null, active = true) {
   const data = search.data;
   const emptyPreview = (preview || search.isPlaceholderData) && !data?.results.length && !data?.collections.length;
   const found = query && !emptyPreview ? data : undefined;
-  return { field, query, found, busy: search.isPlaceholderData && data?.query !== query, failed: !preview && search.isError, search };
+  const failed = !preview && search.isError;
+  const busy = !failed && Boolean(query) && (!found || (search.isPlaceholderData && found.query !== query));
+  return { field, found, busy, failed, search };
 }

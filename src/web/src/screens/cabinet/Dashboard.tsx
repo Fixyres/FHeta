@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useDeferredValue } from "react";
 import { ClipboardCheck, Download, PackageOpen } from "lucide-react";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
@@ -24,7 +24,7 @@ export function Dashboard({ repo, collections }: { repo: string; collections: Re
       return data;
     },
   });
-  const data = developer.data;
+  const data = useDeferredValue(developer.data, undefined);
   return (
     <div className="mt-6 flex flex-col gap-6">
       <Chart repo={repo} />

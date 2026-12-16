@@ -375,7 +375,6 @@ create table if not exists repo_binds (
     repo text not null check (repo ~ '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$'),
     status text not null default 'pending'
         check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked')),
-    reason text check (length(reason) <= 500),
     decided_by bigint,
     decided_at timestamptz,
     ended_at timestamptz,

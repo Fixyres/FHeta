@@ -4,9 +4,9 @@ import { cn } from "@/lib/cn";
 import { nav } from "@/nav/store";
 import { LayerContext, ScrollContext } from "@/nav/layer";
 
-type Props = { children?: ReactNode; title?: string; className?: string; footer?: ReactNode; scrollKey?: string };
+type Props = { children?: ReactNode; title?: string; className?: string; footer?: ReactNode; scrollKey?: string; locked?: boolean };
 
-export function Screen({ children, title, className, footer, scrollKey }: Props) {
+export function Screen({ children, title, className, footer, scrollKey, locked }: Props) {
   const { tab, root } = useContext(LayerContext);
   const scroller = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll({ container: scroller });
@@ -19,9 +19,9 @@ export function Screen({ children, title, className, footer, scrollKey }: Props)
       <div
         ref={(node) => {
           scroller.current = node;
-          if (root) nav.scroller(tab, node);
+          if (root) nav.scroller(tab, locked ? null : node);
         }}
-        className="no-scrollbar absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain"
+        className={cn("no-scrollbar absolute inset-0 overflow-x-hidden overscroll-contain", locked ? "overflow-y-hidden" : "overflow-y-auto")}
       >
         <div
           className={cn(

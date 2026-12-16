@@ -13,7 +13,6 @@ import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/typ
 import { useScroller } from "@/nav/layer";
 import { nav } from "@/nav/store";
 import { Button } from "@/ui/Button";
-import { Dim } from "@/ui/Dim";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
 
@@ -179,7 +178,7 @@ export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platfor
   if (!items.length) return <EmptyState fill icon={PackageOpen} title={s.common.nothing} className="[--above:--spacing(24)]" />;
 
   return (
-    <Dim busy={feed.isPlaceholderData} snap className="mt-4 grid grid-cols-1 gap-2">
+    <div inert={feed.isPlaceholderData} className="mt-4 grid grid-cols-1 gap-2 [&[inert]]:opacity-50">
       <FeedList items={items} more={more} />
       {more && platform && !feed.isPlaceholderData && !feed.isFetching && !isFetchNextPageError ? (
         <NextPage key={`${platform}:${kind}:${feed.data?.pages.length}`} load={fetchNextPage} />
@@ -193,6 +192,6 @@ export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platfor
           </Button>
         </div>
       )}
-    </Dim>
+    </div>
   );
 });

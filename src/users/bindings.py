@@ -56,7 +56,6 @@ def request_view(row: dict[str, Any] | None) -> dict[str, Any] | None:
         "repo": row["repo"],
         "url": repo_url(row["repo"]),
         "status": row["status"],
-        "reason": row["reason"],
         "created_at": row["created_at"],
         "decided_at": row["decided_at"],
         "ended_at": row["ended_at"],
@@ -167,7 +166,7 @@ class Bindings:
             )
         )
 
-    async def decide(self, bind_id: int, approve: bool, admin_id: int, reason: str | None) -> dict[str, Any] | None:
+    async def decide(self, bind_id: int, approve: bool, admin_id: int) -> dict[str, Any] | None:
         async with self.db.tx() as conn:
             cursor = await conn.execute(
                 "select * from repo_binds where id = %s and status = 'pending' for update", (bind_id,)
@@ -179,8 +178,9 @@ class Bindings:
                 await conn.execute("select pg_advisory_xact_lock(hashtext(lower(%s)))", (row["repo"],))
                 await conn.execute(
                     "update repo_binds set status = case when uid = %s then 'replaced' else 'revoked' end, "
-                    "ended_at = now() where status = 'approved' and (uid = %s or lower(repo) = lower(%s))",
-                    (row["uid"], row["uid"], row["repo"]),
+                    "settled = settled and uid = %s, ended_at = now() "
+                    "where status = 'approved' and (uid = %s or lower(repo) = lower(%s))",
+                    (row["uid"], row["uid"], row["uid"], row["repo"]),
                 )
                 await conn.execute(
                     "insert into repos (name) values (%s) on conflict (name) do update set enabled = true "
@@ -188,9 +188,8 @@ class Bindings:
                     (row["repo"],),
                 )
             cursor = await conn.execute(
-                "update repo_binds set status = %s, reason = %s, decided_by = %s, decided_at = now() "
-                "where id = %s returning *",
-                ("approved" if approve else "rejected", None if approve else reason, admin_id, bind_id),
+                "update repo_binds set status = %s, decided_by = %s, decided_at = now() where id = %s returning *",
+                ("approved" if approve else "rejected", admin_id, bind_id),
             )
             return await cursor.fetchone()
 
@@ -308,12 +307,8 @@ class Bindings:
     async def claim(self, bind_id: int | None = None) -> list[dict[str, Any]]:
         return await self.db.fetch(
             "update repo_binds set settled = true where id in (select id from repo_binds where not settled "
-            "and status <> 'pending' and (%s::bigint is null or id = %s) order by created_at limit 20) returning *",
+            "and status <> 'pending' and (%s::bigint is null or id = %s) order by created_at limit 20 "
+            "for update skip locked) returning *",
             bind_id,
             bind_id,
-        )
-
-    async def by_message(self, chat_id: int, message_id: int) -> int | None:
-        return await self.db.fetchval(
-            "select id from repo_binds where admin_messages @> %s", Jsonb([[chat_id, message_id]])
         )

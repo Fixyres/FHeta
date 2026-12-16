@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { SearchX, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useRef, useLayoutEffect } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useByline } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { preload } from "@/lib/images";
 import { duration, tween } from "@/lib/motion";
 import { usePlatform } from "@/lib/queries";
@@ -85,10 +86,10 @@ function Chips({ selected, onToggle }: Props) {
   );
 }
 
-export function ModulePicker({ selected, onToggle }: Props) {
+export const ModulePicker = memo(function ModulePicker({ selected, onToggle }: Props) {
   const { s } = useI18n();
   const platform = usePlatform() ?? "heroku";
-  const { field, query, found: result, busy, failed, search } = useModuleSearch(platform);
+  const { field, found: result, busy, failed, search } = useModuleSearch(platform);
   const found = result?.results;
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -103,14 +104,13 @@ export function ModulePicker({ selected, onToggle }: Props) {
     },
   });
   const active = failed ? search : popular;
-  const items = found ?? popular.data;
+  const initial = useDeferredValue(popular.data, undefined);
+  const items = found ?? initial;
   const picked = new Set(selected.map((module) => module.id));
-  const latest = useRef(onToggle);
-  latest.current = onToggle;
   const toggle = useCallback((module: ModuleCard) => {
     haptic("select");
-    latest.current(module);
-  }, []);
+    onToggle(module);
+  }, [onToggle]);
 
   return (
     <>
@@ -118,21 +118,27 @@ export function ModulePicker({ selected, onToggle }: Props) {
         <SearchField {...field} placeholder={s.collections.searchModules} clearLabel={s.common.cancel} />
         <Chips selected={selected} onToggle={toggle} />
       </div>
-      <div ref={scroller} className="no-scrollbar mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
-        {!found && active.isPending && <Pending />}
+      <div
+        ref={scroller}
+        inert={busy}
+        aria-busy={busy || undefined}
+        className={cn("no-scrollbar mt-3 flex min-h-0 flex-1 flex-col overscroll-contain px-4 pb-4", busy ? "overflow-y-hidden" : "overflow-y-auto")}
+      >
+        {!items && !active.isError && <Pending />}
         {active.isError && <Failure error={active.error} onRetry={() => active.refetch()} />}
         {!active.isError &&
           items &&
           (items.length ? (
-            <Dim busy={found ? busy : Boolean(query)} snap className="-mx-3 grid grid-cols-1">
+            <div className="-mx-3 grid shrink-0 grid-cols-1">
               {items.map((module) => (
                 <Row key={module.id} module={module} on={picked.has(module.id)} onToggle={toggle} />
               ))}
-            </Dim>
+            </div>
           ) : (
             <EmptyState icon={SearchX} title={s.common.nothing} hint={s.common.nothingHint} className="min-h-40 flex-1" />
           ))}
       </div>
+      {busy && <Dim />}
     </>
   );
-}
+});

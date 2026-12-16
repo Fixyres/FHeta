@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ModulePicker } from "@/blocks/ModulePicker";
 import { useI18n } from "@/i18n";
 import { type Lang, langs } from "@/i18n/define";
@@ -9,10 +9,11 @@ import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useSettled } from "@/lib/idle";
 import { preload } from "@/lib/images";
-import { duration, spring, tween } from "@/lib/motion";
+import { duration, easing, spring, tween } from "@/lib/motion";
 import { useRateLimit } from "@/lib/rateLimit";
 import { haptic } from "@/lib/telegram";
 import type { Collection, CollectionDetail, Descriptions, ModuleCard } from "@/lib/types";
+import { useForeground } from "@/nav/layer";
 import { Button } from "@/ui/Button";
 import { TextArea, TextField } from "@/ui/Field";
 import { Avatar, Cover } from "@/ui/Img";
@@ -47,17 +48,23 @@ type Props = {
   onDeleted?: () => void;
 };
 
-const slide = {
-  enter: (forward: boolean) => ({
-    x: forward ? "100%" : "-24%",
-    opacity: forward ? 1 : 0,
-  }),
-  center: { x: 0, opacity: 1 },
-  exit: (forward: boolean) => ({
-    x: forward ? "-24%" : "100%",
-    opacity: forward ? 0 : 1,
-  }),
-};
+function EditorPane({ active, away, fade, instant, children }: { active: boolean; away: string; fade?: boolean; instant: boolean; children: ReactNode }) {
+  return (
+    <div
+      inert={!active}
+      style={{
+        transform: active ? "translate3d(0, 0, 0)" : `translate3d(${away}, 0, 0)`,
+        opacity: active || !fade ? 1 : 0,
+        transitionProperty: "transform, opacity",
+        transitionDuration: instant ? "0s" : `${duration.slow}s`,
+        transitionTimingFunction: easing,
+      }}
+      className="absolute inset-0 flex flex-col"
+    >
+      {children}
+    </div>
+  );
+}
 
 function Head({ title, onBack }: { title: string; onBack?: () => void }) {
   const { s } = useI18n();
@@ -207,7 +214,7 @@ function Description({ draft, onChange }: { draft: Draft; onChange: (patch: Part
   );
 }
 
-function Details({
+const Details = memo(function Details({
   draft,
   edit,
   onChange,
@@ -251,7 +258,7 @@ function Details({
       )}
     </div>
   );
-}
+});
 
 const sameIds = (a: ModuleCard[], b: ModuleCard[]) => a.length === b.length && a.every((module, index) => module.id === b[index]?.id);
 
@@ -269,14 +276,22 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
   });
   const [draft, setDraft] = useState(initial);
   const [stage, setStage] = useState<Stage>(start);
+  const [instant, setInstant] = useState(true);
+  const prepared = useSettled();
   const [shown, setShown] = useState(open);
   if (open !== shown) {
     setShown(open);
     if (open) {
       setDraft(initial());
       setStage(start);
+      setInstant(true);
     }
   }
+  const pick = useCallback(() => {
+    setInstant(false);
+    setStage("modules");
+  }, []);
+  const update = useCallback((patch: Partial<Draft>) => setDraft((value) => ({ ...value, ...patch })), []);
 
   const refresh = (saved: CollectionDetail) => {
     client.setQueryData(["collection", saved.id], saved);
@@ -339,15 +354,16 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
     sameIds(draft.modules, collection.modules);
   const limit = useRateLimit(open ? save.error : null);
   const busy = save.isPending || remove.isPending || limit.blocked;
-  const forward = stage === "modules";
 
-  const toggle = (module: ModuleCard) =>
+  const toggle = useCallback((module: ModuleCard) => {
     setDraft((value) => ({
       ...value,
       modules: value.modules.some((item) => item.id === module.id) ? value.modules.filter((item) => item.id !== module.id) : [...value.modules, module],
     }));
+  }, []);
 
-  const deleteCollection = () => collection && remove.mutate(collection.id);
+  const { mutate: deleteById } = remove;
+  const deleteCollection = useCallback(() => collection && deleteById(collection.id), [collection, deleteById]);
 
   const title = stage === "modules" ? s.collections.pick : collection ? s.collections.editCollection : s.collections.newCollection;
 
@@ -368,30 +384,12 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
         </div>
       }
     >
-      <AnimatePresence initial={false} custom={forward}>
-        <motion.div
-          key={stage}
-          custom={forward}
-          variants={slide}
-          initial="enter"
-          animate="center"
-          exit="exit"
-          transition={tween(duration.slow)}
-          className="absolute inset-0 flex flex-col"
-        >
-          {stage === "details" ? (
-            <Details
-              draft={draft}
-              edit={Boolean(collection)}
-              onChange={(patch) => setDraft((value) => ({ ...value, ...patch }))}
-              onPick={() => setStage("modules")}
-              onDelete={deleteCollection}
-            />
-          ) : (
-            <ModulePicker selected={draft.modules} onToggle={toggle} />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      <EditorPane active={stage === "details"} away="-24%" fade instant={instant}>
+        <Details draft={draft} edit={Boolean(collection)} onChange={update} onPick={pick} onDelete={deleteCollection} />
+      </EditorPane>
+      <EditorPane active={stage === "modules"} away="100%" instant={instant}>
+        {(prepared || !instant || stage === "modules") && <ModulePicker selected={draft.modules} onToggle={toggle} />}
+      </EditorPane>
     </Sheet>
   );
 }
@@ -402,6 +400,7 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
   const { s } = useI18n();
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
+  const foreground = useForeground();
   const settled = useSettled();
   const key = ["collections", "mine", module.id];
   const mine = useQuery({
@@ -480,15 +479,17 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
           ))}
         </div>
       </Sheet>
-      <CollectionSheet
-        open={open && creating}
-        onClose={() => {
-          setCreating(false);
-          onClose();
-        }}
-        modules={[module]}
-        onSaved={() => client.invalidateQueries({ queryKey: key })}
-      />
+      {foreground && (
+        <CollectionSheet
+          open={open && creating}
+          onClose={() => {
+            setCreating(false);
+            onClose();
+          }}
+          modules={[module]}
+          onSaved={() => client.invalidateQueries({ queryKey: key })}
+        />
+      )}
     </>
   );
 }

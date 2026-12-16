@@ -1,13 +1,14 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, Copy, Download, FileCode, GitCompare, LoaderCircle } from "lucide-react";
-import { memo, type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
-import { calmIn, idle, useSettled } from "@/lib/idle";
+import { idle, useSettled } from "@/lib/idle";
 import { intent } from "@/lib/intent";
 import { duration, easing } from "@/lib/motion";
 import { useMe } from "@/lib/queries";
@@ -55,7 +56,7 @@ const tints = {
 const marks = { context: "", added: "+", removed: "-" };
 
 type TableData = { columns: 1; lines: string[] } | { columns: 2; lines: Line[] };
-const chunk = 120;
+const chunk = 48;
 const gutter = "sticky left-0 z-10 shrink-0 text-right text-fg-3 tabular-nums select-none [background:linear-gradient(var(--surface),var(--surface)),var(--bg)]";
 
 const Rows = memo(function Rows({ lines, columns, width, offset }: TableData & { width: string; offset: number }) {
@@ -111,37 +112,53 @@ const Rows = memo(function Rows({ lines, columns, width, offset }: TableData & {
 
 function Table(data: TableData) {
   const { lines, columns } = data;
-  const [shown, setShown] = useState(1);
-  const count = Math.ceil(lines.length / chunk);
+  const table = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
   const width = useMemo(() => {
     const digits = String(columns === 1 ? lines.length : lines.reduce((top, line) => Math.max(top, line.old ?? 0, line.new ?? 0), 0)).length;
     return `calc(${Math.max(digits, 3) * columns}ch + ${columns === 2 ? "0.5rem + " : ""}1.5rem)`;
   }, [lines, columns]);
 
-  useEffect(() => {
-    if (shown >= count) return;
-    let cancel = () => {};
-    const attempt = () => {
-      const wait = calmIn();
-      if (wait > 0) {
-        const timer = window.setTimeout(attempt, wait + 30);
-        cancel = () => clearTimeout(timer);
-        return;
+  const rows = useVirtualizer({
+    count: Math.ceil(lines.length / chunk),
+    getScrollElement: () => table.current?.parentElement ?? null,
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
+    scrollMargin,
+    overscan: 1,
+    estimateSize: (index) => {
+      const start = index * chunk;
+      const end = Math.min(start + chunk, lines.length);
+      let height = (end - start) * 20;
+      if (columns === 2) {
+        for (let i = start; i < end; i++) if (lines[i]!.kind === "hunk") height += 8;
       }
-      cancel = idle(() => startTransition(() => setShown((value) => value + 2)), 80);
-    };
-    attempt();
-    return () => cancel();
-  }, [shown, count]);
+      return height;
+    },
+  });
+  const visible = rows.getVirtualItems();
+
+  useLayoutEffect(() => {
+    const frame = table.current;
+    const body = content.current;
+    if (!frame || !body) return;
+    setScrollMargin(frame.offsetTop);
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const width = entry.contentRect.width;
+      if (width > frame.clientWidth) body.style.minWidth = `max(100%, ${width}px)`;
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
+    <div ref={table} className="relative rounded-lg [overflow-anchor:none] after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
       <div className="code selectable no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg bg-surface [font-feature-settings:normal] [text-rendering:optimizeSpeed]">
-        <div className="w-max min-w-full">
-          {Array.from({ length: Math.min(shown, count) }, (_, index) => (
+        <div ref={content} className="w-max min-w-full" style={{ height: rows.getTotalSize(), paddingTop: (visible[0]?.start ?? scrollMargin) - scrollMargin }}>
+          {visible.map(({ index }) => (
             <Rows key={index} {...data} offset={index * chunk} width={width} />
           ))}
-          {shown < count && <div style={{ height: (lines.length - shown * chunk) * 20 }} />}
         </div>
       </div>
     </div>
@@ -188,7 +205,7 @@ const Source = memo(function Source({ module, revision: wanted }: { module: File
         <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyCode} onClick={() => void copy(text()).then(() => haptic("success"))} />
         <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={download} />
       </Meta>
-      <Table lines={lines} columns={1} />
+      <Table key={revision} lines={lines} columns={1} />
     </>
   );
 });
@@ -231,7 +248,7 @@ const Changes = memo(function Changes({ id, revision }: { id: string; revision?:
           </>
         )}
       </Meta>
-      {lines.length ? <Table lines={lines} columns={2} /> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
+      {lines.length ? <Table key={`${from}:${to}`} lines={lines} columns={2} /> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
     </>
   );
 });

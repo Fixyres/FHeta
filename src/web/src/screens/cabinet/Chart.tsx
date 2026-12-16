@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download, Eye, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
@@ -15,7 +15,7 @@ import { Segmented } from "@/ui/Segmented";
 
 type Row = Stats["current"][number];
 
-export function Chart({ repo }: { repo: string }) {
+export const Chart = memo(function Chart({ repo }: { repo: string }) {
   const { s, num, lang } = useI18n();
   const first = useReveal("cabinet-chart");
   const [days, setDays] = useState<Period>("30");
@@ -197,4 +197,4 @@ export function Chart({ repo }: { repo: string }) {
       </div>
     </div>
   );
-}
+});

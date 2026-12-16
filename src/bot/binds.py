@@ -10,6 +10,12 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPrevie
 from src.bot.context import Context
 from src.bot.texts import emoji, t
 
+_MARKS = {
+    "approved": emoji(6019175208240289774, "✅"),
+    "rejected": emoji(5807692706507399432, "❌"),
+    "revoked": emoji(5807492110059838726, "🔄"),
+}
+
 
 def _name(value: str | None) -> str:
     controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
@@ -67,8 +73,6 @@ def _text(review: dict[str, Any]) -> str:
     }.get(review["status"])
     if outcome:
         lines += ["", outcome]
-    if review["reason"]:
-        lines.append(f"{emoji(6021773809483258483, '📤')} <code>{escape(review['reason'])}</code>")
     return "\n".join(lines)
 
 
@@ -107,6 +111,8 @@ async def _send(bot: Bot, chat_id: int, text: str, markup: InlineKeyboardMarkup 
 
 
 async def _close(ctx: Context, bot: Bot, row: dict[str, Any]) -> None:
+    if not row["admin_messages"]:
+        return
     review = await ctx.bindings.review(row["id"])
     for chat_id, message_id in row["admin_messages"]:
         with contextlib.suppress(TelegramAPIError):
@@ -122,15 +128,13 @@ async def _close(ctx: Context, bot: Bot, row: dict[str, Any]) -> None:
 async def settle(ctx: Context, bot: Bot, bind_id: int | None = None) -> None:
     for row in await ctx.bindings.claim(bind_id):
         await _close(ctx, bot, row)
-        if row["status"] not in ("approved", "rejected"):
+        mark = _MARKS.get(row["status"])
+        if not mark:
             continue
         user = await ctx.users.by_uid(row["uid"])
         repo = f'<a href="{ctx.settings.github_url}/{escape(row["repo"])}">{escape(row["repo"])}</a>'
-        mark = emoji(6019175208240289774, "✅") if row["status"] == "approved" else emoji(5807692706507399432, "❌")
-        text = mark + " " + t(f"bind_{row['status']}", user["lang"]).replace("{repo}", repo)
-        if row["reason"]:
-            text += "\n" + t("bind_reason", user["lang"]).replace("{reason}", escape(row["reason"]))
-        text = f"<b>{text}</b>"
+        message = t("bind_" + row["status"], user["lang"]).replace("{repo}", repo)
+        text = f"<b>{mark} {message}</b>"
         await _send(bot, user["tg_id"], text, None)
 
 

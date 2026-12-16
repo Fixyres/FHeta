@@ -46,16 +46,7 @@ function Background() {
 }
 
 function Shell() {
-  useEffect(() => {
-    let cancel = () => {};
-    const timer = setTimeout(() => {
-      cancel = idle(() => startTransition(() => nav.warm()), 1500);
-    }, 900);
-    return () => {
-      clearTimeout(timer);
-      cancel();
-    };
-  }, []);
+  useEffect(() => idle(() => startTransition(() => nav.warm()), 1500), []);
   return (
     <>
       <Background />

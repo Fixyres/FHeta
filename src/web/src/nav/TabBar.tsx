@@ -1,12 +1,11 @@
 import { ChartNoAxesColumn, type LucideIcon, Search } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { useSlide } from "@/lib/motion";
+import { duration, easing, useSlide } from "@/lib/motion";
 import { haptic } from "@/lib/telegram";
 import type { Tab } from "@/nav/routes";
 import { nav, useNav } from "@/nav/store";
 import { Glass } from "@/ui/Glass";
-import { Knob } from "@/ui/Knob";
 import { Pressable } from "@/ui/Pressable";
 
 const items: { tab: Tab; icon: LucideIcon; label: "search" | "cabinet" }[] = [
@@ -26,7 +25,11 @@ export function TabBar() {
     >
       <Glass className="h-16 w-full max-w-90 rounded-3xl">
         <div className="relative grid h-full grid-cols-2 p-1">
-          <Knob index={items.findIndex((item) => item.tab === tab)} selector=":scope > button" className="rounded-2xl bg-surface-2 surface-ring" />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-var(--spacing))] rounded-2xl bg-surface-2 transition-transform surface-ring motion-reduce:transition-none"
+            style={{ transform: tab === "cabinet" ? "translateX(100%)" : "none", transitionDuration: `${duration.slow}s`, transitionTimingFunction: easing }}
+          />
           {items.map(({ tab: item, icon: Icon, label }) => {
             const active = item === tab;
             return (
