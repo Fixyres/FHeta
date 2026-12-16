@@ -18,9 +18,9 @@ type Props = {
   children: ReactNode;
 };
 
-type PanelProps = Omit<Props, "open" | "heavy">;
+type PanelProps = Omit<Props, "open" | "heavy"> & { shown: boolean };
 
-function Panel({ onClose, title, head, footer, tall, children }: PanelProps) {
+function Panel({ shown, onClose, title, head, footer, tall, children }: PanelProps) {
   const drag = useDragControls();
   const y = useMotionValue(0);
   const [dragged, setDragged] = useState(0);
@@ -49,7 +49,7 @@ function Panel({ onClose, title, head, footer, tall, children }: PanelProps) {
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          style={{ y }}
+          style={{ y, willChange: shown ? "transform" : "auto" }}
           drag="y"
           dragControls={drag}
           dragListener={false}
@@ -142,7 +142,7 @@ export function Sheet({ open: wanted, onClose, heavy, ...props }: Props) {
   if (!shown && !settled) return null;
   const panel = (
     <Presence key={round} present={open} onDone={finish}>
-      <Panel onClose={onClose} {...props} />
+      <Panel shown={shown} onClose={onClose} {...props} />
     </Presence>
   );
   return createPortal(

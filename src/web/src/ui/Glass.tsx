@@ -6,7 +6,7 @@ type Props = Omit<HTMLMotionProps<"div">, "children"> & { strong?: boolean; behi
 
 export function Glass({ strong, behind, className, children, ...props }: Props) {
   return (
-    <motion.div className={cn("relative", behind ? "glass-edge" : "glass", strong && "glass-strong", className)} {...props}>
+    <motion.div className={cn("relative", strong ? "glass-strong" : behind ? "glass-edge" : "glass", className)} {...props}>
       {behind && (
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
           <div className="absolute inset-0 bg-bg saturate-160">{behind}</div>

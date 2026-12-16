@@ -96,7 +96,7 @@
   --warn: #d6b56e;
   --glass: rgb(30 30 30 / 0.6);
   --glass-tint: rgb(30 30 30 / 0.52);
-  --glass-strong: rgb(20 20 20 / 0.86);
+  --glass-strong: #121212;
   --glass-spec: rgb(255 255 255 / 0.07);
   --glass-rim-top: rgb(255 255 255 / 0.24);
   --glass-rim-bottom: rgb(255 255 255 / 0.06);
@@ -124,7 +124,7 @@
   --warn: #9a7416;
   --glass: rgb(255 255 255 / 0.6);
   --glass-tint: rgb(255 255 255 / 0.52);
-  --glass-strong: rgb(255 255 255 / 0.9);
+  --glass-strong: #f6f6f6;
   --glass-spec: rgb(255 255 255 / 0.5);
   --glass-rim-top: rgb(255 255 255 / 1);
   --glass-rim-bottom: rgb(0 0 0 / 0.08);
@@ -228,6 +228,7 @@
 }
 
 @utility glass-strong {
+  @apply glass-edge;
   background: linear-gradient(180deg, var(--glass-spec) 0, transparent 48px), var(--glass-strong);
 }
 
