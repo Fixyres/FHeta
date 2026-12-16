@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
-import { cn } from "@/lib/cn";
 import { duration, easing } from "@/lib/motion";
 
 type Props = { active: boolean; offset: number; instant?: boolean; className?: string; style?: CSSProperties; children: ReactNode; ref?: Ref<HTMLDivElement> };
@@ -8,15 +7,18 @@ export function Slide({ active, offset, instant, className, style, children, ref
   return (
     <div
       ref={ref}
-      inert={!active}
       aria-hidden={!active}
       style={{
         ...style,
         transform: active ? "none" : `translate3d(${offset}px, 0, 0)`,
-        transitionDuration: instant ? "0ms" : `${duration.slow}s`,
+        opacity: active ? 1 : 0,
+        clipPath: active ? "inset(0 0 0 0)" : "inset(0 0 100% 0)",
+        transitionProperty: "opacity, transform, clip-path",
+        transitionDuration: instant ? "0s" : `${duration.slow}s, ${duration.slow}s, 0s`,
+        transitionDelay: active || instant ? "0s" : `0s, 0s, ${duration.slow}s`,
         transitionTimingFunction: easing,
       }}
-      className={cn("transition-[opacity,transform,visibility] motion-reduce:transition-none", active ? "visible opacity-100" : "invisible opacity-0", className)}
+      className={className}
     >
       {children}
     </div>

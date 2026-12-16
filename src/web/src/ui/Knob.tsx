@@ -27,22 +27,26 @@ export function Knob({ index, selector, className, deps = [] }: Props) {
   };
 
   useLayoutEffect(() => {
-    place.current(placed.current);
-    placed.current = true;
+    if (placed.current) place.current(true);
   }, [index, ...deps]);
 
   useLayoutEffect(() => {
     const node = knob.current?.parentElement;
     if (!node) return;
-    let size = `${node.offsetWidth}x${node.offsetHeight}`;
-    const observer = new ResizeObserver(() => {
-      const next = `${node.offsetWidth}x${node.offsetHeight}`;
+    let size = "";
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.borderBoxSize[0];
+      const next = box ? `${box.inlineSize}x${box.blockSize}` : `${node.offsetWidth}x${node.offsetHeight}`;
       if (next === size) return;
       size = next;
       place.current(false);
+      placed.current = true;
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      placed.current = false;
+    };
   }, []);
 
   return (

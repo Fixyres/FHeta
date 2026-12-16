@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useRateLimit } from "@/lib/rateLimit";
 import { authorName } from "@/screens/module/comments/CommentThread";
-import type { CommentsState } from "@/screens/module/comments/useComments";
+import { type CommentsState, useReplyTo } from "@/screens/module/comments/useComments";
 import { Glass } from "@/ui/Glass";
 import { Pressable } from "@/ui/Pressable";
 import { WaitNotice } from "@/ui/WaitNotice";
@@ -17,6 +17,8 @@ export type Spacer = { ref: (node: HTMLDivElement | null) => void; set: (height:
 export function useSpacer(): Spacer {
   const node = useRef<HTMLDivElement | null>(null);
   const height = useRef(0);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
   return useMemo(
     () => ({
       ref: (element) => {
@@ -25,7 +27,10 @@ export function useSpacer(): Spacer {
       },
       set: (value) => {
         height.current = value;
-        if (node.current) node.current.style.height = `${value}px`;
+        clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => {
+          if (node.current) node.current.style.height = `${height.current}px`;
+        }, duration.base * 1000 + 40);
       },
     }),
     [],
@@ -40,7 +45,8 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
   const slide = useSlide<HTMLDivElement>("none", { from: "translateY(100%)" });
   const report = useRef(onHeight);
   report.current = onHeight;
-  const { replyTo, send } = state;
+  const { send } = state;
+  const replyTo = useReplyTo(state.reply);
   const limit = useRateLimit(send.error);
   const text = body.trim();
   const disabled = !text || send.isPending || limit.blocked;

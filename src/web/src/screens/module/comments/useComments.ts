@@ -1,5 +1,5 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
 import { commentsOptions, useMe } from "@/lib/queries";
 import { cast } from "@/lib/rating";
@@ -20,12 +20,37 @@ const change = (thread: Thread, id: number, apply: (comment: Comment) => Comment
         replies: thread.replies.map((reply) => (reply.id === id ? apply(reply) : reply)),
       };
 
+function createReply() {
+  let value: Comment | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: Comment | null | ((current: Comment | null) => Comment | null)) => {
+      const resolved = typeof next === "function" ? next(value) : next;
+      if (resolved === value) return;
+      value = resolved;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+type ReplyStore = ReturnType<typeof createReply>;
+
+export const useReplyTo = (store: ReplyStore) => useSyncExternalStore(store.subscribe, store.get);
+
 export function useComments(target: CommentTarget) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
   const options = commentsOptions(target);
   const key = options.queryKey;
-  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [reply] = useState(createReply);
+  const setReplyTo = reply.set;
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   const [fresh, setFresh] = useState<number | null>(null);
   const [focus, setFocus] = useState(() => startComment(target));
@@ -141,7 +166,7 @@ export function useComments(target: CommentTarget) {
   return {
     query,
     admin: Boolean(admin),
-    replyTo,
+    reply,
     setReplyTo,
     open,
     expand,

@@ -1,10 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import type { HTMLMotionProps } from "motion/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Pressable } from "@/ui/Pressable";
 
-type Props = Omit<HTMLMotionProps<"button">, "children"> & {
+type Props = Omit<ComponentProps<"button">, "children"> & {
   icon?: LucideIcon;
   leading?: ReactNode;
   trailing?: ReactNode;

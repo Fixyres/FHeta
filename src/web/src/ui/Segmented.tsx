@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/telegram";
@@ -21,6 +21,12 @@ export function Segmented<T extends string>({ value, options, onChange, block, c
   const adaptive = options.some((option) => option.icon);
   const [compact, setCompact] = useState(false);
   const [uneven, setUneven] = useState(false);
+  const [picked, setPicked] = useState(value);
+  const [given, setGiven] = useState(value);
+  if (value !== given) {
+    setGiven(value);
+    setPicked(value);
+  }
 
   useLayoutEffect(() => {
     const node = strip.current;
@@ -38,7 +44,7 @@ export function Segmented<T extends string>({ value, options, onChange, block, c
     return () => observer.disconnect();
   }, [adaptive]);
 
-  const index = options.findIndex((option) => option.value === value);
+  const index = options.findIndex((option) => option.value === picked);
 
   return (
     <div ref={strip} role="tablist" className={cn("relative inline-flex max-w-full rounded-md bg-surface p-1 surface-ring", block && "flex w-full", className)}>
@@ -51,7 +57,7 @@ export function Segmented<T extends string>({ value, options, onChange, block, c
         ))}
       </div>
       {options.map((option) => {
-        const active = option.value === value;
+        const active = option.value === picked;
         const Icon = option.icon;
         const iconic = compact && !active && Icon;
         return (
@@ -63,7 +69,8 @@ export function Segmented<T extends string>({ value, options, onChange, block, c
             onClick={() => {
               if (active) return;
               haptic("select");
-              onChange(option.value);
+              setPicked(option.value);
+              startTransition(() => onChange(option.value));
             }}
             aria-label={iconic ? option.label : undefined}
             className={cn(

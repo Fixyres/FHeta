@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Copy, Download, FileCode, GitCompare, LoaderCircle } from "lucide-react";
-import { memo, type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
@@ -224,25 +224,66 @@ const Changes = memo(function Changes({ id, revision }: { id: string; revision?:
 
 type Picked = { revision: string; lone: boolean };
 
-function RevisionPane({ active, offset, children }: { active: boolean; offset: number; children: ReactNode }) {
+type View = "diff" | "code";
+
+function createPane(initial: View) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: View) => {
+      if (next === value) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+type PaneStore = ReturnType<typeof createPane>;
+
+const usePane = (store: PaneStore) => useSyncExternalStore(store.subscribe, store.get);
+
+function PaneTabs({ store }: { store: PaneStore }) {
+  const { s } = useI18n();
+  const pane = usePane(store);
+  const options = useMemo(
+    () => [
+      { value: "diff" as const, label: s.module.diff },
+      { value: "code" as const, label: s.module.code },
+    ],
+    [s],
+  );
+  return <Segmented block value={pane} options={options} onChange={store.set} />;
+}
+
+function RevisionPane({ store, view, always, offset, children }: { store: PaneStore; view: View; always?: boolean; offset: number; children: ReactNode }) {
+  const active = usePane(store) === view || Boolean(always);
   return (
     <div
       aria-hidden={!active}
       style={{
         transform: active ? "translate3d(0, 0, 0)" : `translate3d(${offset}px, 0, 0)`,
         opacity: active ? 1 : 0,
-        zIndex: active ? 1 : 0,
-        transitionDuration: `${duration.slow}s`,
+        clipPath: active ? "inset(0 0 0 0)" : "inset(0 0 100% 0)",
+        transitionProperty: "opacity, transform, clip-path",
+        transitionDuration: `${duration.slow}s, ${duration.slow}s, 0s`,
+        transitionDelay: active ? "0s" : `0s, 0s, ${duration.slow}s`,
         transitionTimingFunction: easing,
       }}
-      className="absolute inset-0 transition-[opacity,transform] will-change-[transform,opacity] motion-reduce:transition-none"
+      className="absolute inset-0 will-change-[transform,opacity]"
     >
       <div className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
     </div>
   );
 }
 
-export function History({ module, active, visible, deep }: { module: ModuleCard; active: boolean; visible: boolean; deep?: ModuleTab }) {
+export const History = memo(function History({ module, active, visible, deep }: { module: ModuleCard; active: boolean; visible: boolean; deep?: ModuleTab }) {
   const { s, ago } = useI18n();
   const id = module.id;
   const client = useQueryClient();
@@ -251,7 +292,7 @@ export function History({ module, active, visible, deep }: { module: ModuleCard;
   const mine = useMe((me) => me.revisions[id]).data;
   const [picked, setPicked] = useState<Picked | null>(deep === "diff" || deep === "code" ? { revision: "", lone: false } : null);
   const [shown, setShown] = useState<Picked>(picked ?? { revision: "", lone: false });
-  const [pane, setPane] = useState<"diff" | "code">(deep === "code" ? "code" : "diff");
+  const [pane] = useState(() => createPane(deep === "code" ? "code" : "diff"));
   const [loading, setLoading] = useState<string | null>(null);
   const opening = useRef(0);
   const list = revisions.data;
@@ -272,7 +313,7 @@ export function History({ module, active, visible, deep }: { module: ModuleCard;
 
   const show = (next: Picked) => {
     setShown(next);
-    setPane(next.lone ? "code" : "diff");
+    pane.set(next.lone ? "code" : "diff");
     setPicked(next);
   };
 
@@ -324,34 +365,23 @@ export function History({ module, active, visible, deep }: { module: ModuleCard;
       )}
       <Sheet
         tall
+        heavy
         open={picked !== null}
         onClose={() => setPicked(null)}
-        head={
-          !shown.lone && (
-            <Segmented
-              block
-              value={pane}
-              options={[
-                { value: "diff", label: s.module.diff },
-                { value: "code", label: s.module.code },
-              ]}
-              onChange={setPane}
-            />
-          )
-        }
+        head={!shown.lone && <PaneTabs store={pane} />}
         footer={install && <InstallButton target={{ module_id: id, revision: install }} modules={[id]} label={s.module.pick} done={s.module.picked} />}
       >
         <div key={`${shown.revision}:${shown.lone}`} className="relative min-h-0 flex-1 overflow-clip">
           {!shown.lone && (
-            <RevisionPane active={pane === "diff"} offset={-24}>
+            <RevisionPane store={pane} view="diff" offset={-24}>
               <Changes id={id} revision={shown.revision || undefined} />
             </RevisionPane>
           )}
-          <RevisionPane active={shown.lone || pane === "code"} offset={24}>
+          <RevisionPane store={pane} view="code" always={shown.lone} offset={24}>
             <Source module={module} revision={shown.revision || undefined} />
           </RevisionPane>
         </div>
       </Sheet>
     </>
   );
-}
+});

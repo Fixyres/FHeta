@@ -1,6 +1,5 @@
 import { LoaderCircle, type LucideIcon } from "lucide-react";
-import type { HTMLMotionProps } from "motion/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Pressable } from "@/ui/Pressable";
 
@@ -17,7 +16,7 @@ const sizes = {
   sm: { box: "h-8 gap-1 rounded-sm px-3 text-subhead font-medium", square: "w-8 px-0", icon: 16 },
 };
 
-type Props = Omit<HTMLMotionProps<"button">, "children"> & {
+type Props = Omit<ComponentProps<"button">, "children"> & {
   variant?: keyof typeof variants;
   size?: keyof typeof sizes;
   icon?: LucideIcon;

@@ -29,9 +29,9 @@ function Layer({ tab, root, covered, preview, children }: LayerProps) {
   return (
     <div
       ref={slide}
-      inert={covered}
-      aria-hidden={preview !== undefined || undefined}
-      className={cn("absolute inset-0 overflow-hidden bg-bg", preview === undefined && "light:shadow-[0_0_32px_rgb(0_0_0/0.12)]", covered && buried && "invisible")}
+      aria-hidden={preview !== undefined || covered || undefined}
+      style={covered && buried ? { clipPath: "inset(0 0 100% 0)" } : undefined}
+      className={cn("absolute inset-0 overflow-hidden bg-bg", preview === undefined && "light:shadow-[0_0_32px_rgb(0_0_0/0.12)]")}
     >
       <ForegroundContext value={preview === undefined}>
         <LayerContext value={layer}>{children}</LayerContext>
@@ -47,7 +47,12 @@ function Layer({ tab, root, covered, preview, children }: LayerProps) {
 }
 
 export function Navigator() {
-  const { tab: current, stacks, seen } = useNav();
+  const live = useNav();
+  const [state, setState] = useState(live);
+  useLayoutEffect(() => {
+    if (live !== state) startTransition(() => setState(live));
+  }, [live, state]);
+  const { tab: current, stacks, seen } = state;
   const [preview, setPreview] = useState(currentPreview);
   useEffect(
     () =>
@@ -57,35 +62,38 @@ export function Navigator() {
       }),
     [],
   );
-  return (
-    <>
-      {tabs
-        .filter((tab) => seen.includes(tab))
-        .map((tab) => {
-          const active = tab === current;
-          const stack = stacks[tab];
-          const ahead = preview && preview.tab === tab && !stack.some((entry) => entry.key === preview.entry.key) ? preview.entry : null;
-          return (
-            <div key={tab} inert={!active} className={cn("absolute inset-0 overflow-hidden", !active && "invisible")}>
-              <Layer tab={tab} root covered={stack.length > 0}>
-                <RootView tab={tab} />
-              </Layer>
-              <AnimatePresence initial={false}>
-                {[...stack, ...(ahead ? [ahead] : [])].map((entry, index) => (
-                  <Layer
-                    key={entry.key}
-                    tab={tab}
-                    root={false}
-                    covered={index < stack.length - 1}
-                    preview={entry === ahead ? entry.key : undefined}
-                  >
-                    <RouteView route={entry.route} />
-                  </Layer>
-                ))}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-    </>
+  return useMemo(
+    () => (
+      <>
+        {tabs
+          .filter((tab) => seen.includes(tab))
+          .map((tab) => {
+            const active = tab === current;
+            const stack = stacks[tab];
+            const ahead = preview && preview.tab === tab && !stack.some((entry) => entry.key === preview.entry.key) ? preview.entry : null;
+            return (
+              <div key={tab} aria-hidden={!active || undefined} style={active ? undefined : { clipPath: "inset(0 0 100% 0)" }} className="absolute inset-0 overflow-hidden">
+                <Layer tab={tab} root covered={stack.length > 0}>
+                  <RootView tab={tab} />
+                </Layer>
+                <AnimatePresence initial={false}>
+                  {[...stack, ...(ahead ? [ahead] : [])].map((entry, index) => (
+                    <Layer
+                      key={entry.key}
+                      tab={tab}
+                      root={false}
+                      covered={index < stack.length - 1}
+                      preview={entry === ahead ? entry.key : undefined}
+                    >
+                      <RouteView route={entry.route} />
+                    </Layer>
+                  ))}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+      </>
+    ),
+    [current, stacks, seen, preview],
   );
 }

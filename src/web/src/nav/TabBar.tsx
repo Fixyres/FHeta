@@ -1,13 +1,13 @@
 import { ChartNoAxesColumn, Layers, type LucideIcon, Search } from "lucide-react";
-import { motion } from "motion/react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { duration, press, tween, useSlide } from "@/lib/motion";
+import { useSlide } from "@/lib/motion";
 import { haptic } from "@/lib/telegram";
 import type { Tab } from "@/nav/routes";
 import { nav, useNav } from "@/nav/store";
 import { Glass } from "@/ui/Glass";
 import { Knob } from "@/ui/Knob";
+import { Pressable } from "@/ui/Pressable";
 
 const items: { tab: Tab; icon: LucideIcon; label: "search" | "collections" | "cabinet" }[] = [
   { tab: "modules", icon: Search, label: "search" },
@@ -31,11 +31,8 @@ export function TabBar() {
           {items.map(({ tab: item, icon: Icon, label }) => {
             const active = item === tab;
             return (
-              <motion.button
+              <Pressable
                 key={item}
-                type="button"
-                whileTap={press}
-                transition={tween(duration.fast)}
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
                   haptic("light");
@@ -48,7 +45,7 @@ export function TabBar() {
               >
                 <Icon size={22} strokeWidth={active ? 2 : 1.75} aria-hidden className="relative" />
                 <span className="relative max-w-full truncate text-caption font-medium">{s.common[label]}</span>
-              </motion.button>
+              </Pressable>
             );
           })}
         </div>

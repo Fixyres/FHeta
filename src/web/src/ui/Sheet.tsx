@@ -1,8 +1,8 @@
 import { motion, type PanInfo, PresenceContext, useDragControls, useMotionValue } from "motion/react";
-import { Activity, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, type ReactNode, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
-import { useSettled } from "@/lib/idle";
+import { idle, useSettled } from "@/lib/idle";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useOverlay } from "@/nav/back";
 import { Glass } from "@/ui/Glass";
@@ -14,10 +14,11 @@ type Props = {
   head?: ReactNode;
   footer?: ReactNode;
   tall?: boolean;
+  heavy?: boolean;
   children: ReactNode;
 };
 
-type PanelProps = Omit<Props, "open">;
+type PanelProps = Omit<Props, "open" | "heavy">;
 
 function Panel({ onClose, title, head, footer, tall, children }: PanelProps) {
   const drag = useDragControls();
@@ -116,26 +117,42 @@ function Presence({ present, onDone, children }: { present: boolean; onDone: () 
   return <PresenceContext value={context}>{children}</PresenceContext>;
 }
 
-export function Sheet({ open, onClose, ...props }: Props) {
-  useOverlay(open, onClose);
+export function Sheet({ open: wanted, onClose, heavy, ...props }: Props) {
+  useOverlay(wanted, onClose);
+  const open = useDeferredValue(wanted);
   const settled = useSettled();
   const [shown, setShown] = useState(open);
   const [round, setRound] = useState(0);
   if (open && !shown) setShown(true);
-  const opened = useRef(open);
-  opened.current = open;
+  const closing = useRef(false);
+  closing.current = shown && !open;
+  const later = useRef(() => {});
+  useEffect(() => () => later.current(), []);
   const finish = useCallback(() => {
-    if (opened.current) return;
+    if (!closing.current) return;
+    closing.current = false;
     setShown(false);
-    setRound((value) => value + 1);
-  }, []);
+    if (heavy) {
+      setRound((value) => value + 1);
+      return;
+    }
+    later.current();
+    later.current = idle(() => startTransition(() => setRound((value) => value + 1)), 1000);
+  }, [heavy]);
   if (!shown && !settled) return null;
+  const panel = (
+    <Presence key={round} present={open} onDone={finish}>
+      <Panel onClose={onClose} {...props} />
+    </Presence>
+  );
   return createPortal(
-    <Activity mode={shown ? "visible" : "hidden"}>
-      <Presence key={round} present={open} onDone={finish}>
-        <Panel onClose={onClose} {...props} />
-      </Presence>
-    </Activity>,
+    heavy ? (
+      <Activity mode={shown ? "visible" : "hidden"}>{panel}</Activity>
+    ) : (
+      <div aria-hidden={!shown || undefined} style={shown ? undefined : { clipPath: "inset(50%)" }}>
+        {panel}
+      </div>
+    ),
     document.body,
   );
 }
