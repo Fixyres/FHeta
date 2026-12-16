@@ -10,12 +10,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPrevie
 from src.bot.context import Context
 from src.bot.texts import emoji, t
 
-_MARKS = {
-    "approved": emoji(6019175208240289774, "✅"),
-    "rejected": emoji(5807692706507399432, "❌"),
-    "revoked": emoji(5807492110059838726, "🔄"),
-}
-
 
 def _name(value: str | None) -> str:
     controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
@@ -128,13 +122,18 @@ async def _close(ctx: Context, bot: Bot, row: dict[str, Any]) -> None:
 async def settle(ctx: Context, bot: Bot, bind_id: int | None = None) -> None:
     for row in await ctx.bindings.claim(bind_id):
         await _close(ctx, bot, row)
-        mark = _MARKS.get(row["status"])
-        if not mark:
+        status = row["status"]
+        if status not in ("approved", "rejected", "revoked"):
             continue
         user = await ctx.users.by_uid(row["uid"])
         repo = f'<a href="{ctx.settings.github_url}/{escape(row["repo"])}">{escape(row["repo"])}</a>'
-        message = t("bind_" + row["status"], user["lang"]).replace("{repo}", repo)
-        text = f"<b>{mark} {message}</b>"
+        message = t("bind_" + status, user["lang"]).replace("{repo}", repo)
+        if status == "approved":
+            text = f"<b>{emoji(6019175208240289774, '✅')} {message}</b>"
+        elif status == "rejected":
+            text = f"<b>{emoji(5807692706507399432, '❌')} {message}</b>"
+        else:
+            text = f"<b>{emoji(5807492110059838726, '🔄')} {message}</b>"
         await _send(bot, user["tg_id"], text, None)
 
 
