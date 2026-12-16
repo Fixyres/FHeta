@@ -106,6 +106,20 @@ class Settings(BaseSettings):
     token_message_ttl: float = 5
     bind_per_hour: int = 3
     bind_per_day: int = 10
+    bind_pause: int = 1800
+    bind_pause_doublings: int = 4
+    collection_pause: int = 600
+    collection_pause_doublings: int = 4
+    collection_pause_decay: int = 3600
+    comment_refill: float = 10
+    comment_burst: int = 6
+    comment_dialogue_burst: int = 10
+    comment_dialogue_window: int = 600
+    comment_window: int = 60
+    comment_targets: int = 5
+    comment_free_edits: int = 2
+    comment_penalties: list[int] = Field(default_factory=lambda: [15, 30, 60, 300, 900, 1800, 3600])
+    comment_penalty_decay: int = 1800
 
     github_token: SecretStr
     github_url: str = "https://github.com"

@@ -7,6 +7,8 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from src.config import Settings
+
 
 class RateLimited(Exception):
     def __init__(self, action: str, remaining: timedelta) -> None:
@@ -15,20 +17,19 @@ class RateLimited(Exception):
         super().__init__(action, self.seconds)
 
 
-def check_bind(now: datetime, recent: list[datetime], hourly: int, daily: int) -> None:
+def check_bind(now: datetime, recent: list[datetime], settings: Settings) -> None:
     if not recent:
         return
-    until = recent[0] + timedelta(minutes=30 * 2 ** min(len(recent) - 1, 4))
+    hourly, daily = settings.bind_per_hour, settings.bind_per_day
+    until = recent[0] + timedelta(
+        seconds=settings.bind_pause * 2 ** min(len(recent) - 1, settings.bind_pause_doublings)
+    )
     if len(recent) >= hourly:
         until = max(until, recent[hourly - 1] + timedelta(hours=1))
     if len(recent) >= daily:
         until = max(until, recent[daily - 1] + timedelta(days=1))
     if until > now:
         raise RateLimited("bind", until - now)
-
-
-COMMENT_PENALTIES = (15, 30, 60, 300, 900, 1800, 3600)
-REFILL = timedelta(seconds=10)
 
 
 async def _lock(conn: AsyncConnection, uid: bytes, action: str) -> dict[str, Any]:
@@ -43,11 +44,15 @@ async def _lock(conn: AsyncConnection, uid: bytes, action: str) -> dict[str, Any
     return row
 
 
-async def consume_collection(conn: AsyncConnection, uid: bytes) -> None:
+async def consume_collection(conn: AsyncConnection, settings: Settings, uid: bytes) -> None:
     row = await _lock(conn, uid, "collection")
+    level = row["strikes"]
+    if row["available_at"]:
+        level = max(0, level - (row["at"] - row["available_at"]) // timedelta(seconds=settings.collection_pause_decay))
+    pause = settings.collection_pause * 2 ** min(level, settings.collection_pause_doublings)
     await conn.execute(
-        "update write_limits set available_at = %s where uid = %s and action = 'collection'",
-        (row["at"] + timedelta(minutes=30), uid),
+        "update write_limits set available_at = %s, strikes = %s where uid = %s and action = 'collection'",
+        (row["at"] + timedelta(seconds=pause), level + 1, uid),
     )
 
 
@@ -57,16 +62,20 @@ def _fingerprint(body: str) -> str:
     return hashlib.sha256(" ".join(visible.split()).encode()).hexdigest()
 
 
-def _penalty(row: dict[str, Any]) -> tuple[int, timedelta]:
+def _penalty(row: dict[str, Any], settings: Settings) -> tuple[int, timedelta]:
+    penalties = settings.comment_penalties
     strikes = row["strikes"]
     if row["available_at"]:
-        strikes = max(0, strikes - (row["at"] - row["available_at"]) // timedelta(minutes=30))
-    level = min(strikes + 1, len(COMMENT_PENALTIES))
-    return level, timedelta(seconds=COMMENT_PENALTIES[level - 1])
+        strikes = max(
+            0, strikes - (row["at"] - row["available_at"]) // timedelta(seconds=settings.comment_penalty_decay)
+        )
+    level = min(strikes + 1, len(penalties))
+    return level, timedelta(seconds=penalties[level - 1])
 
 
 async def reserve_comment(
     conn: AsyncConnection,
+    settings: Settings,
     uid: bytes,
     body: str,
     target: str,
@@ -77,19 +86,25 @@ async def reserve_comment(
     row = await _lock(conn, uid, "comment")
     now = row["at"]
     stamp = now.timestamp()
-    recent = [item for item in row["comment_history"] if item["at"] > stamp - 60]
+    recent = [item for item in row["comment_history"] if item["at"] > stamp - settings.comment_window]
     fingerprint = _fingerprint(body)
     duplicate = any(item["hash"] == fingerprint for item in recent)
     targets = {item["target"] for item in recent}
-    spread = target not in targets and len(targets) >= 5
+    spread = target not in targets and len(targets) >= settings.comment_targets
+    refill = timedelta(seconds=settings.comment_refill)
     regular = max(now, row["regular_full_at"] or now)
     total = max(now, row["total_full_at"] or now)
     if not free_edit:
-        total += REFILL
+        total += refill
         if not dialogue:
-            regular += REFILL
-    if duplicate or spread or total > now + 10 * REFILL or regular > now + 6 * REFILL:
-        level, pause = _penalty(row)
+            regular += refill
+    if (
+        duplicate
+        or spread
+        or total > now + settings.comment_dialogue_burst * refill
+        or regular > now + settings.comment_burst * refill
+    ):
+        level, pause = _penalty(row, settings)
         await conn.execute(
             "update write_limits set available_at = %s, strikes = %s where uid = %s and action = 'comment'",
             (now + pause, level, uid),

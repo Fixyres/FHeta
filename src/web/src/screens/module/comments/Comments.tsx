@@ -9,6 +9,7 @@ import type { Comment, CommentTarget, Thread } from "@/lib/types";
 import { CommentSheets } from "@/screens/module/comments/CommentSheets";
 import { CommentTree, type Shared } from "@/screens/module/comments/CommentThread";
 import { build, type Node } from "@/screens/module/comments/tree";
+import type { Spacer } from "@/screens/module/comments/Composer";
 import type { CommentsState } from "@/screens/module/comments/useComments";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -24,7 +25,7 @@ function Lookahead({ target, offset }: { target: CommentTarget; offset: number }
   return null;
 }
 
-export function Comments({ target, state, spacer }: { target: CommentTarget; state: CommentsState; spacer: number }) {
+export function Comments({ target, state, spacer }: { target: CommentTarget; state: CommentsState; spacer: Spacer }) {
   const { s } = useI18n();
   const { query } = state;
   const [menu, setMenu] = useState<Comment | null>(null);
@@ -67,7 +68,7 @@ export function Comments({ target, state, spacer }: { target: CommentTarget; sta
           </Button>
         </div>
       )}
-      <div aria-hidden style={{ height: spacer }} />
+      <div aria-hidden ref={spacer.ref} />
       {next !== null && <Lookahead target={target} offset={next} />}
       <CommentSheets target={menu} onClose={() => setMenu(null)} state={state} />
     </div>

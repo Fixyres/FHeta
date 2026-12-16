@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, PackageX, Share } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { type RefObject, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
@@ -20,7 +20,7 @@ import { Screen } from "@/nav/Screen";
 import { About } from "@/screens/module/About";
 import { History } from "@/screens/module/Code";
 import { Comments } from "@/screens/module/comments/Comments";
-import { Composer } from "@/screens/module/comments/Composer";
+import { Composer, useSpacer } from "@/screens/module/comments/Composer";
 import { useComments } from "@/screens/module/comments/useComments";
 import { Hero } from "@/screens/module/Hero";
 import { Button } from "@/ui/Button";
@@ -46,6 +46,17 @@ function Viewed({ id }: { id: string }) {
   return null;
 }
 
+function Collect({ module, control, onToggle }: { module: ModuleCard; control: RefObject<(open: boolean) => void>; onToggle: (open: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    control.current = (value) => {
+      setOpen(value);
+      onToggle(value);
+    };
+  }, [control, onToggle]);
+  return <CollectSheet module={module} open={open} onClose={() => control.current(false)} />;
+}
+
 export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; card?: ModuleCard }) {
   const { s, num } = useI18n();
   const client = useQueryClient();
@@ -54,7 +65,13 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
   const [pane, setPane] = useState<Pane>(first);
   const [view, setView] = useState<{ pane: Pane; previous: Pane }>({ pane: first, previous: first });
   const [collecting, setCollecting] = useState(false);
-  const [composer, setComposer] = useState(0);
+  const collect = useRef<(open: boolean) => void>(() => {});
+  const shown = useRef(first);
+  shown.current = pane;
+  const toggle = useCallback((value: boolean) => {
+    if (!value || shown.current === "history") setCollecting(value);
+  }, []);
+  const spacer = useSpacer();
   const comments = useComments({ kind: "module", id });
 
   const module = useQuery({ ...moduleOptions(id), placeholderData: card });
@@ -92,8 +109,41 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
     startTransition(() => setView((current) => ({ pane: next, previous: current.pane })));
   };
 
+  const header = useMemo(
+    () =>
+      data && (
+        <>
+          <Hero module={data} />
+          <div className="relative mt-4 grid grid-cols-1 gap-2">
+            <InstallButton target={{ module_id: data.id }} modules={[data.id]} label={s.module.install} done={s.module.installed} />
+            <div className="flex items-center gap-2">
+              <VotePair
+                likes={score.likes}
+                dislikes={score.dislikes}
+                vote={score.my_vote}
+                onVote={vote}
+                format={num}
+                labels={{ like: s.module.like, dislike: s.module.dislike }}
+              />
+              <Button icon={Bookmark} aria-label={s.module.toCollection} className="ml-auto" onClick={() => collect.current(true)} />
+              <Button
+                icon={Share}
+                aria-label={s.common.share}
+                onClick={() => {
+                  haptic("light");
+                  share("module", data.id, data.name);
+                }}
+              />
+            </div>
+          </div>
+          <About module={data} />
+        </>
+      ),
+    [data, score.likes, score.dislikes, score.my_vote, s, num],
+  );
+
   const content = {
-    comments: <Comments target={{ kind: "module", id }} state={comments} spacer={composer} />,
+    comments: <Comments target={{ kind: "module", id }} state={comments} spacer={spacer} />,
     history: data && (
       <History
         key={id}
@@ -106,7 +156,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
   };
 
   return (
-    <Screen footer={<AnimatePresence>{writing && <Composer key="composer" state={comments} onHeight={setComposer} />}</AnimatePresence>}>
+    <Screen footer={<AnimatePresence>{writing && <Composer key="composer" state={comments} onHeight={spacer.set} />}</AnimatePresence>}>
       <Viewed id={id} />
       {data && <Backdrop src={data.banner ?? data.icon} />}
       <div className="relative">
@@ -114,33 +164,10 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
         {module.isError && !data && (missing ? <EmptyState fill icon={PackageX} title={s.common.nothing} /> : <Failure fill error={module.error} onRetry={() => module.refetch()} />)}
         {data && (
           <>
-            <Hero module={data} />
-            <div className="relative mt-4 grid grid-cols-1 gap-2">
-              <InstallButton target={{ module_id: data.id }} modules={[data.id]} label={s.module.install} done={s.module.installed} />
-              <div className="flex items-center gap-2">
-                <VotePair
-                  likes={score.likes}
-                  dislikes={score.dislikes}
-                  vote={score.my_vote}
-                  onVote={vote}
-                  format={num}
-                  labels={{ like: s.module.like, dislike: s.module.dislike }}
-                />
-                <Button icon={Bookmark} aria-label={s.module.toCollection} className="ml-auto" onClick={() => setCollecting(true)} />
-                <Button
-                  icon={Share}
-                  aria-label={s.common.share}
-                  onClick={() => {
-                    haptic("light");
-                    share("module", data.id, data.name);
-                  }}
-                />
-              </div>
-            </div>
-            <About module={data} />
+            {header}
             <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />
             <Panes order={order} view={{ ...view, visited: order }} content={content} className="mt-4" />
-            <CollectSheet module={data} open={collecting} onClose={() => setCollecting(false)} />
+            <Collect module={data} control={collect} onToggle={toggle} />
           </>
         )}
       </div>

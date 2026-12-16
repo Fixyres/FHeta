@@ -14,7 +14,7 @@ import { nav } from "@/nav/store";
 import { Hero } from "@/screens/collection/Hero";
 import { History } from "@/screens/collection/History";
 import { Comments } from "@/screens/module/comments/Comments";
-import { Composer } from "@/screens/module/comments/Composer";
+import { Composer, useSpacer } from "@/screens/module/comments/Composer";
 import { useComments } from "@/screens/module/comments/useComments";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -29,7 +29,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   const { s } = useI18n();
   const [editing, setEditing] = useState(false);
   const [start, setStart] = useState<"details" | "modules">("details");
-  const [composer, setComposer] = useState(0);
+  const spacer = useSpacer();
   const [tab, setTab] = useState<Pane>("comments");
   const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: "comments", previous: "comments", visited: ["comments"] });
   const reveal = useReveal(`collection-${id}`);
@@ -63,7 +63,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   }
 
   return (
-    <Screen footer={<AnimatePresence>{data && tab === "comments" && <Composer key="composer" state={comments} onHeight={setComposer} />}</AnimatePresence>}>
+    <Screen footer={<AnimatePresence>{data && tab === "comments" && <Composer key="composer" state={comments} onHeight={spacer.set} />}</AnimatePresence>}>
       <Hero
         collection={head}
         ids={data?.modules.map((module) => module.id) ?? []}
@@ -110,7 +110,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
       <Panes
         order={["comments", "history"]}
         view={view}
-        content={{ comments: <Comments target={{ kind: "collection", id }} state={comments} spacer={composer} />, history: <History id={id} /> }}
+        content={{ comments: <Comments target={{ kind: "collection", id }} state={comments} spacer={spacer} />, history: <History id={id} /> }}
         className="mt-4"
       />
       {data?.mine && <CollectionSheet open={editing} onClose={() => setEditing(false)} collection={data} start={start} onDeleted={() => nav.pop()} />}

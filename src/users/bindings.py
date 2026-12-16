@@ -151,7 +151,7 @@ class Bindings:
                 (uid,),
             )
             history = await cursor.fetchone()
-            check_bind(history["at"], history["recent"] or [], self.settings.bind_per_hour, self.settings.bind_per_day)
+            check_bind(history["at"], history["recent"] or [], self.settings)
             await conn.execute(
                 "update repo_binds set status = 'cancelled', decided_at = now() where uid = %s and status = 'pending'",
                 (uid,),

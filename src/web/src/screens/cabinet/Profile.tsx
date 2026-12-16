@@ -1,5 +1,6 @@
 import { ChevronRight, Clock, FolderGit2, X } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { intent } from "@/lib/intent";
 import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import type { MyBind } from "@/lib/types";
@@ -30,7 +31,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
         </div>
       </div>
       {repo && (
-        <Pressable onClick={open} className="flex w-full items-center gap-3 border-t border-hair px-4 py-3 text-left">
+        <Pressable onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="flex w-full items-center gap-3 border-t border-hair px-4 py-3 text-left">
           <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
             <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
           </span>

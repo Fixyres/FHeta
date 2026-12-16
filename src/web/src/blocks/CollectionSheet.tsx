@@ -7,6 +7,7 @@ import { useI18n } from "@/i18n";
 import { type Lang, langs } from "@/i18n/define";
 import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useSettled } from "@/lib/idle";
 import { preload } from "@/lib/images";
 import { duration, spring, tween } from "@/lib/motion";
 import { useRateLimit } from "@/lib/rateLimit";
@@ -401,6 +402,7 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
   const { s } = useI18n();
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
+  const settled = useSettled();
   const key = ["collections", "mine", module.id];
   const mine = useQuery({
     queryKey: key,
@@ -409,7 +411,7 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
       await preload(found.map((item) => item.avatar));
       return found;
     },
-    enabled: open,
+    enabled: open || settled,
   });
   const collect = useMutation({
     mutationFn: ({ item, add }: { item: Collection; add: boolean }) => api.collect(item.id, module.id, add),

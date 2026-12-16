@@ -1,6 +1,6 @@
 import { ArrowUp, CornerUpLeft, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useRateLimit } from "@/lib/rateLimit";
@@ -11,6 +11,26 @@ import { Pressable } from "@/ui/Pressable";
 import { WaitNotice } from "@/ui/WaitNotice";
 
 const tallest = 124;
+
+export type Spacer = { ref: (node: HTMLDivElement | null) => void; set: (height: number) => void };
+
+export function useSpacer(): Spacer {
+  const node = useRef<HTMLDivElement | null>(null);
+  const height = useRef(0);
+  return useMemo(
+    () => ({
+      ref: (element) => {
+        node.current = element;
+        if (element) element.style.height = `${height.current}px`;
+      },
+      set: (value) => {
+        height.current = value;
+        if (node.current) node.current.style.height = `${value}px`;
+      },
+    }),
+    [],
+  );
+}
 
 export function Composer({ state, onHeight }: { state: CommentsState; onHeight: (height: number) => void }) {
   const { s } = useI18n();

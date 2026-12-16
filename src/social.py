@@ -145,18 +145,18 @@ class Social:
             if parent_id is not None:
                 cursor = await conn.execute(
                     "select coalesce(p.root_id, p.id) as root_id, "
-                    "p.uid <> %s and p.created_at > now() - interval '10 minutes' and original.uid = %s "
+                    "p.uid <> %s and p.created_at > now() - make_interval(secs => %s) and original.uid = %s "
                     "and not original.deleted as dialogue "
                     "from comments p left join comments original on original.id = p.parent_id "
                     "where p.id = %s and p.target = %s and not p.deleted for share of p",
-                    (uid, uid, parent_id, target),
+                    (uid, self.settings.comment_dialogue_window, uid, parent_id, target),
                 )
                 parent = await cursor.fetchone()
                 if not parent:
                     return None
                 root_id = parent["root_id"]
                 dialogue = bool(parent["dialogue"])
-            blocked = await reserve_comment(conn, uid, body, target, dialogue=dialogue)
+            blocked = await reserve_comment(conn, self.settings, uid, body, target, dialogue=dialogue)
             if blocked is None:
                 cursor = await conn.execute(
                     "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
@@ -182,7 +182,14 @@ class Social:
             row = await cursor.fetchone()
             if not row:
                 return
-            blocked = await reserve_comment(conn, row["uid"], body, row["target"], free_edit=row["edit_count"] < 2)
+            blocked = await reserve_comment(
+                conn,
+                self.settings,
+                row["uid"],
+                body,
+                row["target"],
+                free_edit=row["edit_count"] < self.settings.comment_free_edits,
+            )
             if blocked is None:
                 await conn.execute(
                     "update comments set body = %s, edited_at = now(), edit_count = edit_count + 1 where id = %s",
@@ -353,7 +360,7 @@ class Social:
             )
             if not ordered or (await cursor.fetchone())["found"] != len(ordered):
                 return None
-            await consume_collection(conn, uid)
+            await consume_collection(conn, self.settings, uid)
             await conn.execute(
                 "insert into collections (id, uid, name, description, descriptions, public) "
                 "values (%s, %s, %s, %s, %s, %s)",
@@ -476,7 +483,7 @@ class Social:
                     raise InvalidCollectionModules
             if not events and not changed:
                 return True
-            await consume_collection(conn, old["uid"])
+            await consume_collection(conn, self.settings, old["uid"])
             if changed and not await self._items(conn, cid, ordered):
                 raise InvalidCollectionModules
             if avatar and etag != old["etag"]:

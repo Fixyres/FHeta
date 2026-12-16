@@ -1,7 +1,8 @@
-import { AnimatePresence, motion, type PanInfo, useDragControls, useMotionValue } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { motion, type PanInfo, PresenceContext, useDragControls, useMotionValue } from "motion/react";
+import { Activity, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import { useSettled } from "@/lib/idle";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useOverlay } from "@/nav/back";
 import { Glass } from "@/ui/Glass";
@@ -78,7 +79,63 @@ function Panel({ onClose, title, head, footer, tall, children }: PanelProps) {
   );
 }
 
+function Presence({ present, onDone, children }: { present: boolean; onDone: () => void; children: ReactNode }) {
+  const id = useId();
+  const [members] = useState(() => new Map<string | number, boolean>());
+  const live = useRef(present);
+  const done = useRef(onDone);
+  useLayoutEffect(() => {
+    live.current = present;
+    done.current = onDone;
+  });
+  const context = useMemo(
+    () => ({
+      id,
+      isPresent: present,
+      onExitComplete: (member: string | number) => {
+        members.set(member, true);
+        for (const complete of members.values()) if (!complete) return;
+        done.current();
+      },
+      register: (member: string | number) => {
+        members.set(member, false);
+        return () => {
+          members.delete(member);
+          if (!live.current && !members.size) done.current();
+        };
+      },
+    }),
+    [id, present, members],
+  );
+  useMemo(() => {
+    for (const member of members.keys()) members.set(member, false);
+  }, [present, members]);
+  useEffect(() => {
+    if (!present && !members.size) done.current();
+  }, [present, members]);
+  return <PresenceContext value={context}>{children}</PresenceContext>;
+}
+
 export function Sheet({ open, onClose, ...props }: Props) {
   useOverlay(open, onClose);
-  return createPortal(<AnimatePresence>{open && <Panel onClose={onClose} {...props} />}</AnimatePresence>, document.body);
+  const settled = useSettled();
+  const [shown, setShown] = useState(open);
+  const [round, setRound] = useState(0);
+  if (open && !shown) setShown(true);
+  const opened = useRef(open);
+  opened.current = open;
+  const finish = useCallback(() => {
+    if (opened.current) return;
+    setShown(false);
+    setRound((value) => value + 1);
+  }, []);
+  if (!shown && !settled) return null;
+  return createPortal(
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <Presence key={round} present={open} onDone={finish}>
+        <Panel onClose={onClose} {...props} />
+      </Presence>
+    </Activity>,
+    document.body,
+  );
 }

@@ -1,6 +1,7 @@
 import { useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
+import { useSettled } from "@/lib/idle";
 import { duration, eased } from "@/lib/motion";
 import { useScroller } from "@/nav/layer";
 import { Slide } from "@/ui/Slide";
@@ -13,6 +14,7 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
   const shown = useRef(0);
   const scroller = useScroller();
   const still = useReducedMotion();
+  const settled = useSettled();
 
   useLayoutEffect(() => {
     const node = box.current;
@@ -92,7 +94,7 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
             active={active}
             offset={side(item, active ? view.previous : view.pane)}
             instant={item !== view.pane && item !== view.previous}
-            style={{ contentVisibility: item === view.pane || item === view.previous ? "visible" : "hidden" }}
+            style={{ contentVisibility: settled || item === view.pane || item === view.previous ? "visible" : "hidden" }}
             className={cn("min-w-0", active ? "relative" : "absolute inset-x-0 top-0")}
           >
             {content[item]}

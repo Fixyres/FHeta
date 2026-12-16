@@ -39,9 +39,13 @@ const saved = persister(`fheta.cache.${telegramUser()?.id ?? 0}`);
 
 const heavy = new Set(["source", "diff", "search", "bind-review", "binds"]);
 
-function Shell() {
+function Background() {
   useBackButton();
   useMe();
+  return null;
+}
+
+function Shell() {
   useEffect(() => {
     let cancel = () => {};
     const timer = setTimeout(() => {
@@ -54,6 +58,7 @@ function Shell() {
   }, []);
   return (
     <>
+      <Background />
       <Navigator />
       <TabBar />
     </>
