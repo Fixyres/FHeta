@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { keepGlass } from "@/lib/glass";
+import "@/lib/keyboard";
 import { boot, inTelegram } from "@/lib/telegram";
 
 const root = document.getElementById("root");

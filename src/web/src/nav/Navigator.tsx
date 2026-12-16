@@ -30,6 +30,7 @@ function Layer({ tab, root, covered, preview, children }: LayerProps) {
     <div
       ref={slide}
       aria-hidden={preview !== undefined || covered || undefined}
+      data-veil
       style={covered && buried ? { clipPath: "inset(0 0 100% 0)" } : undefined}
       className={cn("absolute inset-0 overflow-hidden bg-bg", preview === undefined && "light:shadow-[0_0_32px_rgb(0_0_0/0.12)]")}
     >
@@ -72,7 +73,7 @@ export function Navigator() {
             const stack = stacks[tab];
             const ahead = preview && preview.tab === tab && !stack.some((entry) => entry.key === preview.entry.key) ? preview.entry : null;
             return (
-              <div key={tab} aria-hidden={!active || undefined} style={active ? undefined : { clipPath: "inset(0 0 100% 0)" }} className="absolute inset-0 overflow-hidden">
+              <div key={tab} aria-hidden={!active || undefined} data-veil style={active ? undefined : { clipPath: "inset(0 0 100% 0)" }} className="absolute inset-0 overflow-hidden">
                 <Layer tab={tab} root covered={stack.length > 0}>
                   <RootView tab={tab} />
                 </Layer>

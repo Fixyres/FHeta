@@ -78,6 +78,14 @@ function offload(url: string, headers: Record<string, string>): Promise<Reply | 
   });
 }
 
+function takeEarly(url: string): Promise<Reply | null> | null {
+  const early = window.__early;
+  const reply = early?.[url];
+  if (!reply) return null;
+  delete early[url];
+  return reply;
+}
+
 async function request<T>(path: string, { method = "GET", body, query }: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", Authorization: `tma ${tg.initData}` };
   const init: RequestInit = { method, headers };
@@ -88,7 +96,7 @@ async function request<T>(path: string, { method = "GET", body, query }: Options
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) if (value !== null && value !== undefined) params.set(key, String(value));
   const url = `${import.meta.env.VITE_API_BASE}${path}${params.size ? `?${params}` : ""}`;
-  const reply = (method === "GET" && (await offload(url, headers))) || (await exchange(url, init, Number(method === "GET" ? import.meta.env.VITE_READ_TIMEOUT : import.meta.env.VITE_WRITE_TIMEOUT)));
+  const reply = (method === "GET" && ((await takeEarly(url)) || (await offload(url, headers)))) || (await exchange(url, init, Number(method === "GET" ? import.meta.env.VITE_READ_TIMEOUT : import.meta.env.VITE_WRITE_TIMEOUT)));
   if (!reply.status) throw new Error("network");
   if (reply.status >= 400) {
     const detail = (reply.body as { detail?: unknown } | null)?.detail;

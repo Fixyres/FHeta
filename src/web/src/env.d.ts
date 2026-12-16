@@ -7,3 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_READ_TIMEOUT: string;
   readonly VITE_WRITE_TIMEOUT: string;
 }
+
+interface Window {
+  __early?: Record<string, Promise<{ status: number; body: unknown } | null>>;
+}

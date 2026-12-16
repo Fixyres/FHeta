@@ -66,7 +66,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
     estimateSize: () => 136,
     gap: 8,
     scrollMargin,
-    overscan: 5,
+    overscan: 12,
     rangeExtractor(range) {
       const visible = defaultRangeExtractor(range);
       if (focused === null) return visible;
@@ -145,7 +145,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
 
 function NextPage({ load }: { load: () => void }) {
   const sentinel = useRef<HTMLDivElement>(null);
-  const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 600px 0px", once: true });
+  const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 2400px 0px", once: true });
   useEffect(() => {
     if (near) load();
   }, [near, load]);

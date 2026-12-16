@@ -8,6 +8,7 @@ export function Slide({ active, offset, instant, className, style, children, ref
     <div
       ref={ref}
       aria-hidden={!active}
+      data-veil
       style={{
         ...style,
         transform: active ? "none" : `translate3d(${offset}px, 0, 0)`,

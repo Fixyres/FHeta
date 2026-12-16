@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -88,8 +89,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"detail": f"{exc.action}_rate_limited"}, status_code=429, headers={"Retry-After": str(exc.seconds)}
         )
 
+    own = urlsplit(settings.public_url)
+    origin = f"{own.scheme}://{own.netloc}"
+
     @app.middleware("http")
     async def guard(request: Request, call_next) -> Response:
+        if request.url.path.startswith("/v1/"):
+            site = request.headers.get("sec-fetch-site")
+            sender = request.headers.get("origin")
+            foreign = sender is not None and sender != origin and request.method not in ("GET", "HEAD", "OPTIONS")
+            if site == "cross-site" or foreign:
+                return JSONResponse({"detail": "forbidden"}, status_code=403)
         ip = request.client.host if request.client else "unknown"
         if not request.app.state.services.limiter.allow(ip):
             return JSONResponse({"detail": "too many requests"}, status_code=429, headers={"Retry-After": "60"})

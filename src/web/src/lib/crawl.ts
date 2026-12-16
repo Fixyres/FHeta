@@ -9,6 +9,8 @@ let waiting = false;
 
 const saving = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
+export const calmIn = () => Math.max(0, busy - performance.now());
+
 const touch = () => {
   busy = performance.now() + 700;
 };

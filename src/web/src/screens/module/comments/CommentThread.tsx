@@ -206,7 +206,7 @@ function Toggle({ onClick, label, count }: { onClick: () => void; label: string;
 
 export const CommentTree = memo(function CommentTree({ node, shared }: { node: Node; shared: Shared }) {
   return (
-    <div className="pb-3 [contain-intrinsic-size:auto_128px] [content-visibility:auto]">
+    <div className="pb-3">
       <CommentNode node={node} depth={0} to="" shared={shared} />
     </div>
   );

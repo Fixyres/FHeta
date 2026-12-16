@@ -6,6 +6,7 @@ import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
+import { calmIn } from "@/lib/crawl";
 import { cn } from "@/lib/cn";
 import { idle, useSettled } from "@/lib/idle";
 import { intent } from "@/lib/intent";
@@ -118,7 +119,21 @@ function Table(data: TableData) {
     return `calc(${Math.max(digits, 3) * columns}ch + ${columns === 2 ? "0.5rem + " : ""}1.5rem)`;
   }, [lines, columns]);
 
-  useEffect(() => (shown < count ? idle(() => startTransition(() => setShown((value) => value + 2)), 80) : undefined), [shown, count]);
+  useEffect(() => {
+    if (shown >= count) return;
+    let cancel = () => {};
+    const attempt = () => {
+      const wait = calmIn();
+      if (wait > 0) {
+        const timer = window.setTimeout(attempt, wait + 30);
+        cancel = () => clearTimeout(timer);
+        return;
+      }
+      cancel = idle(() => startTransition(() => setShown((value) => value + 2)), 80);
+    };
+    attempt();
+    return () => cancel();
+  }, [shown, count]);
 
   return (
     <div className="relative rounded-lg after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
@@ -267,6 +282,7 @@ function RevisionPane({ store, view, always, offset, children }: { store: PaneSt
   return (
     <div
       aria-hidden={!active}
+      data-veil
       style={{
         transform: active ? "translate3d(0, 0, 0)" : `translate3d(${offset}px, 0, 0)`,
         opacity: active ? 1 : 0,

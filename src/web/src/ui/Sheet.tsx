@@ -149,7 +149,7 @@ export function Sheet({ open: wanted, onClose, heavy, ...props }: Props) {
     heavy ? (
       <Activity mode={shown ? "visible" : "hidden"}>{panel}</Activity>
     ) : (
-      <div aria-hidden={!shown || undefined} style={shown ? undefined : { clipPath: "inset(50%)" }}>
+      <div aria-hidden={!shown || undefined} data-veil style={shown ? undefined : { clipPath: "inset(50%)" }}>
         {panel}
       </div>
     ),

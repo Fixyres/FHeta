@@ -1,4 +1,4 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/main.tsx"]
+  "entry": ["src/main.tsx", "public/early.js"]
 }

@@ -34,6 +34,13 @@ def asset(name: str) -> FileResponse:
     return FileResponse(file, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
+@router.get("/app/early.js")
+def early() -> FileResponse:
+    return FileResponse(
+        _dist() / "early.js", media_type="text/javascript", headers={"Cache-Control": "public, max-age=3600"}
+    )
+
+
 @router.get("/app/highlight.css")
 async def highlight_css() -> Response:
     return Response(token_css(), media_type="text/css", headers={"Cache-Control": "public, max-age=86400"})
