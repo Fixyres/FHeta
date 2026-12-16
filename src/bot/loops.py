@@ -41,7 +41,7 @@ async def _announce(ctx: Context, bot: Bot, event: dict[str, Any]) -> None:
     if not module:
         return
     removed = event["kind"] == "removed"
-    diff = event["kind"] == "updated"
+    diff = event["kind"] == "updated" and not module["removed"] and bool(event["previous"])
     if not diff:
         for attachment in await ctx.db.fetch(
             "select * from attachments where module_id = %s and not links", module["id"]
@@ -54,8 +54,9 @@ async def _announce(ctx: Context, bot: Bot, event: dict[str, Any]) -> None:
                 )
             await asyncio.sleep(ctx.settings.edit_pause)
     previous_version = None
-    if diff and event["previous"]:
+    if diff:
         previous = await ctx.catalog.source(module["id"], event["previous"])
+        diff = previous is not None
         parsed = parse_module(previous["source"]) if previous else None
         previous_version = parsed.version if parsed else None
     sent = await bot.send_message(

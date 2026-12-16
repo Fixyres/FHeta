@@ -1,21 +1,25 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "@/i18n";
+import { useRateLimit } from "@/lib/rateLimit";
 import type { Comment } from "@/lib/types";
 import type { CommentsState } from "@/screens/module/comments/useComments";
 import { Button } from "@/ui/Button";
 import { ListRow } from "@/ui/ListRow";
 import { Sheet } from "@/ui/Sheet";
+import { WaitNotice } from "@/ui/WaitNotice";
 
 function EditForm({ comment, state, onDone }: { comment: Comment; state: CommentsState; onDone: () => void }) {
   const { s } = useI18n();
   const [body, setBody] = useState(comment.body);
+  const limit = useRateLimit(state.save.error);
   const text = body.trim();
+  const disabled = !text || state.save.isPending || limit.blocked;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!text || state.save.isPending) return;
+        if (disabled) return;
         if (text === comment.body) return onDone();
         state.save.mutate({ target: comment.id, body: text }, { onSuccess: onDone });
       }}
@@ -28,7 +32,8 @@ function EditForm({ comment, state, onDone }: { comment: Comment; state: Comment
         autoFocus
         className="block max-h-60 min-h-30 w-full resize-none rounded-md bg-surface px-3 py-3 text-input text-fg outline-none surface-ring placeholder:text-fg-3"
       />
-      <Button type="submit" variant="primary" block className="mt-4" disabled={!text || state.save.isPending}>
+      {limit.message && <WaitNotice message={limit.message} className="mt-2" />}
+      <Button type="submit" variant="primary" block className="mt-4" disabled={disabled}>
         {s.common.save}
       </Button>
     </form>

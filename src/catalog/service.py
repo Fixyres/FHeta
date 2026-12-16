@@ -35,16 +35,15 @@ class Catalog:
 
     async def revisions(self, mid: str, limit: int = 50) -> list[dict[str, Any]]:
         return await self.db.fetch(
-            "select module_id, sha256, created_at from revisions where module_id = %s "
-            "order by created_at desc limit %s",
+            "select * from revision_history where module_id = %s order by is_current desc, created_at desc limit %s",
             mid,
             limit,
         )
 
     async def previous_revision(self, mid: str, revision: str) -> dict[str, Any] | None:
         return await self.db.fetchrow(
-            "select p.* from revisions c join revisions p on p.module_id = c.module_id and p.created_at < c.created_at "
-            "where c.module_id = %s and c.sha256 = %s order by p.created_at desc limit 1",
+            "select p.* from revision_history h join revisions p on p.module_id = h.module_id "
+            "and p.sha256 = h.previous where h.module_id = %s and h.sha256 = %s",
             mid,
             revision,
         )
@@ -69,6 +68,7 @@ class Catalog:
         sha = source_sha(source)
         fields = parsed.model_dump()
         async with self.db.tx() as conn:
+            await conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (mid,))
             cursor = await conn.execute("select revision, removed from modules where id = %s for update", (mid,))
             previous = await cursor.fetchone()
             cursor = await conn.execute(
@@ -122,8 +122,7 @@ class Catalog:
                 kind = "updated"
             else:
                 return module
-            if announce:
-                await self._emit(conn, kind, mid, sha, previous["revision"] if previous else None)
+            await self._emit(conn, kind, mid, sha, previous["revision"] if kind == "updated" else None, announce)
             await self.db.bump_catalog(conn)
         return module
 
@@ -149,8 +148,10 @@ class Catalog:
         return True
 
     @staticmethod
-    async def _emit(conn: AsyncConnection, kind: EventKind, mid: str, revision: str, previous: str | None) -> None:
+    async def _emit(
+        conn: AsyncConnection, kind: EventKind, mid: str, revision: str, previous: str | None, announce: bool = True
+    ) -> None:
         await conn.execute(
-            "insert into events (kind, module_id, revision, previous) values (%s, %s, %s, %s)",
-            (kind, mid, revision, previous),
+            "insert into events (kind, module_id, revision, previous, done) values (%s, %s, %s, %s, %s)",
+            (kind, mid, revision, previous, not announce),
         )

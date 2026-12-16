@@ -6,10 +6,12 @@ import secrets
 from typing import Any
 
 from PIL import Image, ImageOps
+from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from src.config import Settings
 from src.db import Database
+from src.limits import consume
 
 
 def avatar_url(base: str, cid: str, mime: str | None, etag: str | None) -> str | None:
@@ -63,6 +65,10 @@ def _comment(row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
         "created_at": row["created_at"],
         "edited_at": row["edited_at"],
     }
+
+
+class InvalidCollectionModules(ValueError):
+    pass
 
 
 class Social:
@@ -140,26 +146,31 @@ class Social:
             if not parent:
                 return None
             root_id = parent["root_id"] or parent["id"]
-        return await self.db.fetchval(
-            "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
-            "values (%s, %s, %s, %s, %s, %s) returning id, uid, parent_id), "
-            "n as (insert into notifications (uid, kind, actor, comment_id) "
-            "select p.uid, 'comment_reply', c.uid, c.id from c join comments p on p.id = c.parent_id "
-            "where p.uid <> c.uid) "
-            "select id from c",
-            module,
-            collection,
-            uid,
-            parent_id,
-            root_id,
-            body,
-        )
+        async with self.db.tx() as conn:
+            await consume(conn, uid, "comment")
+            cursor = await conn.execute(
+                "with c as (insert into comments (module_id, collection_id, uid, parent_id, root_id, body) "
+                "values (%s, %s, %s, %s, %s, %s) returning id, uid, parent_id), "
+                "n as (insert into notifications (uid, kind, actor, comment_id) "
+                "select p.uid, 'comment_reply', c.uid, c.id from c join comments p on p.id = c.parent_id "
+                "where p.uid <> c.uid) "
+                "select id from c",
+                (module, collection, uid, parent_id, root_id, body),
+            )
+            return (await cursor.fetchone())["id"]
 
     async def comment_owner(self, comment_id: int) -> bytes | None:
         return await self.db.fetchval("select uid from comments where id = %s and not deleted", comment_id)
 
     async def edit_comment(self, comment_id: int, body: str) -> None:
-        await self.db.execute("update comments set body = %s, edited_at = now() where id = %s", body, comment_id)
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "update comments set body = %s, edited_at = now() where id = %s and not deleted and body <> %s "
+                "returning uid",
+                (body, comment_id, body),
+            )
+            if row := await cursor.fetchone():
+                await consume(conn, row["uid"], "comment")
 
     async def delete_comment(self, comment_id: int) -> None:
         await self.db.execute("update comments set deleted = true, body = '-' where id = %s", comment_id)
@@ -323,6 +334,7 @@ class Social:
             )
             if not ordered or (await cursor.fetchone())["found"] != len(ordered):
                 return None
+            await consume(conn, uid, "collection")
             await conn.execute(
                 "insert into collections (id, uid, name, description, descriptions, public) "
                 "values (%s, %s, %s, %s, %s, %s)",
@@ -342,97 +354,146 @@ class Social:
                 "insert into collection_events (collection_id, kind, detail) values (%s, 'created', %s)",
                 (cid, name),
             )
-        await self.announce(cid)
+            if public:
+                await self._announce(conn, cid)
         return cid
 
-    async def announce(self, cid: str) -> None:
-        await self.db.execute(
+    @staticmethod
+    async def _announce(conn: AsyncConnection, cid: str) -> None:
+        await conn.execute(
             "insert into collection_posts (collection_id, pending, name, owner) "
             "select id, 'added', name, coalesce('@' || owner_username, owner_name, 'anonymous') from collection_view "
             "where id = %s and public on conflict (collection_id) do update set "
             "pending = case when collection_posts.announced then 'updated' else 'added' end, "
             "name = excluded.name, owner = excluded.owner, attempts = 0, queued_at = now()",
-            cid,
+            (cid,),
         )
 
-    async def retract(self, cid: str) -> None:
-        async with self.db.tx() as conn:
-            await conn.execute("delete from collection_posts where collection_id = %s and not announced", (cid,))
-            await conn.execute(
-                "update collection_posts set pending = 'removed', attempts = 0, queued_at = now() "
-                "where collection_id = %s",
-                (cid,),
-            )
+    @staticmethod
+    async def _retract(conn: AsyncConnection, cid: str) -> None:
+        await conn.execute("delete from collection_posts where collection_id = %s and not announced", (cid,))
+        await conn.execute(
+            "update collection_posts set pending = 'removed', attempts = 0, queued_at = now() where collection_id = %s",
+            (cid,),
+        )
+
+    @staticmethod
+    async def _items(conn: AsyncConnection, cid: str, modules: list[str]) -> bool:
+        cursor = await conn.execute("select count(*) found from modules where id = any(%s) and not removed", (modules,))
+        if not modules or (await cursor.fetchone())["found"] != len(modules):
+            return False
+        await conn.execute(
+            "with removed as (delete from collection_items where collection_id = %s and not (module_id = any(%s)) "
+            "returning module_id) insert into collection_events (collection_id, kind, module_id, detail) "
+            "select %s, 'module_removed', m.id, m.name from removed r join modules m on m.id = r.module_id",
+            (cid, modules, cid),
+        )
+        await conn.execute(
+            "insert into collection_events (collection_id, kind, module_id, detail) "
+            "select %s, 'module_added', m.id, m.name from modules m where m.id = any(%s) and not exists "
+            "(select 1 from collection_items where collection_id = %s and module_id = m.id)",
+            (cid, modules, cid),
+        )
+        await conn.execute(
+            "insert into collection_items (collection_id, module_id, position) "
+            "select %s, item, position from unnest(%s::text[]) with ordinality u (item, position) "
+            "on conflict (collection_id, module_id) do update set position = excluded.position",
+            (cid, modules),
+        )
+        return True
 
     async def update_collection(
         self,
         cid: str,
-        name: str | None,
-        description: str | None,
-        descriptions: dict[str, str] | None,
-        public: bool | None,
-    ) -> None:
-        await self.db.execute(
-            "with old as (select name, description, descriptions, public from collections where id = %s), "
-            "new as (update collections set name = coalesce(%s, name), description = coalesce(%s, description), "
-            "descriptions = coalesce(%s, descriptions), public = coalesce(%s, public), updated_at = now() "
-            "where id = %s returning id, name, description, descriptions, public) "
-            "insert into collection_events (collection_id, kind, detail) "
-            "select new.id, v.kind, v.detail from old, new, lateral (values "
-            "('renamed', new.name, new.name <> old.name), "
-            "('described', null, new.description <> old.description or new.descriptions <> old.descriptions), "
-            "(case when new.public then 'public' else 'private' end, null, new.public <> old.public)) "
-            "v (kind, detail, changed) where v.changed",
-            cid,
-            name,
-            description,
-            None if descriptions is None else Jsonb(descriptions),
-            public,
-            cid,
-        )
-        if await self.db.fetchval("select public from collections where id = %s", cid):
-            await self.announce(cid)
-        else:
-            await self.retract(cid)
+        name: str | None = None,
+        description: str | None = None,
+        descriptions: dict[str, str] | None = None,
+        public: bool | None = None,
+        *,
+        modules: list[str] | None = None,
+        add: str | None = None,
+        remove: str | None = None,
+        avatar: tuple[bytes, str] | None = None,
+        remove_avatar: bool = False,
+    ) -> bool:
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "select c.*, a.etag from collections c left join collection_avatars a on a.collection_id = c.id "
+                "where c.id = %s for update of c",
+                (cid,),
+            )
+            old = await cursor.fetchone()
+            if not old:
+                return False
+            events = []
+            if name is not None and name != old["name"]:
+                events.append(("renamed", name))
+            if (description is not None and description != old["description"]) or (
+                descriptions is not None and descriptions != old["descriptions"]
+            ):
+                events.append(("described", None))
+            if public is not None and public != old["public"]:
+                events.append(("public" if public else "private", None))
+            etag = hashlib.sha256(avatar[0]).hexdigest()[:16] if avatar else None
+            if avatar and etag != old["etag"]:
+                events.append(("avatar_set", None))
+            elif remove_avatar and old["etag"]:
+                events.append(("avatar_removed", None))
+            changed = False
+            if modules is not None or add or remove:
+                cursor = await conn.execute(
+                    "select i.module_id from collection_items i join modules m on i.module_id = m.id "
+                    "where i.collection_id = %s and not m.removed order by i.position",
+                    (cid,),
+                )
+                current = [row["module_id"] for row in await cursor.fetchall()]
+                ordered = list(dict.fromkeys(modules if modules is not None else current))
+                if add and add not in ordered:
+                    ordered.append(add)
+                if remove and remove in ordered:
+                    ordered.remove(remove)
+                changed = ordered != current
+                if not ordered or len(ordered) > 200:
+                    raise InvalidCollectionModules
+            if not events and not changed:
+                return True
+            await consume(conn, old["uid"], "collection")
+            if changed and not await self._items(conn, cid, ordered):
+                raise InvalidCollectionModules
+            if avatar and etag != old["etag"]:
+                await conn.execute(
+                    "insert into collection_avatars (collection_id, data, mime, etag) values (%s, %s, %s, %s) "
+                    "on conflict (collection_id) do update set data = excluded.data, mime = excluded.mime, "
+                    "etag = excluded.etag, updated_at = now()",
+                    (cid, *avatar, etag),
+                )
+            elif remove_avatar and old["etag"]:
+                await conn.execute("delete from collection_avatars where collection_id = %s", (cid,))
+            for kind, detail in events:
+                await conn.execute(
+                    "insert into collection_events (collection_id, kind, detail) values (%s, %s, %s)",
+                    (cid, kind, detail),
+                )
+            await conn.execute(
+                "update collections set name = coalesce(%s, name), description = coalesce(%s, description), "
+                "descriptions = coalesce(%s, descriptions), public = coalesce(%s, public), updated_at = now() "
+                "where id = %s",
+                (name, description, None if descriptions is None else Jsonb(descriptions), public, cid),
+            )
+            is_public = old["public"] if public is None else public
+            if is_public:
+                await self._announce(conn, cid)
+            elif old["public"]:
+                await self._retract(conn, cid)
+            return True
 
     async def delete_collection(self, cid: str) -> bool:
-        await self.retract(cid)
-        return bool(await self.db.execute("delete from collections where id = %s", cid))
-
-    async def add_item(self, cid: str, mid: str) -> None:
         async with self.db.tx() as conn:
-            await conn.execute(
-                "with added as (insert into collection_items (collection_id, module_id, position) values (%s, %s, "
-                "(select coalesce(max(position), 0) + 1 from collection_items where collection_id = %s)) "
-                "on conflict do nothing returning collection_id, module_id) "
-                "insert into collection_events (collection_id, kind, module_id, detail) "
-                "select a.collection_id, 'module_added', m.id, m.name from added a "
-                "join modules m on m.id = a.module_id",
-                (cid, mid, cid),
-            )
-            await conn.execute("update collections set updated_at = now() where id = %s", (cid,))
-        await self.announce(cid)
-
-    async def remove_item(self, cid: str, mid: str) -> bool:
-        async with self.db.tx() as conn:
-            await conn.execute("select id from collections where id = %s for update", (cid,))
-            cursor = await conn.execute(
-                "select exists (select 1 from collection_items i join modules m on m.id = i.module_id "
-                "where i.collection_id = %s and i.module_id <> %s and not m.removed) other",
-                (cid, mid),
-            )
-            if not (await cursor.fetchone())["other"]:
-                return False
-            await conn.execute(
-                "with removed as (delete from collection_items where collection_id = %s and module_id = %s "
-                "returning collection_id, module_id) "
-                "insert into collection_events (collection_id, kind, module_id, detail) "
-                "select r.collection_id, 'module_removed', m.id, m.name from removed r "
-                "join modules m on m.id = r.module_id",
-                (cid, mid),
-            )
-        await self.announce(cid)
-        return True
+            cursor = await conn.execute("delete from collections where id = %s", (cid,))
+            if cursor.rowcount:
+                await self._retract(conn, cid)
+                return True
+            return False
 
     async def avatar(self, cid: str, etag: str, mime: str) -> dict[str, Any] | None:
         return await self.db.fetchrow(
@@ -444,36 +505,6 @@ class Social:
 
     async def encode_avatar(self, data: bytes) -> tuple[bytes, str] | None:
         return await asyncio.to_thread(_avatar, data, self.settings)
-
-    async def set_avatar(self, cid: str, data: bytes) -> bool:
-        encoded = await self.encode_avatar(data)
-        if encoded is None:
-            return False
-        await self.db.execute(
-            "insert into collection_avatars (collection_id, data, mime, etag) values (%s, %s, %s, %s) "
-            "on conflict (collection_id) do update set data = excluded.data, mime = excluded.mime, "
-            "etag = excluded.etag, updated_at = now()",
-            cid,
-            encoded[0],
-            encoded[1],
-            hashlib.sha256(encoded[0]).hexdigest()[:16],
-        )
-        await self.db.execute(
-            "with touched as (update collections set updated_at = now() where id = %s returning id) "
-            "insert into collection_events (collection_id, kind) select id, 'avatar_set' from touched",
-            cid,
-        )
-        await self.announce(cid)
-        return True
-
-    async def remove_avatar(self, cid: str) -> None:
-        if await self.db.execute("delete from collection_avatars where collection_id = %s", cid):
-            await self.db.execute(
-                "with touched as (update collections set updated_at = now() where id = %s returning id) "
-                "insert into collection_events (collection_id, kind) select id, 'avatar_removed' from touched",
-                cid,
-            )
-            await self.announce(cid)
 
     async def vote_collection(self, cid: str, uid: bytes, value: int) -> dict[str, int]:
         async with self.db.tx() as conn:

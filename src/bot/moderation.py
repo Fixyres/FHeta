@@ -55,12 +55,15 @@ async def post_pending(ctx: Context, bot: Bot) -> None:
         text = escape(await link(ctx, item))
         if item["kind"] == "remove":
             text = f"{emoji(6021413766669801212, '🗑')} {text}"
-        if item["kind"] == "update":
-            name = item["path"].rsplit("/", 1)[-1]
+        current = None
+        if item["kind"] != "remove":
             current = await ctx.catalog.source(module_id(item["repo"], item["path"]))
+        candidate = _source(ctx, item) if current else None
+        if current and candidate and candidate != current["source"]:
+            name = item["path"].rsplit("/", 1)[-1]
             diff = difflib.unified_diff(
-                (current or {}).get("source", "").splitlines(keepends=True),
-                _source(ctx, item).splitlines(keepends=True),
+                current["source"].splitlines(keepends=True),
+                candidate.splitlines(keepends=True),
                 "before/" + name,
                 "after/" + name,
             )

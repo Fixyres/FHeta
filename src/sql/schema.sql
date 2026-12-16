@@ -84,6 +84,15 @@ alter table users add column if not exists profile_tried_at timestamptz;
 create index if not exists users_username on users (lower(username));
 create index if not exists users_profile_queue on users (profile_tried_at nulls first);
 
+create table if not exists write_limits (
+    uid bytea not null references users (uid) on delete cascade,
+    action text not null check (action in ('collection', 'comment')),
+    available_at timestamptz,
+    recent timestamptz[] not null default '{}',
+    strikes integer not null default 0,
+    primary key (uid, action)
+);
+
 create table if not exists user_photos (
     uid bytea primary key references users (uid) on delete cascade,
     etag text not null check (etag ~ '^[0-9a-f]{16}$'),
@@ -161,6 +170,22 @@ create table if not exists events (
     done_at timestamptz
 );
 create index if not exists events_queue on events (created_at) where not done;
+create index if not exists events_history on events (module_id, revision, id desc) where kind in ('added', 'updated');
+
+create or replace view revision_history as
+select r.module_id, r.sha256, coalesce(e.created_at, r.created_at) as created_at,
+       m.revision = r.sha256 as is_current,
+       case when e.kind = 'updated' then e.previous
+            when e.kind is null then lag(r.sha256) over (partition by r.module_id order by r.created_at, r.sha256)
+       end as previous
+from revisions r
+join modules m on m.id = r.module_id and not m.removed
+left join lateral (
+    select kind, previous, created_at from events
+    where module_id = r.module_id and revision = r.sha256 and kind in ('added', 'updated')
+    order by id desc limit 1
+) e on true;
+
 delete from events where kind not in ('added', 'updated', 'removed');
 alter table events drop column if exists recipient;
 alter table events drop constraint if exists events_kind_check;

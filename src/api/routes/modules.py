@@ -92,7 +92,10 @@ async def module(svc: ServicesDep, module_id: ModuleId) -> dict:
 @router.get("/modules/{module_id}/revisions", response_model=list[Revision])
 async def revisions(svc: ServicesDep, module_id: ModuleId) -> list[dict]:
     await _module(svc, module_id)
-    return [{"revision": r["sha256"], "created_at": r["created_at"]} for r in await svc.catalog.revisions(module_id)]
+    return [
+        {"revision": r["sha256"], "created_at": r["created_at"], "has_diff": bool(r["previous"])}
+        for r in await svc.catalog.revisions(module_id)
+    ]
 
 
 @router.api_route("/modules/{module_id}/source", methods=["GET", "HEAD"], response_class=PlainTextResponse)
@@ -125,11 +128,11 @@ async def _pair(
     svc: ServicesDep, module_id: str, from_revision: str | None, to_revision: str | None
 ) -> tuple[dict, dict]:
     new = await _source(svc, module_id, to_revision)
-    old = (
-        await svc.catalog.source(module_id, from_revision)
-        if from_revision
-        else await svc.catalog.previous_revision(module_id, new["sha256"])
-    )
+    if from_revision:
+        await _module(svc, module_id)
+        old = await svc.catalog.source(module_id, from_revision)
+    else:
+        old = await svc.catalog.previous_revision(module_id, new["sha256"])
     if not old:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no earlier revision")
     return old, new

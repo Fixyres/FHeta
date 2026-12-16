@@ -13,6 +13,7 @@ from src.catalog.service import Catalog
 from src.config import Settings, get_settings
 from src.db import connect
 from src.installs import Hub
+from src.limits import RateLimited
 from src.search.engine import SearchEngine
 from src.search.index import CatalogIndex
 from src.search.voyage import Voyage
@@ -80,6 +81,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
         dependencies=[Depends(block_banned)],
     )
+
+    @app.exception_handler(RateLimited)
+    async def rate_limited(request: Request, exc: RateLimited) -> JSONResponse:
+        return JSONResponse(
+            {"detail": f"{exc.action}_rate_limited"}, status_code=429, headers={"Retry-After": str(exc.seconds)}
+        )
 
     @app.middleware("http")
     async def guard(request: Request, call_next) -> Response:

@@ -60,6 +60,7 @@ class SearchResponse(BaseModel):
 class Revision(BaseModel):
     revision: str
     created_at: datetime
+    has_diff: bool
 
 
 class HighlightedSource(BaseModel):

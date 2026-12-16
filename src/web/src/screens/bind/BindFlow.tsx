@@ -9,12 +9,14 @@ import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
 import { useMe } from "@/lib/queries";
+import { useRateLimit } from "@/lib/rateLimit";
 import { haptic, telegramUser } from "@/lib/telegram";
 import type { BindRequest, MyBind } from "@/lib/types";
 import { RepoCard } from "@/screens/bind/RepoCard";
 import { declined, normalizeRepo, useMyBind } from "@/screens/bind/repo";
 import { Button } from "@/ui/Button";
 import { TextField } from "@/ui/Field";
+import { WaitNotice } from "@/ui/WaitNotice";
 
 function Heading({ title, lead }: { title: string; lead?: string | null }) {
   return (
@@ -35,33 +37,31 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
   const { s } = useI18n();
   const client = useQueryClient();
   const [value, setValue] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
   const repo = normalizeRepo(value);
   const same = Boolean(repo && binding && repo.toLowerCase() === binding.repo.toLowerCase());
   const send = useMutation({
     mutationFn: api.bind,
-    meta: { quiet: true },
     onSuccess: (request) => {
       haptic("success");
       update(client, { pending: request });
       onSent();
     },
-    onError: (failure) => {
-      const known: Record<string, string> = {
-        invalid_repo: s.bind.invalid,
-        repo_not_found: s.bind.notFound,
-        repo_already_yours: s.bind.yours,
-        bind_rate_limited: s.bind.limited,
-      };
-      const text = failure instanceof ApiError && failure.detail ? known[failure.detail] : undefined;
-      haptic("error");
-      if (text) setError(text);
-    },
   });
+  const limit = useRateLimit(send.error);
+  const known: Record<string, string> = {
+    invalid_repo: s.bind.invalid,
+    repo_not_found: s.bind.notFound,
+    repo_already_yours: s.bind.yours,
+  };
+  const error = send.error instanceof ApiError && send.error.detail ? known[send.error.detail] : undefined;
+  const change = (next: string) => {
+    setValue(next);
+    if (send.isError && !limit.blocked) send.reset();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!repo || same || send.isPending) return;
+    if (!repo || same || send.isPending || limit.blocked) return;
     send.mutate(repo);
   };
 
@@ -89,10 +89,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
       <TextField
         className="mt-8"
         value={value}
-        onChange={(next) => {
-          setValue(next);
-          setError(null);
-        }}
+        onChange={change}
         invalid={message.kind === "error"}
         placeholder={s.bind.placeholder}
         aria-label={s.bind.placeholder}
@@ -111,10 +108,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={tween(duration.fast)}
-                onClick={() => {
-                  setValue("");
-                  setError(null);
-                }}
+                onClick={() => change("")}
                 className="relative grid size-7 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-fg-2"
               >
                 <X size={14} strokeWidth={2.5} aria-hidden />
@@ -123,22 +117,24 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
           </AnimatePresence>
         }
       />
-      <div aria-live="polite" className="relative mt-2 min-h-10 text-meta">
-        <AnimatePresence initial={false}>
-          <motion.p
-            key={message.kind}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tween(duration.fast)}
-            className={cn("absolute inset-x-0 top-0 clamp-2 px-2 text-center wrap-anywhere", message.kind === "error" ? "text-bad" : "text-fg-3")}
-          >
-            {Mark && <Mark size={16} strokeWidth={2} aria-hidden className={cn("mr-1.5 inline-block align-[-3px]", message.kind === "preview" && "text-good")} />}
-            {message.content}
-          </motion.p>
-        </AnimatePresence>
-      </div>
-      <Button type="submit" variant="primary" block busy={send.isPending} disabled={!repo || same} className="mt-2">
+      {limit.message ? <WaitNotice message={limit.message} className="mt-2 min-h-10" /> : (
+        <div aria-live="polite" className="relative mt-2 min-h-10 text-meta">
+          <AnimatePresence initial={false}>
+            <motion.p
+              key={message.kind}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tween(duration.fast)}
+              className={cn("absolute inset-x-0 top-0 px-2 text-center wrap-anywhere clamp-2", message.kind === "error" ? "text-bad" : "text-fg-3")}
+            >
+              {Mark && <Mark size={16} strokeWidth={2} aria-hidden className={cn("mr-1.5 inline-block align-[-3px]", message.kind === "preview" && "text-good")} />}
+              {message.content}
+            </motion.p>
+          </AnimatePresence>
+        </div>
+      )}
+      <Button type="submit" variant="primary" block busy={send.isPending} disabled={!repo || same || limit.blocked} className="mt-2">
         {s.bind.submit}
       </Button>
       {onBack && (

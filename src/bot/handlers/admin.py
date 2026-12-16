@@ -79,7 +79,6 @@ async def _close(ctx: Context, message: Message, item: dict[str, Any], accepted:
 async def help_(message: Message) -> None:
     await message.reply(
         f"<b>{emoji(6019175208240289774, '✅')} Все команды:\n<code>/help</code> - все команды.\n"
-        "<code>/update</code> - обновить базу.\n"
         "<code>/add</code> (github link) - добавить модуль.\n"
         "<code>/delete</code> (ссылка на модуль в апке) - удалить модуль.\n"
         "<code>/dc</code> (ссылка на коллекцию в апке) - удалить коллекцию.\n"
@@ -89,14 +88,6 @@ async def help_(message: Message) -> None:
         "<code>/repos</code> - получить список репозиториев.\n"
         "<code>/rates</code> (ссылка на модуль) - получить юзерайди всех кто ставил оценки на модуль.</b>"
     )
-
-
-@router.message(Command("update"))
-async def update(message: Message, ctx: Context) -> None:
-    await ctx.db.execute(
-        "insert into meta (key, value) values ('crawl_now', 1) on conflict (key) do update set value = 1"
-    )
-    await message.reply(emoji(6019175208240289774, "✅"))
 
 
 @router.message(Command("add"))

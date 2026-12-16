@@ -9,7 +9,6 @@ import type {
   CommentPage,
   CommentTarget,
   Comment,
-  Descriptions,
   Developer,
   DeveloperProfile,
   Diff,
@@ -33,16 +32,19 @@ import type {
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string | null;
+  readonly retryAt: number | null;
 
-  constructor(status: number, detail: string | null) {
+  constructor(status: number, detail: string | null, retryAfter?: number) {
     super(`${status} ${detail ?? ""}`.trim());
     this.status = status;
     this.detail = detail;
+    this.retryAt = retryAfter ? Date.now() + retryAfter * 1000 : null;
   }
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; query?: Query };
+type CollectionBody = Pick<Collection, "name" | "description" | "descriptions" | "public" | "avatar"> & { modules: string[] };
 
 const calls = new Map<number, (reply: Reply | null) => void>();
 let sequence = 0;
@@ -79,10 +81,7 @@ function offload(url: string, headers: Record<string, string>): Promise<Reply | 
 async function request<T>(path: string, { method = "GET", body, query }: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", Authorization: `tma ${tg.initData}` };
   const init: RequestInit = { method, headers };
-  if (body instanceof Blob) {
-    headers["Content-Type"] = body.type || "application/octet-stream";
-    init.body = body;
-  } else if (body !== undefined) {
+  if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
   }
@@ -98,7 +97,7 @@ async function request<T>(path: string, { method = "GET", body, query }: Options
       setBan({ reason, at });
       throw new ApiError(reply.status, "banned");
     }
-    throw new ApiError(reply.status, typeof detail === "string" ? detail : null);
+    throw new ApiError(reply.status, typeof detail === "string" ? detail : null, reply.retryAfter);
   }
   return reply.body as T;
 }
@@ -140,14 +139,12 @@ export const api = {
   myCollections: (module?: string) => request<Collection[]>("/me/collections", { query: { module } }),
   collection: (id: string) => request<CollectionDetail>(`/collections/${id}`),
   collectionHistory: (id: string) => request<CollectionEvent[]>(`/collections/${id}/history`),
-  createCollection: (body: { name: string; description: string; descriptions: Descriptions; public: boolean; modules: string[]; avatar: string | null }) =>
+  createCollection: (body: CollectionBody) =>
     request<CollectionDetail>("/collections", { method: "POST", body }),
-  editCollection: (id: string, body: Partial<{ name: string; description: string; descriptions: Descriptions; public: boolean }>) =>
+  editCollection: (id: string, body: Partial<CollectionBody>) =>
     request<CollectionDetail>(`/collections/${id}`, { method: "PATCH", body }),
   deleteCollection: (id: string) => request<null>(`/collections/${id}`, { method: "DELETE" }),
   collect: (id: string, module: string, add: boolean) =>
     request<null>(`/collections/${id}/modules/${module}`, { method: add ? "PUT" : "DELETE" }),
   rateCollection: (id: string, value: Vote | null) => vote(`/collections/${id}/rating`, value),
-  setAvatar: (id: string, file: Blob) => request<CollectionDetail>(`/collections/${id}/avatar`, { method: "PUT", body: file }),
-  removeAvatar: (id: string) => request<CollectionDetail>(`/collections/${id}/avatar`, { method: "DELETE" }),
 };

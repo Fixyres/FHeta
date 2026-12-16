@@ -3,10 +3,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
 import { duration, tween, useSlide } from "@/lib/motion";
+import { useRateLimit } from "@/lib/rateLimit";
 import { authorName } from "@/screens/module/comments/CommentThread";
 import type { CommentsState } from "@/screens/module/comments/useComments";
 import { Glass } from "@/ui/Glass";
 import { Pressable } from "@/ui/Pressable";
+import { WaitNotice } from "@/ui/WaitNotice";
 
 const tallest = 124;
 
@@ -19,7 +21,9 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
   const report = useRef(onHeight);
   report.current = onHeight;
   const { replyTo, send } = state;
+  const limit = useRateLimit(send.error);
   const text = body.trim();
+  const disabled = !text || send.isPending || limit.blocked;
 
   useLayoutEffect(() => {
     const node = field.current;
@@ -41,7 +45,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
   }, [replyTo]);
 
   const submit = () => {
-    if (!text || send.isPending) return;
+    if (disabled) return;
     send.mutate({ body: text, parent: replyTo }, { onSuccess: () => setBody("") });
   };
 
@@ -75,6 +79,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
             </motion.div>
           )}
         </AnimatePresence>
+        {limit.message && <WaitNotice message={limit.message} className="px-3 pt-2" />}
         <div className="flex items-end gap-1">
           <textarea
             ref={field}
@@ -93,7 +98,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
           />
           <Pressable
             aria-label={s.comments.send}
-            disabled={!text || send.isPending}
+            disabled={disabled}
             onClick={submit}
             className="mb-1 grid size-9 shrink-0 place-items-center rounded-full bg-accent text-ink transition-opacity duration-200 disabled:opacity-30"
           >

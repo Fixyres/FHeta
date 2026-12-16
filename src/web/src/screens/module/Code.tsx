@@ -150,7 +150,7 @@ const sourceOptions = (id: string, revision?: string) =>
   queryOptions({
     queryKey: ["source", id, revision ?? null],
     queryFn: () => api.source(id, revision),
-    staleTime: 10 * 60_000,
+    staleTime: revision ? 10 * 60_000 : 0,
   });
 
 type File = Pick<ModuleCard, "id" | "name" | "install_url"> & Partial<Pick<ModuleDetail, "path">>;
@@ -186,7 +186,7 @@ const diffOptions = (id: string, revision?: string) =>
       const found = await api.diff(id, revision ? { to_revision: revision } : {});
       return { ...found, lines: found.hunks.flatMap((hunk): Line[] => [{ kind: "hunk", html: hunk.header }, ...hunk.lines]) };
     },
-    staleTime: 10 * 60_000,
+    staleTime: 0,
     retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status < 500),
   });
 
@@ -223,8 +223,6 @@ const Changes = memo(function Changes({ id, revision }: { id: string; revision?:
 });
 
 type Picked = { revision: string; lone: boolean };
-
-const oldest = (index: number, total: number) => index === total - 1 && total < 50;
 
 function RevisionPane({ active, offset, children }: { active: boolean; offset: number; children: ReactNode }) {
   return (
@@ -268,7 +266,7 @@ export function History({ module, active, visible, deep }: { module: ModuleCard;
   useEffect(() => {
     if (!list?.length || !visible) return;
     const skip = deep === "diff" || deep === "code" ? 1 : 0;
-    return idle(() => list.slice(skip, 2).forEach((item, index) => void warm(item.revision, oldest(index + skip, list.length))), 600);
+    return idle(() => list.slice(skip, 2).forEach((item) => void warm(item.revision, !item.has_diff)), 600);
   }, [list, visible, warm, deep]);
 
   const show = (next: Picked) => {
@@ -301,7 +299,7 @@ export function History({ module, active, visible, deep }: { module: ModuleCard;
       ) : (
         <div className="grid grid-cols-1 gap-2">
           {revisions.data.map((item, index) => {
-            const lone = oldest(index, revisions.data.length);
+            const lone = !item.has_diff;
             return (
               <Pressable
                 key={item.revision}

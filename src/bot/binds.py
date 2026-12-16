@@ -11,11 +11,17 @@ from src.bot.context import Context
 from src.bot.texts import emoji, t
 
 
+def _name(value: str | None) -> str:
+    controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+    clean = (value or "").translate(dict.fromkeys(map(ord, controls)))
+    return escape(" ".join(clean.split()) or "user")
+
+
 def _who(person: dict[str, Any]) -> str:
-    text = f'<a href="tg://user?id={person["id"]}">{escape(person["name"] or "user")}</a>'
+    text = f'<a href="tg://user?id={person["id"]}">{_name(person["name"])}</a>'
     if person.get("username"):
         text += f" @{escape(person['username'])}"
-    return text + f" <code>{person['id']}</code>"
+    return text + f" · ID <code>{person['id']}</code>"
 
 
 def _text(review: dict[str, Any]) -> str:
@@ -23,16 +29,16 @@ def _text(review: dict[str, Any]) -> str:
     owner = target["owner"]
     lines = [
         f"{emoji(6021452855167164269, '⛓️')} <b>Привязка репозитория</b>",
-        f"{emoji(6024039683904772353, '👤')} {_who(user)}"
+        f"{emoji(6024039683904772353, '👤')} <b>Пользователь</b> · {_who(user)}"
         + (f" {emoji(6028583295447472629, '🛑')} <b>забанен</b>" if user["banned"] else ""),
-        f'{emoji(6024106569430472546, "📦")} <a href="{target["url"]}">{escape(target["repo"])}</a>',
-        f"{emoji(5807928135139728476, '🌐')} "
-        + (
-            f"{emoji(6019175208240289774, '✅')} в краулере"
+        f"{emoji(6024106569430472546, '📦')} <b>Репозиторий</b> · "
+        f'<a href="{escape(target["url"])}">{escape(target["repo"])}</a>',
+        (
+            f"{emoji(6019175208240289774, '✅')} В краулере"
             if target["known"]
-            else f"{emoji(5807692706507399432, '❌')} нет в краулере"
+            else f"{emoji(5807692706507399432, '❌')} Нет в краулере"
         )
-        + f", модулей: <code>{target['module_count']}</code>",
+        + f" · Модулей в FHeta <code>{target['module_count']}</code>",
         f"{emoji(6028342760099026706, '⚪️')} Ни за кем не закреплён"
         if not owner
         else f"{emoji(6019568309417023812, '🔒')} Закреплён за ним"
@@ -49,7 +55,7 @@ def _text(review: dict[str, Any]) -> str:
             f"<code>{len(target['rivals'])}</code>"
         )
     judge = review["decided_by"]
-    by = f' <a href="tg://user?id={judge["id"]}">{escape(judge["name"] or str(judge["id"]))}</a>' if judge else ""
+    by = f' <a href="tg://user?id={judge["id"]}">{_name(judge["name"] or str(judge["id"]))}</a>' if judge else ""
     outcome = {
         "approved": f"{emoji(6019175208240289774, '✅')} <b>Одобрено</b>{by}",
         "rejected": f"{emoji(5807692706507399432, '❌')} <b>Отклонено</b>{by}",

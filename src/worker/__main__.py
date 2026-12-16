@@ -43,8 +43,6 @@ async def run() -> None:
                         await job()
                     except Exception:
                         log.exception("%s failed", name)
-                if await db.execute("delete from meta where key = 'crawl_now'"):
-                    break
                 await asyncio.sleep(settings.worker_tick)
     finally:
         for closer in (crawler.close, handles.close, profiles.close, voyage.close, hinter.close, db.close):

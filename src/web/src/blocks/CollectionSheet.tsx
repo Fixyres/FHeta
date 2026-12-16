@@ -5,10 +5,11 @@ import { useMemo, useRef, useState } from "react";
 import { ModulePicker } from "@/blocks/ModulePicker";
 import { useI18n } from "@/i18n";
 import { type Lang, langs } from "@/i18n/define";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { preload } from "@/lib/images";
 import { duration, spring, tween } from "@/lib/motion";
+import { useRateLimit } from "@/lib/rateLimit";
 import { haptic } from "@/lib/telegram";
 import type { Collection, CollectionDetail, Descriptions, ModuleCard } from "@/lib/types";
 import { Button } from "@/ui/Button";
@@ -21,6 +22,7 @@ import { Knob } from "@/ui/Knob";
 import { Sheet } from "@/ui/Sheet";
 import { Switch } from "@/ui/Switch";
 import { Tick } from "@/ui/Tick";
+import { WaitNotice } from "@/ui/WaitNotice";
 
 type Stage = "details" | "modules";
 
@@ -283,30 +285,21 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
   };
 
   const save = useMutation({
-    mutationFn: async (value: Draft) => {
+    mutationFn: (value: Draft) => {
       const body = {
         name: value.name.trim(),
         description: value.description.trim(),
         public: value.public,
       };
       const descriptions = clean(value.descriptions);
-      if (!collection)
-        return api.createCollection({
-          ...body,
-          descriptions,
-          modules: value.modules.map((module) => module.id),
-          avatar: value.file && value.avatar ? value.avatar.slice(value.avatar.indexOf(",") + 1) : null,
-        });
+      const modules = value.modules.map((module) => module.id);
+      const avatar = value.file && value.avatar ? value.avatar.slice(value.avatar.indexOf(",") + 1) : null;
+      if (!collection) return api.createCollection({ ...body, descriptions, modules, avatar });
       const patch: Parameters<typeof api.editCollection>[1] = Object.fromEntries(Object.entries(body).filter(([key, next]) => collection[key as keyof typeof body] !== next));
       if (JSON.stringify(descriptions) !== JSON.stringify(clean(collection.descriptions))) patch.descriptions = descriptions;
-      if (Object.keys(patch).length) await api.editCollection(collection.id, patch);
-      const before = new Set(collection.modules.map((module) => module.id));
-      const after = new Set(value.modules.map((module) => module.id));
-      for (const module of value.modules) if (!before.has(module.id)) await api.collect(collection.id, module.id, true);
-      for (const module of collection.modules) if (!after.has(module.id)) await api.collect(collection.id, module.id, false);
-      if (value.file) await api.setAvatar(collection.id, value.file);
-      else if (!value.avatar && collection.avatar) await api.removeAvatar(collection.id);
-      return api.collection(collection.id);
+      if (!sameIds(value.modules, collection.modules)) patch.modules = modules;
+      if (value.file || (!value.avatar && collection.avatar)) patch.avatar = avatar;
+      return api.editCollection(collection.id, patch);
     },
     onSuccess: (saved) => {
       haptic("success");
@@ -314,7 +307,8 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
       onClose();
       onSaved?.(saved);
     },
-    onError: () => {
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 429) return;
       if (collection) client.invalidateQueries({ queryKey: ["collection", collection.id] });
     },
   });
@@ -342,7 +336,8 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
     draft.public === collection.public &&
     draft.avatar === collection.avatar &&
     sameIds(draft.modules, collection.modules);
-  const busy = save.isPending || remove.isPending;
+  const limit = useRateLimit(open ? save.error : null);
+  const busy = save.isPending || remove.isPending || limit.blocked;
   const forward = stage === "modules";
 
   const toggle = (module: ModuleCard) =>
@@ -362,9 +357,12 @@ export function CollectionSheet({ open, onClose, collection, modules, start = "d
       tall
       head={<Head title={title} onBack={stage === "modules" && start === "details" ? () => setStage("details") : undefined} />}
       footer={
-        <Button variant="primary" block disabled={!ready || busy || unchanged} onClick={() => save.mutate(draft)}>
-          {save.isPending ? <Loader2 size={20} strokeWidth={2} aria-label={s.common.save} className="animate-spin" /> : collection ? s.common.save : s.common.create}
-        </Button>
+        <>
+          {limit.message && <WaitNotice message={limit.message} className="mb-2" />}
+          <Button variant="primary" block disabled={!ready || busy || unchanged} onClick={() => save.mutate(draft)}>
+            {save.isPending ? <Loader2 size={20} strokeWidth={2} aria-label={s.common.save} className="animate-spin" /> : collection ? s.common.save : s.common.create}
+          </Button>
+        </>
       }
     >
       <AnimatePresence initial={false} custom={forward}>
@@ -428,12 +426,19 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
     onError: (_, { item, add }) =>
       client.setQueryData<Collection[]>(key, (list) => list?.map((entry) => (entry.id === item.id ? { ...entry, has: !add, size: entry.size + (add ? -1 : 1) } : entry))),
   });
+  const limit = useRateLimit(open && !creating ? collect.error : null);
 
   return (
     <>
-      <Sheet open={open && !creating} onClose={onClose} title={s.module.toCollection}>
+      <Sheet
+        open={open && !creating}
+        onClose={onClose}
+        title={s.module.toCollection}
+        footer={limit.message && <WaitNotice message={limit.message} />}
+      >
         <div className="grid grid-cols-1 gap-1">
           <ListRow
+            disabled={limit.blocked}
             onClick={() => setCreating(true)}
             leading={
               <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg surface-ring">
@@ -450,7 +455,7 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
               key={item.id}
               role="checkbox"
               aria-checked={item.has}
-              disabled={collect.isPending && collect.variables?.item.id === item.id}
+              disabled={collect.isPending || limit.blocked}
               onClick={() => collect.mutate({ item, add: !item.has })}
               leading={<Cover src={item.avatar} size={40} />}
               trailing={<Tick on={item.has} />}

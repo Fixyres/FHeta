@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from src.config import Settings, get_settings
 from src.db import Database
+from src.limits import check_bind
 from src.users.service import Users
 
 
@@ -145,13 +146,12 @@ class Bindings:
                     raise BindError("repo_already_yours")
                 return request_view(row)
             cursor = await conn.execute(
-                "select count(*) filter (where created_at > now() - interval '1 hour') hourly, count(*) daily "
-                "from repo_binds where uid = %s and created_at > now() - interval '1 day'",
+                "select statement_timestamp() as at, array_agg(created_at order by created_at desc) as recent "
+                "from repo_binds where uid = %s and created_at > statement_timestamp() - interval '1 day'",
                 (uid,),
             )
-            counts = await cursor.fetchone()
-            if counts["hourly"] >= self.settings.bind_per_hour or counts["daily"] >= self.settings.bind_per_day:
-                raise BindError("bind_rate_limited")
+            history = await cursor.fetchone()
+            check_bind(history["at"], history["recent"] or [], self.settings.bind_per_hour, self.settings.bind_per_day)
             await conn.execute(
                 "update repo_binds set status = 'cancelled', decided_at = now() where uid = %s and status = 'pending'",
                 (uid,),

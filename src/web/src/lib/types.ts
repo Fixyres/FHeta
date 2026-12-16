@@ -53,9 +53,9 @@ export type ModuleDetail = ModuleCard & { repo: string; path: string; revision: 
 
 export type Rating = { likes: number; dislikes: number; my_vote: Vote | null };
 
-export type Revision = { revision: string; created_at: string };
+export type Revision = { revision: string; created_at: string; has_diff: boolean };
 
-export type HighlightedSource = Revision & { lines: string[] };
+export type HighlightedSource = Omit<Revision, "has_diff"> & { lines: string[] };
 
 type DiffLine = { kind: "context" | "added" | "removed"; old: number | null; new: number | null; html: string };
 

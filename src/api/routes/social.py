@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.routes.modules import ModuleId, _module
 from src.api.schemas import Vote, card
+from src.social import InvalidCollectionModules
 
 router = APIRouter(prefix="/v1", tags=["social"])
 
@@ -41,6 +42,8 @@ class CollectionBody(BaseModel):
 
 
 class CollectionEdit(BaseModel):
+    modules: list[Annotated[str, Field(pattern=r"^[a-z2-7]{12}$")]] | None = Field(default=None, max_length=200)
+    avatar: str | None = Field(default=None, max_length=7_000_000)
     name: str | None = Field(default=None, min_length=1, max_length=64)
     description: str | None = Field(default=None, max_length=500)
     descriptions: Descriptions | None = None
@@ -144,6 +147,7 @@ async def add_collection_comment(svc: ServicesDep, user: CurrentUser, cid: Colle
 @router.patch("/comments/{comment_id}")
 async def edit_comment(svc: ServicesDep, user: CurrentUser, comment_id: CommentId, body: CommentEdit) -> dict:
     await _own_comment(svc, user, comment_id, False)
+    _slow(svc, user, "comment")
     await svc.social.edit_comment(comment_id, _text(body.body))
     return await svc.social.comment(comment_id, user["uid"])
 
@@ -220,15 +224,32 @@ async def collection_history(svc: ServicesDep, user: OptionalUser, cid: Collecti
     return await svc.social.history(cid)
 
 
+async def _update(svc: ServicesDep, cid: str, **changes: Any) -> None:
+    try:
+        if not await svc.social.update_collection(cid, **changes):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "collection not found")
+    except InvalidCollectionModules:
+        if "remove" in changes:
+            raise HTTPException(status.HTTP_409_CONFLICT, "collection_needs_module") from None
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid_collection_modules") from None
+
+
 @router.patch("/collections/{cid}")
 async def edit_collection(svc: ServicesDep, user: CurrentUser, cid: CollectionId, body: CollectionEdit) -> dict:
     await _own_collection(svc, user, cid)
-    await svc.social.update_collection(
+    _slow(svc, user, "collection")
+    if body.modules == []:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "collection_needs_module")
+    await _update(
+        svc,
         cid,
-        _text(body.name) if body.name is not None else None,
-        body.description.strip() if body.description is not None else None,
-        _translations(body.descriptions) if body.descriptions is not None else None,
-        body.public,
+        name=_text(body.name) if body.name is not None else None,
+        description=body.description.strip() if body.description is not None else None,
+        descriptions=_translations(body.descriptions) if body.descriptions is not None else None,
+        public=body.public,
+        modules=body.modules,
+        avatar=await _encoded(svc, body.avatar) if body.avatar is not None else None,
+        remove_avatar="avatar" in body.model_fields_set and body.avatar is None,
     )
     return await collection(svc, user, cid)
 
@@ -243,14 +264,15 @@ async def delete_collection(svc: ServicesDep, user: CurrentUser, cid: Collection
 async def add_to_collection(svc: ServicesDep, user: CurrentUser, cid: CollectionId, module_id: ModuleId) -> None:
     await _own_collection(svc, user, cid)
     await _module(svc, module_id)
-    await svc.social.add_item(cid, module_id)
+    _slow(svc, user, "collection")
+    await _update(svc, cid, add=module_id)
 
 
 @router.delete("/collections/{cid}/modules/{module_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_from_collection(svc: ServicesDep, user: CurrentUser, cid: CollectionId, module_id: ModuleId) -> None:
     await _own_collection(svc, user, cid)
-    if not await svc.social.remove_item(cid, module_id):
-        raise HTTPException(status.HTTP_409_CONFLICT, "collection_needs_module")
+    _slow(svc, user, "collection")
+    await _update(svc, cid, remove=module_id)
 
 
 async def _rate_collection(svc: ServicesDep, user: dict[str, Any], cid: str, value: int) -> dict:
@@ -269,15 +291,18 @@ async def set_avatar(svc: ServicesDep, user: CurrentUser, cid: CollectionId, req
         data.extend(chunk)
         if len(data) > svc.settings.avatar_max_bytes:
             raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "avatar_too_large")
-    if not await svc.social.set_avatar(cid, bytes(data)):
+    avatar = await svc.social.encode_avatar(bytes(data))
+    if avatar is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "avatar_invalid")
+    await _update(svc, cid, avatar=avatar)
     return await collection(svc, user, cid)
 
 
 @router.delete("/collections/{cid}/avatar")
 async def remove_avatar(svc: ServicesDep, user: CurrentUser, cid: CollectionId) -> dict:
     await _own_collection(svc, user, cid)
-    await svc.social.remove_avatar(cid)
+    _slow(svc, user, "avatar")
+    await _update(svc, cid, remove_avatar=True)
     return await collection(svc, user, cid)
 
 
