@@ -7,39 +7,31 @@ type Props = ComponentProps<"button">;
 function usePress<T extends HTMLElement>(disabled?: boolean) {
   const running = useRef<Animation | null>(null);
   const pressed = useRef(false);
-  const begin = (target: T) => {
-    if (disabled || pressed.current) return;
-    pressed.current = true;
-    const current = running.current;
-    if (current) {
-      current.playbackRate = 1;
-      current.play();
-      return;
-    }
-    const animation = target.animate([{ scale: "1" }, { scale: String(press.scale) }], {
+  const glide = (target: T, scale: number) => {
+    const from = getComputedStyle(target).scale;
+    running.current?.cancel();
+    const animation = target.animate([{ scale: from === "none" ? "1" : from }, { scale: String(scale) }], {
       duration: prefersReduced() ? 0 : duration.fast * 1000,
       easing,
       fill: "forwards",
     });
+    running.current = animation;
+    if (scale !== 1) return;
     animation.onfinish = () => {
-      if (pressed.current || running.current !== animation) return;
+      if (running.current !== animation) return;
       animation.cancel();
       running.current = null;
     };
-    running.current = animation;
   };
-  const release = () => {
+  const begin = (target: T) => {
+    if (disabled || pressed.current) return;
+    pressed.current = true;
+    glide(target, press.scale);
+  };
+  const release = (target: T) => {
     if (!pressed.current) return;
     pressed.current = false;
-    const animation = running.current;
-    if (!animation) return;
-    if (Number(animation.currentTime ?? 0) <= 0) {
-      animation.cancel();
-      running.current = null;
-      return;
-    }
-    animation.playbackRate = -1;
-    animation.play();
+    if (running.current) glide(target, 1);
   };
   const start = (event: PointerEvent<T>) => {
     if (event.isPrimary && event.button <= 0) begin(event.currentTarget);
@@ -61,15 +53,15 @@ export function Pressable({ className, type = "button", disabled, onPointerDown,
         onPointerDown?.(event);
       }}
       onPointerUp={(event) => {
-        release();
+        release(event.currentTarget);
         onPointerUp?.(event);
       }}
       onPointerCancel={(event) => {
-        release();
+        release(event.currentTarget);
         onPointerCancel?.(event);
       }}
       onPointerLeave={(event) => {
-        release();
+        release(event.currentTarget);
         onPointerLeave?.(event);
       }}
       onKeyDown={(event) => {
@@ -77,11 +69,11 @@ export function Pressable({ className, type = "button", disabled, onPointerDown,
         onKeyDown?.(event);
       }}
       onKeyUp={(event) => {
-        release();
+        release(event.currentTarget);
         onKeyUp?.(event);
       }}
       onBlur={(event) => {
-        release();
+        release(event.currentTarget);
         onBlur?.(event);
       }}
       className={cn("touch-manipulation select-none disabled:opacity-50", className)}
