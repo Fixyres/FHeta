@@ -396,6 +396,7 @@ create index if not exists repo_binds_queue on repo_binds (created_at) where not
 drop view if exists collection_view;
 create view collection_view as
 select c.*, u.name owner_name, u.username owner_username, u.photo owner_photo, b.repo owner_repo,
+    u.banned_at is not null owner_banned,
     (select count(*) from collection_items i join modules m on m.id = i.module_id
      where i.collection_id = c.id and not m.removed) size,
     a.mime avatar_mime, a.etag avatar_etag
@@ -404,7 +405,8 @@ left join repo_binds b on b.uid = c.uid and b.status = 'approved';
 
 drop view if exists comment_view;
 create view comment_view as
-select c.*, u.name author_name, u.username author_username, u.photo author_photo, b.repo author_repo
+select c.*, u.name author_name, u.username author_username, u.photo author_photo, b.repo author_repo,
+    u.banned_at is not null author_banned
 from comments c join users u on u.uid = c.uid
 left join repo_binds b on b.uid = c.uid and b.status = 'approved';
 

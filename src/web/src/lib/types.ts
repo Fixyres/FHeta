@@ -7,7 +7,7 @@ export type Sort = "popular" | "new" | "updated";
 export type Kind = "modules" | "all" | "collections";
 export type Localized = Record<string, string>;
 
-type Person = { name: string | null; username: string | null; photo: string | null };
+type Person = { name: string | null; username: string | null; photo: string | null; banned: boolean };
 
 export type Me = {
   name: string;

@@ -105,7 +105,11 @@ async def help_(message: Message) -> None:
         "<code>/delrepo</code> (owner/name) - удалить репозиторий.\n"
         "<code>/unlink</code> (owner/name) - отвязать репо.\n"
         "<code>/repos</code> - получить список репозиториев.\n"
-        "<code>/rates</code> (ссылка на модуль в апке) - показать ID пользователей, оценивших модуль.</b>"
+        "<code>/rates</code> (ссылка на модуль в апке) - показать ID пользователей, оценивших модуль.\n"
+        "<code>/ban</code> (id) [-del] (причина с новой строки) - забанить, оценки и всё остальное остаются. "
+        "С <code>-del</code> ещё удаляет все его коллекции, модули, реакции, комменты и ответы, уведы и профиль "
+        "в FHeta, без постов в канал.\n"
+        "<code>/unban</code> (id) - разбанить.</b>"
     )
 
 
@@ -224,7 +228,8 @@ async def ban(message: Message, command: CommandObject, ctx: Context) -> None:
         await message.reply(emoji(5807692706507399432, "❌"))
         return
     reason = reason.strip()
-    banned = [uid for uid in ids if await ctx.users.ban(uid, reason or None)]
+    purge = "-del" in head.split()
+    banned = [uid for uid in ids if await ctx.users.ban(uid, reason or None, purge=purge)]
     await message.reply(
         f"{emoji(6019175208240289774, '✅')} <code>{len(banned)}</code>\n"
         f"{emoji(5807692706507399432, '❌')} <code>{len(ids) - len(banned)}</code>\n"

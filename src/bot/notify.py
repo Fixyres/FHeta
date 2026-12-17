@@ -59,9 +59,6 @@ async def _deleted(ctx: Context, row: dict[str, Any], lang: str | None) -> str |
 
 
 async def drain_notifications(ctx: Context, bot: Bot) -> None:
-    await ctx.db.execute(
-        "delete from notifications n using users u where u.uid in (n.uid, n.actor) and u.banned_at is not null"
-    )
     queue = await ctx.db.fetch(
         "select * from notifications where attempts < %s order by created_at limit 50", ctx.settings.post_attempts
     )

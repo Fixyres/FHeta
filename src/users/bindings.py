@@ -206,14 +206,12 @@ class Bindings:
         if not repos:
             return {}
         rows = await self.db.fetch(
-            "select b.repo, u.name, u.username, u.photo from repo_binds b join users u using (uid) "
+            "select b.repo, u.name, u.username, u.photo, u.banned_at is not null banned "
+            "from repo_binds b join users u using (uid) "
             "where b.status = 'approved' and lower(b.repo) = any(%s)",
             list({repo.lower() for repo in repos}),
         )
-        return {
-            r["repo"].lower(): {"name": r["name"], "username": r["username"], "photo": r["photo"], "repo": r["repo"]}
-            for r in rows
-        }
+        return {r["repo"].lower(): {k: r[k] for k in ("name", "username", "photo", "repo", "banned")} for r in rows}
 
     async def attach(self, modules: list[dict[str, Any]]) -> list[dict[str, Any]]:
         found = await self.owners([m["repo"] for m in modules])

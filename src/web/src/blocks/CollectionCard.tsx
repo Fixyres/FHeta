@@ -7,12 +7,14 @@ import { open, prepare } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
 import { Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
+import { BanMark } from "@/ui/BanMark";
 
 export function CollectionCard({ collection, owner = true }: { collection: Collection; owner?: boolean }) {
   const { s, num, ago, lang } = useI18n();
   const about = collection.descriptions[lang] || collection.description;
   const client = useQueryClient();
   const by = owner ? (collection.owner.name ?? (collection.owner.username && `@${collection.owner.username}`)) : ago(collection.updated_at);
+  const banned = owner && collection.owner.banned;
   return (
     <Pressable
       {...intent(() => void prepare(client, { name: "collection", id: collection.id, card: collection }), 90, () => nav.discard({ name: "collection", id: collection.id, card: collection }))}
@@ -25,7 +27,12 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
           <span className="truncate text-body font-semibold">{collection.name}</span>
           {!collection.public && <Lock size={14} strokeWidth={2} aria-label={s.collections.private} className="shrink-0 text-fg-3" />}
         </div>
-        {by && <p className="truncate text-meta text-fg-3">{by}</p>}
+        {by && (
+          <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+            <span className="truncate">{by}</span>
+            {banned && <BanMark />}
+          </p>
+        )}
         {about && <p className="mt-1 clamp-2 text-subhead text-fg-2 wrap-anywhere">{about}</p>}
         <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-4 text-fg-3 tabular-nums">
           {collection.installs !== undefined && (

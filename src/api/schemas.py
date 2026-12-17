@@ -13,6 +13,7 @@ class Owner(BaseModel):
     username: str | None
     photo: str | None
     repo: str
+    banned: bool
 
 
 class Coauthor(BaseModel):

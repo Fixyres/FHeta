@@ -47,6 +47,7 @@ def _author(row: dict[str, Any]) -> dict[str, Any] | None:
         "username": row["author_username"],
         "photo": row["author_photo"],
         "repo": row["author_repo"],
+        "banned": row["author_banned"],
     }
 
 
@@ -297,6 +298,7 @@ class Social:
                 "username": row["owner_username"],
                 "photo": row["owner_photo"],
                 "repo": row["owner_repo"],
+                "banned": row["owner_banned"],
             },
             "updated_at": row["updated_at"],
         }

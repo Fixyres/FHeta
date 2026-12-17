@@ -9,6 +9,7 @@ import type { ModuleCard as Module } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
 import { ModuleIcon } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
+import { BanMark } from "@/ui/BanMark";
 
 export function useByline(module: Module) {
   const { list } = useI18n();
@@ -35,7 +36,12 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
           {module.version && <span className="max-w-[40%] shrink-0 truncate text-meta text-fg-3 tabular-nums">v{module.version}</span>}
           {installed && <Check size={16} strokeWidth={2} role="img" aria-label={s.module.installed} className="shrink-0 self-center text-fg-2" />}
         </div>
-        {author && <p className="truncate text-meta text-fg-3">{author}</p>}
+        {author && (
+          <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+            <span className="truncate">{author}</span>
+            {module.owner?.banned && <BanMark />}
+          </p>
+        )}
         {description && <p className="mt-1 clamp-2 text-subhead text-fg-2 wrap-anywhere">{description}</p>}
         <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-4 text-fg-3 tabular-nums">
           {extra}

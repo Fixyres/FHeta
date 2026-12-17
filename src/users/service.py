@@ -152,7 +152,7 @@ class Users:
     async def set_userbot(self, uid: bytes, prefix: str, bot: str | None) -> None:
         await self.db.execute("update users set userbot_prefix = %s, userbot_bot = %s where uid = %s", prefix, bot, uid)
 
-    async def ban(self, tg_id: int, reason: str | None) -> bool:
+    async def ban(self, tg_id: int, reason: str | None, *, purge: bool = False) -> bool:
         uid = self.keys.user(tg_id)
         sealed = self.vault.seal(reason, f"ban:{uid.hex()}") if reason else None
         async with self.db.tx() as conn:
@@ -161,36 +161,65 @@ class Users:
                 "update users set banned_at = now(), ban_reason = %s where uid = %s and banned_at is null",
                 (sealed, uid),
             )
-            if not cursor.rowcount:
-                return False
-            await conn.execute(
-                "update modules m set likes = m.likes - v.likes, dislikes = m.dislikes - v.dislikes from ("
-                "select module_id, count(*) filter (where value = 1) likes, count(*) filter (where value = -1) dislikes"
-                " from votes where uid = %s group by module_id) v where m.id = v.module_id",
-                (uid,),
-            )
-            await conn.execute(
-                "insert into dirty_votes (module_id) select module_id from votes where uid = %s on conflict do nothing",
-                (uid,),
-            )
-            await conn.execute("delete from votes where uid = %s", (uid,))
-            await conn.execute(
-                "update comments c set likes = c.likes - v.likes, dislikes = c.dislikes - v.dislikes from ("
-                "select comment_id, count(*) filter (where value = 1) likes,"
-                " count(*) filter (where value = -1) dislikes"
-                " from comment_votes where uid = %s group by comment_id) v where c.id = v.comment_id",
-                (uid,),
-            )
-            await conn.execute("delete from comment_votes where uid = %s", (uid,))
-            await conn.execute(
-                "update collections c set likes = c.likes - v.likes, dislikes = c.dislikes - v.dislikes from ("
-                "select collection_id, count(*) filter (where value = 1) likes,"
-                " count(*) filter (where value = -1) dislikes"
-                " from collection_votes where uid = %s group by collection_id) v where c.id = v.collection_id",
-                (uid,),
-            )
-            await conn.execute("delete from collection_votes where uid = %s", (uid,))
-        return True
+            if purge:
+                await self._purge(conn, uid)
+            return bool(cursor.rowcount) or purge
+
+    async def _purge(self, conn: AsyncConnection, uid: bytes) -> None:
+        await conn.execute(
+            "update modules m set likes = m.likes - v.likes, dislikes = m.dislikes - v.dislikes from ("
+            "select module_id, count(*) filter (where value = 1) likes, count(*) filter (where value = -1) dislikes"
+            " from votes where uid = %s group by module_id) v where m.id = v.module_id",
+            (uid,),
+        )
+        await conn.execute(
+            "insert into dirty_votes (module_id) select module_id from votes where uid = %s on conflict do nothing",
+            (uid,),
+        )
+        await conn.execute("delete from votes where uid = %s", (uid,))
+        await conn.execute(
+            "update comments c set likes = c.likes - v.likes, dislikes = c.dislikes - v.dislikes from ("
+            "select comment_id, count(*) filter (where value = 1) likes,"
+            " count(*) filter (where value = -1) dislikes"
+            " from comment_votes where uid = %s group by comment_id) v where c.id = v.comment_id",
+            (uid,),
+        )
+        await conn.execute("delete from comment_votes where uid = %s", (uid,))
+        await conn.execute(
+            "update collections c set likes = c.likes - v.likes, dislikes = c.dislikes - v.dislikes from ("
+            "select collection_id, count(*) filter (where value = 1) likes,"
+            " count(*) filter (where value = -1) dislikes"
+            " from collection_votes where uid = %s group by collection_id) v where c.id = v.collection_id",
+            (uid,),
+        )
+        await conn.execute("delete from collection_votes where uid = %s", (uid,))
+        await conn.execute("update comments set deleted = true, body = '-' where uid = %s and not deleted", (uid,))
+        await conn.execute(
+            "delete from collection_posts where not announced and collection_id in "
+            "(select id from collections where uid = %s)",
+            (uid,),
+        )
+        await conn.execute("delete from collections where uid = %s", (uid,))
+        cursor = await conn.execute(
+            "update repo_binds set status = case status when 'approved' then 'unlinked' else 'cancelled' end, "
+            "ended_at = now() where uid = %s and status in ('approved', 'pending') returning repo, status",
+            (uid,),
+        )
+        repos = [r["repo"].lower() for r in await cursor.fetchall() if r["status"] == "unlinked"]
+        await conn.execute("update repos set enabled = false where lower(name) = any(%s)", (repos,))
+        cursor = await conn.execute(
+            "update modules set removed = true, updated_at = now() where lower(repo) = any(%s) and not removed",
+            (repos,),
+        )
+        if cursor.rowcount:
+            await self.db.bump_catalog(conn)
+        await conn.execute("delete from notifications where %s in (uid, actor)", (uid,))
+        await conn.execute(
+            "update users set name = null, username = null, photo = null, photo_id = null, profile_at = null, "
+            "profile_tried_at = null, platform = null, connected_at = null, userbot_prefix = null, "
+            "userbot_bot = null, token = null, token_hash = null where uid = %s",
+            (uid,),
+        )
 
     async def voters(self, mid: str) -> dict[int, list[int]]:
         rows = await self.db.fetch(

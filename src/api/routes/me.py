@@ -253,6 +253,7 @@ async def developer_profile(
         "username": person["username"],
         "photo": person["photo"],
         "repo": binding["repo"],
+        "banned": person["banned"],
         "modules": [card(m, svc.settings.public_url) for m in await svc.bindings.attach(modules)],
         "collections": [c for c in collections if c["public"] and c["size"]],
     }

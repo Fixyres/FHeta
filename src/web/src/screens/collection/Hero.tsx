@@ -17,6 +17,7 @@ import { Glass } from "@/ui/Glass";
 import { Avatar, Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { VotePair } from "@/ui/VotePair";
+import { BanMark } from "@/ui/BanMark";
 
 function Rate({ collection, ready }: { collection: Collection; ready: boolean }) {
   const { s, num } = useI18n();
@@ -63,6 +64,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
     <>
       <Avatar src={owner.photo} name={by} size={24} />
       <span className="min-w-0 truncate">{by}</span>
+      {owner.banned && <BanMark />}
     </>
   );
   if (!repo && !username) return <p className="flex h-8 min-w-0 items-center gap-2 text-subhead font-medium text-fg-2">{face}</p>;
