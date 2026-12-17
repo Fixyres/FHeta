@@ -37,7 +37,7 @@ class Settings(BaseSettings):
         "base-uri 'none'; form-action 'none'"
     )
     ip_rate_per_minute: int = 1000
-    writes_per_minute: int = 100
+    writes_per_minute: int = 33
     views_per_minute: int = 1
     auth_cache_ttl: float = 60
     auth_cache_size: int = 50_000
@@ -104,22 +104,22 @@ class Settings(BaseSettings):
     moderation_pause: float = 3
     post_attempts: int = 5
     token_message_ttl: float = 5
-    bind_per_hour: int = 3
-    bind_per_day: int = 10
-    bind_pause: int = 1800
+    bind_per_hour: int = 1
+    bind_per_day: int = 3
+    bind_pause: int = 5400
     bind_pause_doublings: int = 4
-    collection_pause: int = 600
+    collection_pause: int = 1800
     collection_pause_doublings: int = 4
-    collection_pause_decay: int = 3600
-    comment_refill: float = 10
-    comment_burst: int = 6
-    comment_dialogue_burst: int = 10
-    comment_dialogue_window: int = 600
-    comment_window: int = 60
+    collection_pause_decay: int = 10800
+    comment_refill: float = 30
+    comment_burst: int = 2
+    comment_dialogue_burst: int = 3
+    comment_dialogue_window: int = 200
+    comment_window: int = 180
     comment_targets: int = 5
     comment_free_edits: int = 2
-    comment_penalties: list[int] = Field(default_factory=lambda: [15, 30, 60, 300, 900, 1800, 3600])
-    comment_penalty_decay: int = 1800
+    comment_penalties: list[int] = Field(default_factory=lambda: [45, 90, 180, 900, 2700, 5400, 10800])
+    comment_penalty_decay: int = 5400
 
     github_token: SecretStr
     github_url: str = "https://github.com"
