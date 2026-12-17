@@ -135,12 +135,16 @@ async def collection_comments(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict:
     await _visible(svc, user, cid)
+    if not await svc.social.public(cid):
+        return {"total": 0, "more": False, "items": []}
     return await svc.social.comments(cid, user["uid"] if user else None, limit, offset)
 
 
 @router.post("/collections/{cid}/comments", status_code=status.HTTP_201_CREATED)
 async def add_collection_comment(svc: ServicesDep, user: CurrentUser, cid: CollectionId, body: CommentBody) -> dict:
     await _visible(svc, user, cid)
+    if not await svc.social.public(cid):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "comments off")
     return await _post(svc, user, body, collection=cid)
 
 

@@ -33,10 +33,11 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   const [tab, setTab] = useState<Pane>("comments");
   const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: "comments", previous: "comments", visited: ["comments"] });
   const reveal = useReveal(`collection-${id}`);
-  const comments = useComments({ kind: "collection", id });
   const query = useQuery(collectionOptions(id));
   const data = query.data;
   const head = data ?? card;
+  const open = head?.public !== false;
+  const comments = useComments({ kind: "collection", id }, open);
   const crawler = useQueryClient();
   useEffect(() => {
     if (data) crawlModules(crawler, data.modules);
@@ -63,7 +64,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   }
 
   return (
-    <Screen footer={<AnimatePresence>{data && tab === "comments" && <Composer key="composer" state={comments} onHeight={spacer.set} />}</AnimatePresence>}>
+    <Screen footer={<AnimatePresence>{data && open && tab === "comments" && <Composer key="composer" state={comments} onHeight={spacer.set} />}</AnimatePresence>}>
       <Hero
         collection={head}
         ids={data?.modules.map((module) => module.id) ?? []}
@@ -97,22 +98,30 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
             />
           ))}
       </div>
-      <Segmented
-        block
-        className="mt-6"
-        value={tab}
-        options={[
-          { value: "comments", label: s.common.comments, icon: MessageCircle },
-          { value: "history", label: s.module.history, icon: Clock },
-        ]}
-        onChange={show}
-      />
-      <Panes
-        order={["comments", "history"]}
-        view={view}
-        content={{ comments: <Comments target={{ kind: "collection", id }} state={comments} spacer={spacer} />, history: <History id={id} /> }}
-        className="mt-4"
-      />
+      {open ? (
+        <>
+          <Segmented
+            block
+            className="mt-6"
+            value={tab}
+            options={[
+              { value: "comments", label: s.common.comments, icon: MessageCircle },
+              { value: "history", label: s.module.history, icon: Clock },
+            ]}
+            onChange={show}
+          />
+          <Panes
+            order={["comments", "history"]}
+            view={view}
+            content={{ comments: <Comments target={{ kind: "collection", id }} state={comments} spacer={spacer} />, history: <History id={id} /> }}
+            className="mt-4"
+          />
+        </>
+      ) : (
+        <div className="mt-6">
+          <History id={id} />
+        </div>
+      )}
       {data?.mine && <CollectionSheet open={editing} onClose={() => setEditing(false)} collection={data} start={start} onDeleted={() => nav.pop()} />}
     </Screen>
   );

@@ -18,7 +18,9 @@ router = Router(name="admin")
 
 
 def _in_admin_chat(message: Message, ctx: Context) -> bool:
-    return message.chat.id == ctx.settings.admin_chat_id
+    return (
+        message.chat.id == ctx.settings.admin_chat_id and bool(message.from_user) and ctx.is_admin(message.from_user.id)
+    )
 
 
 router.message.filter(_in_admin_chat)
@@ -72,7 +74,7 @@ def _ids(value: str) -> list[int]:
 
 @router.callback_query()
 async def moderation(query: CallbackQuery, ctx: Context) -> None:
-    if query.message.chat.id != ctx.settings.admin_chat_id:
+    if query.message.chat.id != ctx.settings.admin_chat_id or not ctx.is_admin(query.from_user.id):
         await query.answer()
         return
     _, item_id, verdict = query.data.split(":")
@@ -220,8 +222,6 @@ async def rates(message: Message, command: CommandObject, ctx: Context) -> None:
 
 @router.message(Command("ban"))
 async def ban(message: Message, command: CommandObject, ctx: Context) -> None:
-    if not ctx.is_admin(message.from_user.id):
-        return
     head, _, reason = (command.args or "").partition("\n")
     ids = _ids(head)
     if not ids:
@@ -239,8 +239,6 @@ async def ban(message: Message, command: CommandObject, ctx: Context) -> None:
 
 @router.message(Command("unban"))
 async def unban(message: Message, command: CommandObject, ctx: Context) -> None:
-    if not ctx.is_admin(message.from_user.id):
-        return
     ids = _ids(command.args or "")
     if not ids:
         await message.reply(emoji(5807692706507399432, "❌"))

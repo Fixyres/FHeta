@@ -205,7 +205,8 @@ class Social:
     async def vote_comment(self, comment_id: int, uid: bytes, value: int) -> dict[str, int] | None:
         async with self.db.tx() as conn:
             cursor = await conn.execute(
-                "select id from comments where id = %s and not deleted for update",
+                "select c.id from comments c left join collections k on k.id = c.collection_id "
+                "where c.id = %s and not c.deleted and (c.collection_id is null or k.public) for update of c",
                 (comment_id,),
             )
             if not await cursor.fetchone():
@@ -267,7 +268,7 @@ class Social:
             counts = {
                 r["collection_id"]: r["installs"]
                 for r in await self.db.fetch(
-                    "select collection_id, count(distinct (uid, created_at)) installs from installs "
+                    "select collection_id, count(distinct uid) installs from installs "
                     "where collection_id = any(%s) and status = 'installed' "
                     "and created_at > now() - interval '30 days' group by collection_id",
                     ids,
@@ -355,6 +356,9 @@ class Social:
         return await self.db.fetchval(
             "select exists (select 1 from collections where id = %s and (public or uid = %s))", cid, uid
         )
+
+    async def public(self, cid: str) -> bool:
+        return bool(await self.db.fetchval("select public from collections where id = %s", cid))
 
     async def owner(self, cid: str) -> bytes | None:
         return await self.db.fetchval("select uid from collections where id = %s", cid)
@@ -585,7 +589,7 @@ class Social:
     async def developer(self, repo: str) -> dict[str, Any]:
         modules = await self.db.fetch(
             "select m.*, "
-            "(select count(*) from installs i where i.module_id = m.id and i.status = 'installed' "
+            "(select count(distinct uid) from installs i where i.module_id = m.id and i.status = 'installed' "
             "and i.created_at > now() - interval '30 days') installs "
             "from modules m where not m.removed and lower(m.repo) = lower(%s) order by m.likes desc, m.name",
             repo,
@@ -607,7 +611,7 @@ class Social:
             "b as (select generate_series(date_trunc(unit, now()) - back * step, date_trunc(unit, now()), step) start "
             "from p), "
             "f as (select min(start) since from b), "
-            "i as (select date_trunc(unit, created_at) start, count(*) installs from installs, p, f "
+            "i as (select date_trunc(unit, created_at) start, count(distinct uid) installs from installs, p, f "
             "where module_id = any(ids) and status = 'installed' and created_at >= since group by 1), "
             "v as (select date_trunc(unit, day) start, sum(views) views from module_views, p, f "
             "where module_id = any(ids) and day >= since group by 1), "

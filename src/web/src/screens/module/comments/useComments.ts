@@ -44,7 +44,7 @@ type ReplyStore = ReturnType<typeof createReply>;
 
 export const useReplyTo = (store: ReplyStore) => useSyncExternalStore(store.subscribe, store.get);
 
-export function useComments(target: CommentTarget) {
+export function useComments(target: CommentTarget, enabled = true) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
   const options = commentsOptions(target);
@@ -55,7 +55,7 @@ export function useComments(target: CommentTarget) {
   const [fresh, setFresh] = useState<number | null>(null);
   const [focus, setFocus] = useState(() => startComment(target));
 
-  const query = useInfiniteQuery(options);
+  const query = useInfiniteQuery({ ...options, enabled });
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 
   useEffect(() => {
