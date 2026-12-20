@@ -1019,16 +1019,14 @@ class FHeta(loader.Module):
         return await self.load_source(source, module_id, sha), []
 
     async def trusted(self, module_id: str, sha: str) -> bool:
-        keys = {
-            item.get("admin"): item.get("key")
-            for item in await self.api.call("GET", "signatures/keys") or []
-            if isinstance(item, dict)
+        members = {
+            103303270: "GzhspkHH72Sjf6xzteXyw8AsTdXVxitG5vm55_7KkZo",
         }
         found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha}) or {}
         signed = set()
         for item in found.get("signatures") or []:
             admin = item.get("admin")
-            key = keys.get(admin)
+            key = members.get(admin)
             if not key or admin in signed or item.get("key") != key or not isinstance(item.get("payload"), str):
                 continue
             with contextlib.suppress(ValueError, TypeError):
