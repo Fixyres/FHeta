@@ -31,10 +31,8 @@ import aiohttp
 
 try:
     import telethon
-    from herokutl.tl.functions.contacts import UnblockRequest
 except ImportError:
     import hikkatl as telethon
-    from hikkatl.tl.functions.contacts import UnblockRequest
 
 from .. import loader, utils
 
@@ -147,9 +145,7 @@ class FHetaUI:
         data = modules[index]
         buttons = [
             [
-                {"text": self.main.strings["query"], "switch_inline_query_current_chat": f"fheta {query}"}
-                if self.main.platform() == "hikka"
-                else {"text": self.main.strings["query"], "copy": query},
+                {"text": self.main.strings["query"], "copy": query},
                 {
                     "text": self.main.strings["install"],
                     "callback": self.main.install,
@@ -601,6 +597,13 @@ class FHeta(loader.Module):
             return "ataraxia"
         return "hikka" if __name__.startswith("hikka.") else "heroku"
 
+    def tl(self, client: Any, path: str) -> Any:
+        root = next(
+            (cls.__module__.split(".")[0] for cls in type(client).__mro__ if cls.__name__ == "TelegramClient"),
+            telethon.__name__,
+        )
+        return importlib.import_module(f"{root}.{path}")
+
     async def on_unload(self) -> None:
         if self.inbox_task:
             self.inbox_task.cancel()
@@ -611,9 +614,12 @@ class FHeta(loader.Module):
             self.inline.unregister_bot_update_handler("fheta_chosen")
         if getattr(self, "_chosen_client", None) is not None:
             self._chosen_client.remove_event_handler(self.chosen_raw)
+        if self.platform() == "hikka":
+            handlers = self.inline._dp.chosen_inline_result_handlers.handlers
+            handlers[:] = [item for item in handlers if getattr(item.handler, "__self__", None) is not self]
 
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
-        await client(UnblockRequest("@FHeta_app"))
+        await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
         await utils.dnd(client, "@FHeta_app", archive=True)
         self.userbot = self.get("userbot") or uuid.uuid4().hex
         self.set("userbot", self.userbot)
@@ -621,16 +627,19 @@ class FHeta(loader.Module):
         self.ui = FHetaUI(self)
         await self.request_join("NFHeta_Updates", f"{self.ui.emoji('channel')} {self.strings['channel']}")
         if hasattr(self.inline, "register_bot_update_handler"):
+            update = self.tl(client, "tl.types").UpdateBotInlineSend
 
             async def fheta_chosen(event: Any) -> None:
-                if isinstance(event, telethon.tl.types.UpdateBotInlineSend) and getattr(event, "id", "").startswith(
-                    "fh_"
-                ):
+                if isinstance(event, update) and getattr(event, "id", "").startswith("fh_"):
                     await self.chosen(event)
 
             self.inline.register_bot_update_handler("fheta_chosen", "chosen_inline_result", fheta_chosen)
         else:
             self.watch()
+        if self.platform() == "hikka":
+            self.inline._dp.chosen_inline_result_handlers.register(
+                self.chosen, [lambda result: str(result.result_id).startswith("fh_")], index=0
+            )
         self.token = self.get("token")
         if not self.token or await self.api.call("GET", "me", retry=False) is None:
             await self.refresh_token()
@@ -770,8 +779,12 @@ class FHeta(loader.Module):
         before = self.get_logs()
         old = {id(mod) for mod in self.allmodules.modules}
         status = await self.lookup("loader").download_and_install(url)
-        if status == 1 or self.platform() == "hikka" and any(
-            id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in self.allmodules.modules
+        if (
+            status == 1
+            or self.platform() == "hikka"
+            and any(
+                id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in self.allmodules.modules
+            )
         ):
             return "success"
         logs = self.get_logs()[len(before) :].lower()
@@ -789,11 +802,82 @@ class FHeta(loader.Module):
         banner = data.get("banner")
         return f'<a href="{banner}">&#8204;</a>' + text if banner and banner not in text else text
 
+    def markup(self, buttons: list[list[dict[str, Any]]]) -> Any:
+        if self.platform() != "hikka":
+            return self.inline.generate_markup(buttons)
+        built = self.inline.generate_markup(self.plain(buttons)).to_python()
+        for row_index, row in enumerate(buttons):
+            for index, button in enumerate(row):
+                if "copy" in button:
+                    built["inline_keyboard"][row_index][index] = {
+                        "text": button["text"],
+                        "copy_text": {"text": button["copy"]},
+                    }
+        return built
+
+    def plain(self, buttons: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+        return [
+            [{"text": button["text"], "data": "fheta"} if "copy" in button else button for button in row]
+            for row in buttons
+        ]
+
+    def client_html(self, text: str) -> str:
+        if self.platform() != "hikka":
+            return text
+        return re.sub(r'<tg-emoji emoji-id="(\d+)">(.*?)</tg-emoji>', r"<emoji document_id=\1>\2</emoji>", text)
+
+    def remember(self, entry: dict[str, Any]) -> str:
+        key = uuid.uuid4().hex[:8]
+        while len(self.cache) >= 100:
+            self.cache.pop(next(iter(self.cache)))
+        self.cache[key] = entry
+        return key
+
+    async def stub(self, event: Any, result: dict[str, str]) -> dict[str, str] | None:
+        if self.platform() != "hikka":
+            return result
+        await event.answer(
+            [
+                {
+                    "type": "article",
+                    "id": f"fh_{self.remember({'text': result['message']})}_0",
+                    "title": result["title"],
+                    "description": result["description"],
+                    "thumbnail_url": result["thumb"],
+                    "input_message_content": {"message_text": result["message"], "parse_mode": "HTML"},
+                    "reply_markup": {"inline_keyboard": [[{"text": "🪐", "callback_data": "fheta"}]]},
+                }
+            ],
+            cache_time=0,
+        )
+        return None
+
     async def edit(
         self, target: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None = None
     ) -> None:
         if self.platform() == "hikka":
-            await target.edit(text, reply_markup=buttons, disable_web_page_preview=banner is None)
+            inline_id = getattr(target, "inline_message_id", None)
+            message = getattr(target, "message", None)
+            session = await self.api.connect()
+            with contextlib.suppress(asyncio.TimeoutError, aiohttp.ClientError):
+                async with session.post(
+                    f"https://api.telegram.org/bot{self.inline._token}/editMessageText",
+                    json={
+                        **(
+                            {"inline_message_id": inline_id}
+                            if inline_id
+                            else {"chat_id": message.chat.id, "message_id": message.message_id}
+                        ),
+                        "text": text,
+                        "parse_mode": "HTML",
+                        "reply_markup": self.markup(buttons) if buttons else {"inline_keyboard": []},
+                        "link_preview_options": {"url": banner, "show_above_text": True}
+                        if banner
+                        else {"is_disabled": True},
+                    },
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as response:
+                    await response.read()
             return
         if not hasattr(self.inline.bot, "edit_message"):
             await target.edit(
@@ -814,16 +898,20 @@ class FHeta(loader.Module):
         )
 
     async def chosen(self, event: Any) -> None:
-        parts = getattr(event, "id", "").split("_")
+        parts = str(getattr(event, "result_id", None) or getattr(event, "id", "")).split("_")
         if len(parts) != 3 or parts[1] not in self.cache:
             return
         saved, index = self.cache[parts[1]], int(parts[2])
+        if "text" in saved:
+            return await self.edit(event, saved["text"], [])
         if index >= len(saved["mods"]):
             return
         data = saved["mods"][index]
         text = self.banner(self.ui.format(data), data)
-        buttons = self.inline.generate_markup(self.ui.buttons(0, [data], saved["query"]))
         banner = data.get("banner")
+        if self.platform() == "hikka":
+            return await self.edit(event, text, self.ui.buttons(0, [data], saved["query"]), banner)
+        buttons = self.inline.generate_markup(self.ui.buttons(0, [data], saved["query"]))
         if not hasattr(self.inline.bot, "edit_message"):
             await self.inline.bot.edit_message_text(
                 text,
@@ -849,7 +937,10 @@ class FHeta(loader.Module):
             return
         if getattr(self, "_chosen_client", None) is not None:
             self._chosen_client.remove_event_handler(self.chosen_raw)
-        client.add_event_handler(self.chosen_raw, telethon.events.Raw(types=telethon.tl.types.UpdateBotInlineSend))
+        client.add_event_handler(
+            self.chosen_raw,
+            self.tl(client, "events").Raw(types=self.tl(client, "tl.types").UpdateBotInlineSend),
+        )
         self._chosen_client = client
 
     async def chosen_raw(self, event: Any) -> None:
@@ -960,31 +1051,37 @@ class FHeta(loader.Module):
         """(query) - search modules and collections."""
         query = event.args
         if not query:
-            return {
-                "title": self.strings["prompt"],
-                "description": self.strings["hint"],
-                "message": f"{self.ui.emoji('error')} <b>{self.strings['noquery'].format(prefix=f'<code>@{self.inline.bot_username} ')}</code></b>",
-                "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/magnifying_glass.png",
-            }
+            return await self.stub(
+                event,
+                {
+                    "title": self.strings["prompt"],
+                    "description": self.strings["hint"],
+                    "message": f"{self.ui.emoji('error')} <b>{self.strings['noquery'].format(prefix=f'<code>@{self.inline.bot_username} ')}</code></b>",
+                    "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/magnifying_glass.png",
+                },
+            )
         if len(query) > 168:
-            return {
-                "title": self.strings["toolong"],
-                "description": self.strings["retry"],
-                "message": f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>",
-                "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
-            }
+            return await self.stub(
+                event,
+                {
+                    "title": self.strings["toolong"],
+                    "description": self.strings["retry"],
+                    "message": f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>",
+                    "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
+                },
+            )
         modules = await self.search(query)
         if not modules:
-            return {
-                "title": self.strings["retry"],
-                "description": self.strings["hint"],
-                "message": f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>",
-                "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
-            }
-        key = uuid.uuid4().hex[:8]
-        while len(self.cache) >= 100:
-            self.cache.pop(next(iter(self.cache)))
-        self.cache[key] = {"query": query, "mods": modules[:50]}
+            return await self.stub(
+                event,
+                {
+                    "title": self.strings["retry"],
+                    "description": self.strings["hint"],
+                    "message": f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>",
+                    "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
+                },
+            )
+        key = self.remember({"query": query, "mods": modules[:50]})
         results = []
         for index, data in enumerate(modules[:50]):
             description = self.ui.text(data.get("description"))
@@ -1012,7 +1109,7 @@ class FHeta(loader.Module):
                             if banner
                             else {"is_disabled": True},
                         },
-                        "reply_markup": self.inline.generate_markup(self.ui.buttons(0, [data], query)),
+                        "reply_markup": self.markup(self.ui.buttons(0, [data], query)),
                     }
                 )
                 continue
@@ -1044,24 +1141,37 @@ class FHeta(loader.Module):
         if not query:
             return await utils.answer(
                 message,
-                f"{self.ui.emoji('error')} <b>{self.strings['noquery'].format(prefix=f'<code>{self.get_prefix()}')}</code></b>",
+                self.client_html(
+                    f"{self.ui.emoji('error')} <b>{self.strings['noquery'].format(prefix=f'<code>{self.get_prefix()}')}</code></b>"
+                ),
             )
         if len(query) > 168:
-            return await utils.answer(message, f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>")
+            return await utils.answer(
+                message, self.client_html(f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>")
+            )
         message = await utils.answer(
             message,
-            f"{self.ui.emoji('search')} <b>{self.strings['search'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>",
+            self.client_html(
+                f"{self.ui.emoji('search')} <b>{self.strings['search'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>"
+            ),
         )
         modules = await self.search(query)
         if not modules:
             return await utils.answer(
                 message,
-                f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>",
+                self.client_html(
+                    f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=f'<code>{utils.escape_html(query)}</code>')}</b>"
+                ),
             )
         data = modules[0]
         buttons = self.ui.buttons(0, modules, query)
         text = self.banner(self.ui.format(data), data)
-        form = await self.inline.form(text, message, reply_markup=buttons, silent=True)
-        if data.get("banner") and form:
+        form = await self.inline.form(
+            text,
+            message,
+            reply_markup=self.plain(buttons) if self.platform() == "hikka" else buttons,
+            silent=True,
+        )
+        if form and (data.get("banner") or self.platform() == "hikka"):
             await asyncio.sleep(0.4)
-            await self.edit(form, text, buttons, data["banner"])
+            await self.edit(form, text, buttons, data.get("banner"))
