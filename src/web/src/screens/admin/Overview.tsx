@@ -42,11 +42,7 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
     { label: s.admin.countReviews, value: data.reviews, pane: "reviews" },
     { label: s.admin.countBinds, value: data.binds, pane: "binds" },
     { label: s.admin.countModules, value: data.modules },
-    { label: s.admin.countUsers, value: data.users },
-    { label: s.admin.countUserbots, value: data.userbots },
     { label: s.admin.countBanned, value: data.banned, pane: "users" },
-    { label: s.admin.countInstalls, value: data.installs },
-    { label: s.admin.countInstalls30, value: data.installs_30d },
     { label: s.admin.likes, value: data.votes },
     { label: s.admin.comments, value: data.comments },
     { label: s.admin.collections, value: data.collections },
@@ -85,7 +81,6 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
             );
           })}
         </div>
-        <p className="px-4 py-3 text-meta text-fg-2">{s.admin.quorum(data.needed, data.blocking)}</p>
         {mine && !mine.key && (
           <p className="flex items-start gap-2 px-4 py-3 text-meta text-warn">
             <KeyRound size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
@@ -101,7 +96,7 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
         >
           <span className="flex shrink-0 -space-x-2">
             {data.team.slice(0, 5).map((member) => (
-              <Avatar key={member.id} src={member.photo} name={who(member)} size={24} className="ring-2 ring-surface" />
+              <Avatar key={member.id} src={member.photo} name={who(member)} size={24} className="ring-2 ring-card" />
             ))}
           </span>
           <span className="min-w-0 flex-1">

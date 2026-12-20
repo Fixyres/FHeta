@@ -55,9 +55,9 @@ def _render(
     )
     fingerprint = f"<code>{escape(str(d.get('fingerprint', '-')))}</code>"
     review = f"admin_review_{d['review']}" if d.get("review") else None
+    label = "log_note" if entry["action"] in ("review_signed", "review_accepted", "bind_approved") else "log_reason"
     reason = (
-        f"\n{emoji(6021773809483258483, '📤')} {t('log_reason', lang)} "
-        f"<blockquote expandable>{escape(d['reason'])}</blockquote>"
+        f"\n{emoji(6021773809483258483, '📤')} <b>{t(label, lang)}:</b> {escape(d['reason'])}"
         if d.get("reason")
         else ""
     )
@@ -71,6 +71,7 @@ def _render(
         "comment": comment,
         "fingerprint": fingerprint,
         "purge": t("log_purge", lang) if d.get("purge") else "",
+        "count": d.get("count", 0),
     }
     lines = {
         "review_new": (6024106569430472546, "📦", review),
@@ -97,6 +98,7 @@ def _render(
         "bind_rejected": (5807692706507399432, "❌", "admin_binds"),
         "key_registered": (6019568309417023812, "🔑", "admin_log"),
         "key_revoked": (6019102674832595118, "⚠️", "admin_log"),
+        "revisions_signed": (6019175208240289774, "✅", "admin_log"),
     }
     if entry["action"] in lines:
         icon, fallback, start = lines[entry["action"]]

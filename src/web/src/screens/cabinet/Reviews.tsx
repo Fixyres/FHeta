@@ -24,7 +24,7 @@ export function ReviewCard({ review }: { review: Review }) {
       <p className="mt-2 text-subhead font-medium wrap-anywhere">{review.author ? s.cabinet.by(name, review.author) : name}</p>
       {review.reason && (
         <div className="mt-2 rounded-sm bg-surface-2 px-3 py-2 text-subhead text-fg-2 wrap-anywhere whitespace-pre-line">
-          <span className="font-medium text-fg">{s.cabinet.reason}</span> {review.reason}
+          <span className="font-semibold text-fg">{review.status === "accepted" ? s.cabinet.note : s.cabinet.reason}:</span> {review.reason}
         </div>
       )}
     </>

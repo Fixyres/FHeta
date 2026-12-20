@@ -66,6 +66,7 @@ function plan(entry: LogEntry, self: number | undefined, panes: boolean) {
       return panes ? result("binds", [whom, repo]) : result(whom?.target ?? null, [repo]);
     case "key_registered":
     case "key_revoked":
+    case "revisions_signed":
       return result(actor, []);
     default:
       return result(review ?? whom?.target ?? null, [repo]);
@@ -116,7 +117,7 @@ const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
         <p className="mt-0.5 truncate text-footnote text-fg-3 tabular-nums">{meta}</p>
         {details.reason && (
           <p className="mt-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere whitespace-pre-line">
-            <span className="font-medium text-fg">{s.admin.reason}</span> {details.reason}
+            <span className="font-semibold text-fg">{["review_signed", "review_accepted", "bind_approved"].includes(entry.action) ? s.admin.note : s.admin.reason}:</span> {details.reason}
           </p>
         )}
         {details.body && <p className="mt-2 clamp-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere">{details.body}</p>}
@@ -158,13 +159,19 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
   }, [scroller, active]);
 
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries]);
+  const estimateSize = useCallback(
+    (index: number) => {
+      const entry = entries[index]!;
+      return 72 + (entry.details.reason ? 44 : 0) + (entry.details.body ? 44 : 0) + (plan(entry, self, Boolean(onPane)).extras.length ? 36 : 0);
+    },
+    [entries, self, onPane],
+  );
   const rows = useVirtualizer({
     count: entries.length,
-    enabled: active,
     getScrollElement: () => root,
     initialRect: { width: window.innerWidth, height: window.innerHeight },
     getItemKey,
-    estimateSize: () => 72,
+    estimateSize,
     scrollMargin: margin,
     overscan: 6,
   });
@@ -174,7 +181,7 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
       {rows.getVirtualItems().map(({ key, index, start }) => (
         <div
           key={key}
-          ref={rows.measureElement}
+          ref={active ? rows.measureElement : undefined}
           data-index={index}
           className={cn("absolute inset-x-0 top-0", index > 0 && "border-t border-hair")}
           style={{ transform: `translateY(${start - margin}px)` }}

@@ -221,15 +221,6 @@ async def signatures(
     }
 
 
-@router.get("/signatures/legacy", response_class=PlainTextResponse)
-async def legacy(svc: ServicesDep) -> PlainTextResponse:
-    return PlainTextResponse(
-        await svc.admin.legacy(),
-        media_type="text/plain; charset=utf-8",
-        headers={"Cache-Control": "public, max-age=3600"},
-    )
-
-
 @router.get("/signatures/keys")
 async def keys(svc: ServicesDep) -> list[dict]:
     return [

@@ -31,10 +31,10 @@ function plain(html: string) {
   return template.content.textContent ?? "";
 }
 
-function save(url: URL, name: string, text: () => string, type: string) {
+export function save(name: string, text: () => string, type: string, url?: URL) {
   haptic("light");
-  url.searchParams.set("download", "true");
-  if (url.protocol === "https:" && tg.downloadFile && tg.isVersionAtLeast("8.0")) {
+  url?.searchParams.set("download", "true");
+  if (url?.protocol === "https:" && tg.downloadFile && tg.isVersionAtLeast("8.0")) {
     tg.downloadFile({ url: url.href, file_name: name }, (accepted) => accepted && haptic("success"));
     return;
   }
@@ -197,7 +197,7 @@ const Source = memo(function Source({ module, revision: wanted }: { module: File
   const download = () => {
     const url = new URL(module.install_url, location.href);
     url.searchParams.set("revision", revision);
-    save(url, name, text, "text/x-python");
+    save(name, text, "text/x-python", url);
   };
   return (
     <>
@@ -236,7 +236,7 @@ const Changes = memo(function Changes({ id, revision }: { id: string; revision?:
     const url = new URL(`${import.meta.env.VITE_API_BASE}/modules/${id}/diff/raw`, location.href);
     url.searchParams.set("from_revision", from);
     url.searchParams.set("to_revision", to);
-    save(url, `${short(from)}-${short(to)}.diff`, text, "text/x-diff");
+    save(`${short(from)}-${short(to)}.diff`, text, "text/x-diff", url);
   };
   return (
     <>

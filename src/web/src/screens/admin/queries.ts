@@ -14,7 +14,7 @@ export const bindsOptions = (state: State) => queryOptions({ queryKey: ["admin",
 
 export const reposOptions = () => queryOptions({ queryKey: ["admin", "repos"], queryFn: admin.repos });
 
-export const userOptions = (id: number) => queryOptions({ queryKey: ["admin", "user", String(id)], queryFn: () => admin.user(String(id)) });
+export const userOptions = (query: number | string) => queryOptions({ queryKey: ["admin", "user", String(query)], queryFn: () => admin.user(String(query)) });
 
 export const bansOptions = () => queryOptions({ queryKey: ["admin", "bans"], queryFn: admin.bans });
 

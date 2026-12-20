@@ -290,16 +290,16 @@ class FHeta(loader.Module):
         "doctheme": "Theme for emojis.",
         "channel": "This is the channel with all updates in FHeta!",
         "install_via_fheta": "Enable Install via FHeta?",
-        "unsigned": "✘ Module is not signed by FHeta moderators or was tampered with, installation blocked!",
         "sign_votes": "Signed {accepts} of {needed}, rejected {rejects} of {blocking}",
         "sign_accept": "Sign",
         "sign_reject": "Reject",
         "sign_reason": "Why you reject it",
-        "sign_note": "Reason, can be empty",
+        "sign_note": "Comment, can be empty",
         "sign_app": "Open in app",
         "sign_signed": "You signed {name}",
         "sign_rejected": "You rejected {name}",
-        "sign_yours": "Your reason",
+        "sign_yours": "Comment",
+        "sign_cause": "Reason",
         "sign_mismatch": "Hash does not match the server, do not sign and tell the other admins",
         "sign_failed": "Signature not accepted ({error})",
         "sign_decided": "The review is already closed",
@@ -342,16 +342,16 @@ class FHeta(loader.Module):
         "doctheme": "Тема для эмодзи.",
         "channel": "Это канал со всеми обновлениями в FHeta!",
         "install_via_fheta": "Включить Install via FHeta?",
-        "unsigned": "✘ Модуль не подписан модераторами FHeta или подменён, установка заблокирована!",
         "sign_votes": "Подписали {accepts} из {needed}, отклонили {rejects} из {blocking}",
         "sign_accept": "Подписать",
         "sign_reject": "Отклонить",
         "sign_reason": "Почему отклоняешь",
-        "sign_note": "Причина, можно пусто",
+        "sign_note": "Комментарий, можно пусто",
         "sign_app": "Открыть в апке",
         "sign_signed": "Ты подписал {name}",
         "sign_rejected": "Ты отклонил {name}",
-        "sign_yours": "Твоя причина",
+        "sign_yours": "Комментарий",
+        "sign_cause": "Причина",
         "sign_mismatch": "Хеш не совпал с сервером, не подписывай и напиши остальным админам",
         "sign_failed": "Подпись не принята ({error})",
         "sign_decided": "Проверка уже закрыта",
@@ -394,16 +394,16 @@ class FHeta(loader.Module):
         "doctheme": "Тема для емодзі.",
         "channel": "Це канал з усіма оновленнями в FHeta!",
         "install_via_fheta": "Увімкнути Install via FHeta?",
-        "unsigned": "✘ Модуль не підписаний модераторами FHeta або підмінений, встановлення заблоковано!",
         "sign_votes": "Підписали {accepts} з {needed}, відхилили {rejects} з {blocking}",
         "sign_accept": "Підписати",
         "sign_reject": "Відхилити",
         "sign_reason": "Чому відхиляєш",
-        "sign_note": "Причина, можна порожньо",
+        "sign_note": "Коментар, можна порожньо",
         "sign_app": "Відкрити в апці",
         "sign_signed": "Ти підписав {name}",
         "sign_rejected": "Ти відхилив {name}",
-        "sign_yours": "Твоя причина",
+        "sign_yours": "Коментар",
+        "sign_cause": "Причина",
         "sign_mismatch": "Хеш не збігся з сервером, не підписуй і напиши іншим адмінам",
         "sign_failed": "Підпис не прийнято ({error})",
         "sign_decided": "Перевірку вже закрито",
@@ -446,16 +446,16 @@ class FHeta(loader.Module):
         "doctheme": "Эмодзилер үшін тақырып.",
         "channel": "Бұл FHeta-дағы барлық жаңартулары бар арна!",
         "install_via_fheta": "Install via FHeta қосу керек пе?",
-        "unsigned": "✘ Модульге FHeta модераторлары қол қоймаған немесе ол өзгертілген, орнату бұғатталды!",
         "sign_votes": "Қол қойды {accepts}/{needed}, қабылдамады {rejects}/{blocking}",
         "sign_accept": "Қол қою",
         "sign_reject": "Қабылдамау",
         "sign_reason": "Неге қабылдамайсың",
-        "sign_note": "Себеп, бос болуы мүмкін",
+        "sign_note": "Пікір, бос болуы мүмкін",
         "sign_app": "Қолданбада ашу",
         "sign_signed": "Сен {name} модуліне қол қойдың",
         "sign_rejected": "Сен {name} модулін қабылдамадың",
-        "sign_yours": "Сенің себебің",
+        "sign_yours": "Пікір",
+        "sign_cause": "Себеп",
         "sign_mismatch": "Хеш сервермен сәйкес келмеді, қол қойма және басқа админдерге жаз",
         "sign_failed": "Қол қабылданбады ({error})",
         "sign_decided": "Тексеру жабылып қойған",
@@ -498,16 +498,16 @@ class FHeta(loader.Module):
         "doctheme": "Emojilar uchun mavзу.",
         "channel": "Bu FHeta-dagi barcha yangilanishlari bo'lgan kanal!",
         "install_via_fheta": "Install via FHeta yoqilsinmi?",
-        "unsigned": "✘ Modul FHeta moderatorlari tomonidan imzolanmagan yoki o'zgartirilgan, o'rnatish bloklandi!",
         "sign_votes": "Imzoladi {accepts}/{needed}, rad etdi {rejects}/{blocking}",
         "sign_accept": "Imzolash",
         "sign_reject": "Rad etish",
         "sign_reason": "Nega rad etyapsan",
-        "sign_note": "Sabab, bo'sh bo'lishi mumkin",
+        "sign_note": "Izoh, bo'sh bo'lishi mumkin",
         "sign_app": "Ilovada ochish",
         "sign_signed": "{name} ni imzolading",
         "sign_rejected": "{name} ni rad etding",
-        "sign_yours": "Sababing",
+        "sign_yours": "Izoh",
+        "sign_cause": "Sabab",
         "sign_mismatch": "Xesh server bilan mos kelmadi, imzolama va boshqa adminlarga yoz",
         "sign_failed": "Imzo qabul qilinmadi ({error})",
         "sign_decided": "Tekshiruv allaqachon yopilgan",
@@ -550,16 +550,16 @@ class FHeta(loader.Module):
         "doctheme": "Thème pour les emojis.",
         "channel": "Voici le canal avec toutes les mises à jour dans FHeta!",
         "install_via_fheta": "Activer Install via FHeta ?",
-        "unsigned": "✘ Le module n'est pas signé par les modérateurs FHeta ou a été modifié, installation bloquée !",
         "sign_votes": "Signé {accepts} sur {needed}, refusé {rejects} sur {blocking}",
         "sign_accept": "Signer",
         "sign_reject": "Refuser",
         "sign_reason": "Pourquoi tu refuses",
-        "sign_note": "Raison, peut être vide",
+        "sign_note": "Commentaire, peut être vide",
         "sign_app": "Ouvrir dans l'app",
         "sign_signed": "Tu as signé {name}",
         "sign_rejected": "Tu as refusé {name}",
-        "sign_yours": "Ta raison",
+        "sign_yours": "Commentaire",
+        "sign_cause": "Raison",
         "sign_mismatch": "Le hash ne correspond pas au serveur, ne signe pas et préviens les autres admins",
         "sign_failed": "Signature refusée ({error})",
         "sign_decided": "La vérification est déjà close",
@@ -602,16 +602,16 @@ class FHeta(loader.Module):
         "doctheme": "Theма für эмодзи.",
         "channel": "Dies ist der Kanal mit allen Updates in FHeta!",
         "install_via_fheta": "Install via FHeta aktivieren?",
-        "unsigned": "✘ Das Modul ist nicht von FHeta Moderatoren signiert oder wurde verändert, Installation blockiert!",
         "sign_votes": "Signiert {accepts} von {needed}, abgelehnt {rejects} von {blocking}",
         "sign_accept": "Signieren",
         "sign_reject": "Ablehnen",
         "sign_reason": "Warum du ablehnst",
-        "sign_note": "Grund, darf leer sein",
+        "sign_note": "Kommentar, darf leer sein",
         "sign_app": "In der App öffnen",
         "sign_signed": "Du hast {name} signiert",
         "sign_rejected": "Du hast {name} abgelehnt",
-        "sign_yours": "Dein Grund",
+        "sign_yours": "Kommentar",
+        "sign_cause": "Grund",
         "sign_mismatch": "Der Hash stimmt nicht mit dem Server überein, nicht signieren und den anderen Admins melden",
         "sign_failed": "Signatur nicht angenommen ({error})",
         "sign_decided": "Die Prüfung ist schon geschlossen",
@@ -654,16 +654,16 @@ class FHeta(loader.Module):
         "doctheme": "絵文字のテーマ。",
         "channel": "これはFHetaのすべての更新を含むチャンネルです！",
         "install_via_fheta": "Install via FHetaを有効にしますか？",
-        "unsigned": "✘ モジュールはFHetaモデレーターに署名されていないか改ざんされています。インストールはブロックされました！",
         "sign_votes": "署名 {accepts}/{needed}、却下 {rejects}/{blocking}",
         "sign_accept": "署名",
         "sign_reject": "却下",
         "sign_reason": "却下する理由",
-        "sign_note": "理由（空でも可）",
+        "sign_note": "コメント（空でも可）",
         "sign_app": "アプリで開く",
         "sign_signed": "{name} に署名しました",
         "sign_rejected": "{name} を却下しました",
-        "sign_yours": "あなたの理由",
+        "sign_yours": "コメント",
+        "sign_cause": "理由",
         "sign_mismatch": "ハッシュがサーバーと一致しません。署名せず他の管理者に知らせてください",
         "sign_failed": "署名は受理されませんでした（{error}）",
         "sign_decided": "この審査はすでに終了しています",
@@ -739,10 +739,10 @@ class FHeta(loader.Module):
         self.synced_modules: list[dict[str, str | None]] | None = None
         self.inbox_task: asyncio.Task | None = None
         self.sign_task: asyncio.Task | None = None
+        self.ballots: dict[str, dict[str, Any]] = {}
         self.signer = FHetaSign()
         self.admin = False
         self.key_ok = False
-        self.legacy_text: str | None = None
         self.installing: set[str] = set()
         self.token_lock = asyncio.Lock()
         self.load_lock = asyncio.Lock()
@@ -1007,55 +1007,46 @@ class FHeta(loader.Module):
                 return "requirements", deps[:50]
             return "error", []
 
-    def trust(self) -> dict[str, Any]:
-        return {"needed": 6, "keys": {}, "legacy": "4ecc19f5b08aa419c15e3d1c2085160acbf68bac244afa6015b310795a98aa0e"}
-
     async def fetch(self, module_id: str, revision: str | None = None) -> tuple[str, list[str]]:
-        trust = self.trust()
-        if not trust["keys"]:
-            return await self.load(
-                f"https://api.fixyres.com/v1/modules/{module_id}/source" + (f"?revision={revision}" if revision else "")
-            )
         status, source = await self.api.send(
             "GET", f"modules/{module_id}/source", params={"revision": revision} if revision else {}, raw=True
         )
         if status != 200 or not isinstance(source, str):
             return "error", []
         sha = hashlib.sha256(source.encode()).hexdigest()
-        if revision and sha != revision or not await self.trusted(module_id, sha, trust):
+        if revision and sha != revision or not await self.trusted(module_id, sha):
             return "unsigned", []
         return await self.load_source(source, module_id, sha), []
 
-    async def trusted(self, module_id: str, sha: str, trust: dict[str, Any]) -> bool:
+    async def trusted(self, module_id: str, sha: str) -> bool:
+        keys = {
+            item.get("admin"): item.get("key")
+            for item in await self.api.call("GET", "signatures/keys") or []
+            if isinstance(item, dict)
+        }
         found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha}) or {}
         signed = set()
-        for admin, key in trust["keys"].items():
-            for item in found.get("signatures") or []:
-                if item.get("key") != key or not isinstance(item.get("payload"), str):
-                    continue
-                with contextlib.suppress(ValueError, TypeError):
-                    data = json.loads(item["payload"])
-                    if (
-                        isinstance(data, dict)
-                        and data.get("v") == 1
-                        and data.get("module") == module_id
-                        and data.get("sha256") == sha
-                        and data.get("verdict") == "accept"
-                        and self.signer.verify(
-                            self.signer.decode(key),
-                            b"FHeta-sign-v1\n" + item["payload"].encode(),
-                            self.signer.decode(str(item.get("signature"))),
-                        )
-                    ):
-                        signed.add(admin)
-                        break
-        if len(signed) >= trust["needed"]:
-            return True
-        if self.legacy_text is None:
-            status, text = await self.api.send("GET", "signatures/legacy", raw=True, timeout=30)
-            if status == 200 and isinstance(text, str) and hashlib.sha256(text.encode()).hexdigest() == trust["legacy"]:
-                self.legacy_text = text
-        return f"{module_id}:{sha}\n" in (self.legacy_text or "")
+        for item in found.get("signatures") or []:
+            admin = item.get("admin")
+            key = keys.get(admin)
+            if not key or admin in signed or item.get("key") != key or not isinstance(item.get("payload"), str):
+                continue
+            with contextlib.suppress(ValueError, TypeError):
+                data = json.loads(item["payload"])
+                if (
+                    isinstance(data, dict)
+                    and data.get("v") == 1
+                    and data.get("module") == module_id
+                    and data.get("sha256") == sha
+                    and data.get("verdict") == "accept"
+                    and self.signer.verify(
+                        self.signer.decode(key),
+                        b"FHeta-sign-v1\n" + item["payload"].encode(),
+                        self.signer.decode(str(item.get("signature"))),
+                    )
+                ):
+                    signed.add(admin)
+        return len(signed) >= 6
 
     async def load_source(self, source: str, module_id: str, sha: str) -> str:
         old = {id(mod) for mod in self.allmodules.modules}
@@ -1175,7 +1166,15 @@ class FHeta(loader.Module):
     def styled(self, buttons: list[list[dict[str, Any]]]) -> dict[str, Any] | None:
         try:
             ready = self.inline.generate_markup(
-                [[{key: value for key, value in button.items() if key not in ("icon", "style")} for button in row] for row in buttons]
+                [
+                    [
+                        {"text": button["text"], "data": "fheta"}
+                        if "switch" in button
+                        else {key: value for key, value in button.items() if key not in ("icon", "style")}
+                        for button in row
+                    ]
+                    for row in buttons
+                ]
             )
             built = ready.to_python() if hasattr(ready, "to_python") else ready.model_dump(exclude_none=True)
         except Exception:
@@ -1186,6 +1185,9 @@ class FHeta(loader.Module):
                     item["icon_custom_emoji_id"] = button["icon"]
                 if "style" in button:
                     item["style"] = button["style"]
+                if "switch" in button:
+                    item.pop("callback_data", None)
+                    item["switch_inline_query_current_chat"] = button["switch"]
         return built
 
     async def bot_api(self, method: str, body: dict[str, Any]) -> Any:
@@ -1222,12 +1224,20 @@ class FHeta(loader.Module):
         state["form"] = await self.inline.form(
             text,
             self.inline.bot_id,
-            reply_markup=[
-                [{key: value for key, value in button.items() if key not in ("icon", "style")} for button in row]
-                for row in buttons
-            ],
+            reply_markup=self.bare(buttons),
             force_me=True,
         )
+
+    def bare(self, buttons: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+        return [
+            [
+                {"text": button["text"], "switch_inline_query_current_chat": button["switch"]}
+                if "switch" in button
+                else {key: value for key, value in button.items() if key not in ("icon", "style")}
+                for button in row
+            ]
+            for row in buttons
+        ]
 
     def app_button(self, review: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -1248,6 +1258,10 @@ class FHeta(loader.Module):
                 state, f"{text}\n\n{self.ui.emoji('warn')} <b>{self.strings['sign_mismatch']}</b>", [[self.app_button(review)]]
             )
             return
+        key = uuid.uuid4().hex[:12]
+        while len(self.ballots) >= 50:
+            self.ballots.pop(next(iter(self.ballots)))
+        self.ballots[key] = state
         await self.post(
             state,
             text,
@@ -1257,33 +1271,92 @@ class FHeta(loader.Module):
                         "text": self.strings["sign_accept"],
                         "icon": "6019175208240289774",
                         "style": "success",
-                        "input": self.strings["sign_note"],
-                        "handler": self.comment,
-                        "args": (state,),
+                        "switch": f"fheta sign {key} ",
                     },
                     {
                         "text": self.strings["sign_reject"],
                         "icon": "5807692706507399432",
                         "style": "danger",
-                        "input": self.strings["sign_reason"],
-                        "handler": self.reject,
-                        "args": (state,),
+                        "switch": f"fheta reject {key} ",
                     },
                 ],
                 [self.app_button(review)],
             ],
         )
 
-    async def comment(self, call: Any, query: str, state: dict[str, Any]) -> None:
-        await self.vote(call, state, "accept", query.strip()[:500] or None)
+    def caller(self, event: Any) -> int | None:
+        for item in (event, getattr(event, "inline_query", None), getattr(event, "query", None)):
+            user = getattr(item, "from_user", None)
+            if user is not None:
+                return getattr(user, "id", None)
+            if isinstance(getattr(item, "user_id", None), int):
+                return item.user_id
+        return None
 
-    async def reject(self, call: Any, query: str, state: dict[str, Any]) -> None:
-        if not query.strip():
-            await self.answer(call, self.strings["sign_empty"], True)
+    async def ballot(self, event: Any, query: str) -> Any:
+        parts = query.split(maxsplit=2)
+        if len(parts) < 2 or parts[0] not in ("sign", "reject") or parts[1] not in self.ballots:
+            return None
+        if self.caller(event) not in (None, self.tg_id):
+            return None
+        reason = parts[2].strip()[:500] if len(parts) == 3 else ""
+        if parts[0] == "reject" and not reason:
+            return await self.stub(
+                event,
+                {
+                    "title": self.strings["sign_reason"],
+                    "description": self.strings["sign_empty"],
+                    "message": f"{self.ui.emoji('warn')} <b>{self.strings['sign_empty']}</b>",
+                    "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
+                },
+            )
+        key = self.remember({"ballot": parts[1], "verdict": "accept" if parts[0] == "sign" else "reject", "reason": reason})
+        title = self.strings["sign_accept" if parts[0] == "sign" else "sign_reject"]
+        description = reason or self.strings["sign_note"]
+        if hasattr(event, "builder"):
+            await event.answer(
+                [
+                    await event.builder.article(
+                        id=f"fh_{key}_0", title=utils.escape_html(title), description=utils.escape_html(description), text="🪐"
+                    )
+                ],
+                cache_time=0,
+            )
+            return None
+        self.watch()
+        await event.answer(
+            [
+                {
+                    "type": "article",
+                    "id": f"fh_{key}_0",
+                    "title": title,
+                    "description": description,
+                    "input_message_content": {"message_text": "🪐", "parse_mode": "HTML"},
+                    "reply_markup": {"inline_keyboard": [[{"text": "🪐", "callback_data": "fheta"}]]},
+                }
+            ],
+            cache_time=0,
+        )
+        return None
+
+    async def cast(self, event: Any, saved: dict[str, Any]) -> None:
+        if self.caller(event) not in (None, self.tg_id):
             return
-        await self.vote(call, state, "reject", query.strip()[:500])
+        state = self.ballots.get(saved["ballot"])
+        if not state:
+            return
+        text, done = await self.vote(state, saved["verdict"], saved["reason"] or None)
+        await self.put(event, text, self.bare([[self.app_button(state["review"])]]), state["review"].get("banner"))
+        if not done:
+            return
+        self.ballots.pop(saved["ballot"], None)
+        if state.get("sent"):
+            await self.bot_api("deleteMessage", state["sent"])
+        elif state.get("form"):
+            with contextlib.suppress(Exception):
+                await state["form"].delete()
 
-    async def vote(self, call: Any, state: dict[str, Any], verdict: str, reason: str | None = None) -> None:
+    async def vote(self, state: dict[str, Any], verdict: str, reason: str | None) -> tuple[str, bool]:
         review = state["review"]
         payload = json.dumps(
             {
@@ -1311,9 +1384,7 @@ class FHeta(loader.Module):
                 "already_signed": self.strings["sign_twice"],
                 "reason_required": self.strings["sign_empty"],
             }.get(error) or self.strings["sign_failed"].format(error=utils.escape_html(error))
-            await self.answer(call, text, True)
-            await self.bot_api("sendMessage", {"chat_id": self.tg_id, "text": f"{self.ui.emoji('error')} <b>{text}</b>", "parse_mode": "HTML"})
-            return
+            return f"{self.ui.emoji('error')} <b>{text}</b>", error == "already_signed"
         review = {**review, **{key: body[key] for key in ("accepts", "needed", "rejects", "blocking", "votes") if key in body}}
         icon = (
             '<tg-emoji emoji-id="6019175208240289774">✅</tg-emoji>'
@@ -1322,17 +1393,32 @@ class FHeta(loader.Module):
         )
         text = f"{icon} <b>{self.strings['sign_signed' if verdict == 'accept' else 'sign_rejected'].format(name=self.name(review))}</b>"
         if reason:
-            text += (
-                f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours']}</b>\n"
-                f"<blockquote>{utils.escape_html(reason)}</blockquote>"
-            )
-        text += self.tally(review)
-        await self.answer(call)
-        if state.get("sent"):
-            await self.post(state, text, [[self.app_button(review)]])
+            text += f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours' if verdict == 'accept' else 'sign_cause']}:</b> {utils.escape_html(reason)}"
+        return text + self.tally(review), True
+
+    async def put(self, event: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None) -> None:
+        if self.platform() == "hikka":
+            await self.edit(event, text, buttons, banner)
             return
-        with contextlib.suppress(Exception):
-            await (state.get("form") or call).edit(text, reply_markup=[[{key: value for key, value in self.app_button(review).items() if key != "icon"}]])
+        markup = self.inline.generate_markup(buttons)
+        if not hasattr(self.inline.bot, "edit_message"):
+            await self.inline.bot.edit_message_text(
+                text,
+                inline_message_id=base64.urlsafe_b64encode(bytes(event.msg_id)[4:]).decode().rstrip("="),
+                parse_mode="HTML",
+                reply_markup=markup,
+                link_preview_options={"url": banner, "show_above_text": True} if banner else {"is_disabled": True},
+            )
+            return
+        await self.inline.bot.edit_message(
+            event.msg_id,
+            None,
+            text,
+            parse_mode="HTML",
+            buttons=markup,
+            link_preview=banner is not None,
+            invert_media=banner is not None,
+        )
 
     async def answer(self, callback: Any, text: str | None = None, alert: bool = False) -> None:
         if hasattr(callback, "answer"):
@@ -1443,34 +1529,14 @@ class FHeta(loader.Module):
         if len(parts) != 3 or parts[1] not in self.cache:
             return
         saved, index = self.cache[parts[1]], int(parts[2])
+        if "ballot" in saved:
+            return await self.cast(event, saved)
         if "text" in saved:
             return await self.edit(event, saved["text"], [])
         if index >= len(saved["mods"]):
             return
         data = saved["mods"][index]
-        text = self.banner(self.ui.format(data), data)
-        banner = data.get("banner")
-        if self.platform() == "hikka":
-            return await self.edit(event, text, self.ui.buttons(0, [data], saved["query"]), banner)
-        buttons = self.inline.generate_markup(self.ui.buttons(0, [data], saved["query"]))
-        if not hasattr(self.inline.bot, "edit_message"):
-            await self.inline.bot.edit_message_text(
-                text,
-                inline_message_id=base64.urlsafe_b64encode(bytes(event.msg_id)[4:]).decode().rstrip("="),
-                parse_mode="HTML",
-                reply_markup=buttons,
-                link_preview_options={"url": banner, "show_above_text": True} if banner else {"is_disabled": True},
-            )
-            return
-        await self.inline.bot.edit_message(
-            event.msg_id,
-            None,
-            text,
-            parse_mode="HTML",
-            buttons=buttons,
-            link_preview=banner is not None,
-            invert_media=banner is not None,
-        )
+        await self.put(event, self.banner(self.ui.format(data), data), self.ui.buttons(0, [data], saved["query"]), data.get("banner"))
 
     def watch(self) -> None:
         client = getattr(self.inline, "_bot_client", None)
@@ -1544,6 +1610,8 @@ class FHeta(loader.Module):
             result, _ = await self.fetch(data["id"])
             if result == "success":
                 await self.api.call("POST", "me/installs", json={"module_id": data["id"], "done": True})
+            if result == "unsigned":
+                return await self.answer(callback)
             return await self.answer(callback, self.strings[{"requirements": "dependency"}.get(result, result)], True)
         if data["id"] in self.installing:
             return await self.answer(callback)
@@ -1591,6 +1659,8 @@ class FHeta(loader.Module):
     async def fheta(self, event: loader.InlineCall) -> dict[str, str] | None:
         """(query) - search modules and collections."""
         query = event.args
+        if query.startswith(("sign ", "reject ")) and self.ballots:
+            return await self.ballot(event, query)
         if not query:
             return await self.stub(
                 event,

@@ -10,7 +10,6 @@ import type {
   Collection,
   CollectionDetail,
   CollectionEvent,
-  CollectionStats,
   CommentPage,
   CommentTarget,
   Comment,
@@ -24,7 +23,6 @@ import type {
   MyBind,
   ModuleCard,
   ModuleDetail,
-  ModuleStats,
   Period,
   Platform,
   Rating,
@@ -37,6 +35,7 @@ import type {
   Thread,
   UserInfo,
   Vote,
+  Voters,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -190,9 +189,8 @@ export const admin = {
   addRepo: (repo: string) => request<null>("/admin/repos", { method: "POST", body: { repo } }),
   disableRepo: (repo: string) => request<null>(`/admin/repos/${repoPath(repo)}`, { method: "DELETE" }),
   unlinkRepo: (repo: string) => request<null>(`/admin/repos/${repoPath(repo)}/binding`, { method: "DELETE" }),
-  queue: (url: string) => request<AdminReview>("/admin/modules", { method: "POST", body: { url } }),
   deleteModule: (id: string) => request<null>(`/admin/modules/${id}`, { method: "DELETE" }),
-  moduleStats: (id: string) => request<ModuleStats>(`/admin/modules/${id}/voters`),
+  moduleStats: (id: string) => request<Voters>(`/admin/modules/${id}/voters`),
   deleteCollection: (id: string) => request<null>(`/admin/collections/${id}`, { method: "DELETE" }),
-  collectionStats: (id: string) => request<CollectionStats>(`/admin/collections/${id}/voters`),
+  collectionStats: (id: string) => request<Voters>(`/admin/collections/${id}/voters`),
 };

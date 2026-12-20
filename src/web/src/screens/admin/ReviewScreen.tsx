@@ -1,24 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUpRight, BadgeCheck, Check, ChevronRight, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpRight, BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { ApiError, admin } from "@/lib/api";
+import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { problem } from "@/lib/problem";
+import { highlightDiff } from "@/lib/python";
 import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminReview } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
 import { Screen } from "@/nav/Screen";
-import { PersonLink, type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link";
+import { type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link";
 import { refresh, reviewOptions, useLive } from "@/screens/admin/queries";
 import { reviewName, tone, useKind } from "@/screens/admin/Reviews";
 import { Tally } from "@/screens/admin/Tally";
-import { tints } from "@/screens/module/Code";
+import { save, tints } from "@/screens/module/Code";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -27,27 +29,29 @@ import { TextArea } from "@/ui/Field";
 import { Pending } from "@/ui/Pending";
 import { Section } from "@/ui/Section";
 
-const Lines = memo(function Lines({ lines, offset }: { lines: string[]; offset: number }) {
+const Lines = memo(function Lines({ lines, paint, offset }: { lines: string[]; paint: (end: number) => string[]; offset: number }) {
+  const html = paint(offset + 48);
   return lines.slice(offset, offset + 48).map((line, index) => {
     const head = line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ");
     const kind = head ? "head" : line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "context";
+    if (kind === "head" || kind === "hunk") {
+      return (
+        <div key={index} className={cn("h-5 px-3 whitespace-pre text-fg-3", kind === "hunk" && "bg-surface-2")}>
+          {line || " "}
+        </div>
+      );
+    }
     return (
-      <div
-        key={index}
-        className={cn(
-          "h-5 px-3 whitespace-pre",
-          kind === "head" && "text-fg-3",
-          kind === "hunk" && "bg-surface-2 text-fg-3",
-          (kind === "added" || kind === "removed" || kind === "context") && [tints[kind], "bg-(--tint) text-fg"],
-        )}
-      >
-        {line || " "}
+      <div key={index} className={cn(tints[kind], "h-5 bg-(--tint) pr-3 whitespace-pre text-fg")}>
+        <span className={cn("inline-block w-6 pl-2 select-none", kind === "added" ? "text-good" : "text-bad")}>{kind === "added" ? "+" : kind === "removed" ? "-" : ""}</span>
+        <span dangerouslySetInnerHTML={{ __html: html[offset + index] || " " }} />
       </div>
     );
   });
 });
 
 function Table({ lines }: { lines: string[] }) {
+  const paint = useMemo(() => highlightDiff(lines), [lines]);
   const scroller = useScroller();
   const frame = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -89,7 +93,7 @@ function Table({ lines }: { lines: string[] }) {
           style={{ height: rows.getTotalSize(), paddingTop: (visible[0]?.start ?? margin) - margin }}
         >
           {visible.map(({ index }) => (
-            <Lines key={index} lines={lines} offset={index * 48} />
+            <Lines key={index} lines={lines} paint={paint} offset={index * 48} />
           ))}
         </div>
       </div>
@@ -97,7 +101,7 @@ function Table({ lines }: { lines: string[] }) {
   );
 }
 
-function Changes({ id, settled }: { id: number; settled: boolean }) {
+function Changes({ id, name, settled }: { id: number; name: string; settled: boolean }) {
   const { s } = useI18n();
   const diff = useQuery({ queryKey: ["admin", "diff", id, settled], queryFn: () => admin.diff(id), staleTime: settled ? 10 * 60_000 : 30_000 });
   if (diff.isPending) return <Pending className="min-h-40" />;
@@ -108,12 +112,17 @@ function Changes({ id, settled }: { id: number; settled: boolean }) {
   const { available, lines, added, removed, truncated } = diff.data;
   if (available === false) return <EmptyState icon={FileX} title={s.admin.noDiff} hint={s.admin.noDiffHint} className="min-h-40 rounded-2xl bg-surface surface-ring" />;
   if (!lines.length) return <EmptyState icon={GitCompare} title={s.admin.noChanges} className="min-h-40" />;
+  const text = () => `${lines.join("\n")}\n`;
   return (
     <>
       <div className="mb-2 flex items-center gap-3 px-1 text-meta tabular-nums">
         <span className="text-good">+{added}</span>
         <span className="text-bad">−{removed}</span>
-        {truncated && <span className="ml-auto min-w-0 truncate text-fg-3">{s.admin.truncated}</span>}
+        <span className="min-w-0 flex-1 truncate text-fg-3">{truncated && s.admin.truncated}</span>
+        <div className="-my-1.5 -mr-2 flex shrink-0">
+          <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyDiff} onClick={() => void copy(text()).then(() => haptic("success"))} />
+          <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={() => save(`${name}.diff`, text, "text/x-diff")} />
+        </div>
       </div>
       <Table lines={lines} />
     </>
@@ -300,7 +309,7 @@ export function ReviewScreen({ id }: { id: number }) {
           )}
           {data.reason && (
             <div className={cn("rounded-sm bg-surface-2 px-3 py-2 text-fg-2 wrap-anywhere whitespace-pre-line", data.decided_by && "mt-3")}>
-              <span className="font-medium text-fg">{s.admin.reason}</span> {data.reason}
+              <span className="font-semibold text-fg">{data.status === "accepted" ? s.admin.note : s.admin.reason}:</span> {data.reason}
             </div>
           )}
         </div>
@@ -326,38 +335,8 @@ export function ReviewScreen({ id }: { id: number }) {
         </div>
       )}
 
-      {data.signed && (
-        <Section title={s.admin.votes} className="mt-6">
-          {data.votes.length ? (
-            <Group>
-              {data.votes.map((vote) => (
-                <PersonLink
-                  key={vote.admin.id}
-                  person={vote.admin}
-                  className="p-3"
-                  trailing={
-                    <span className="flex shrink-0 flex-col items-end gap-1">
-                      <Badge tone={vote.verdict === "accept" ? "good" : "bad"}>{vote.verdict === "accept" ? s.admin.signed : s.admin.rejected}</Badge>
-                      <span className="text-footnote text-fg-3 tabular-nums">{ago(vote.at)}</span>
-                    </span>
-                  }
-                >
-                  {vote.reason && (
-                    <span className="mt-2 ml-13 block rounded-sm bg-surface-2 px-3 py-2 text-subhead text-fg-2 wrap-anywhere whitespace-pre-line">
-                      <span className="font-medium text-fg">{s.admin.reason}</span> {vote.reason}
-                    </span>
-                  )}
-                </PersonLink>
-              ))}
-            </Group>
-          ) : (
-            <EmptyState className="min-h-32 rounded-2xl bg-surface surface-ring" title={s.admin.noVotes} />
-          )}
-        </Section>
-      )}
-
       <Section title={s.admin.changes} className="mt-6">
-        <Changes id={id} settled={data.status === "accepted" || data.status === "rejected"} />
+        <Changes id={id} name={reviewName(data)} settled={data.status === "accepted" || data.status === "rejected"} />
       </Section>
     </Screen>
   );

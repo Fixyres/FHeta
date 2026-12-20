@@ -59,7 +59,7 @@ function Rate({ collection, ready }: { collection: Collection; ready: boolean })
 
 function Owner({ owner }: { owner: Collection["owner"] }) {
   const client = useQueryClient();
-  const by = owner.name ?? (owner.username ? `@${owner.username}` : null);
+  const by = owner.name || (owner.username ? `@${owner.username}` : owner.repo);
   if (!by) return null;
   const { repo, username } = owner;
   const face = (

@@ -6,9 +6,11 @@ import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
-import { crawlModules, profileOptions } from "@/lib/queries";
+import { crawlModules, profileOptions, useMe } from "@/lib/queries";
 import type { CollectionDetail, ModuleCard as Module } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
+import { bindsOptions } from "@/screens/admin/queries";
+import { ProfileBan } from "@/screens/admin/Ban";
 import { type Author, Hero } from "@/screens/developer/Hero";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
@@ -24,6 +26,18 @@ function cached(client: QueryClient, repo: string): Author | undefined {
     if (owner?.repo?.toLowerCase() === repo.toLowerCase()) return { ...owner, repo: owner.repo };
   }
   return undefined;
+}
+
+function Ban({ author }: { author: Author }) {
+  const allowed = useMe((me) => me.admin).data;
+  const repo = author.repo.toLowerCase();
+  const bound = useQuery({
+    ...bindsOptions("decided"),
+    enabled: Boolean(allowed),
+    select: (list) => list.find((bind) => bind.status === "approved" && bind.repo.toLowerCase() === repo)?.user.id,
+  }).data;
+  const query = bound ? String(bound) : author.username;
+  return allowed && query ? <ProfileBan query={query} /> : null;
 }
 
 export function DeveloperScreen({ repo }: { repo: string }) {
@@ -47,6 +61,7 @@ export function DeveloperScreen({ repo }: { repo: string }) {
   return (
     <Screen>
       <Hero author={head} />
+      <Ban author={head} />
       <Section title={s.common.modules} className="mt-6">
         {query.isPending && <Pending />}
         {query.isError && <Failure error={query.error} onRetry={() => query.refetch()} />}

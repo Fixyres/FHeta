@@ -516,8 +516,14 @@ create table if not exists sign_requests (
     primary key (review_id, admin_id)
 );
 
-create table if not exists legacy_revisions (
+create table if not exists revision_signatures (
+    key_id bigint not null references admin_keys (id),
+    admin_id bigint not null,
     module_id text not null,
     sha256 text not null,
-    primary key (module_id, sha256)
+    payload text not null,
+    signature text not null,
+    at timestamptz not null default now(),
+    primary key (key_id, module_id, sha256)
 );
+create index if not exists revision_signatures_by_revision on revision_signatures (module_id, sha256);

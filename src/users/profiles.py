@@ -8,7 +8,7 @@ import httpx
 
 from src.config import Settings
 from src.db import Database
-from src.security import Vault
+from src.security import Keyring, Vault
 
 log = logging.getLogger(__name__)
 
@@ -95,9 +95,11 @@ class Profiles:
             "or profile_tried_at < now() - make_interval(secs => %s) and ("
             "exists (select 1 from comments c where c.uid = u.uid) "
             "or exists (select 1 from collections c where c.uid = u.uid) "
-            "or exists (select 1 from repo_binds b where b.uid = u.uid and b.status = 'approved')) "
+            "or exists (select 1 from repo_binds b where b.uid = u.uid and b.status = 'approved') "
+            "or exists (select 1 from votes v where v.uid = u.uid) or u.uid = any(%s)) "
             "order by profile_tried_at nulls first limit %s",
             self.settings.profiles_recheck,
+            [Keyring(self.settings.token_pepper.get_secret_value()).user(tg) for tg in self.settings.admin_ids],
             self.settings.profiles_batch,
         )
         done = await asyncio.gather(

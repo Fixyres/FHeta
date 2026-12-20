@@ -261,6 +261,16 @@ _T: dict[str, dict[str, str]] = {
         "uz": " ({repo})",
         "kz": " ({repo})",
     },
+    "log_note": {
+        "ua": "Коментар",
+        "ru": "Комментарий",
+        "en": "Comment",
+        "de": "Kommentar",
+        "fr": "Commentaire",
+        "jp": "コメント",
+        "uz": "Izoh",
+        "kz": "Пікір",
+    },
     "log_reason": {
         "ua": "Причина",
         "ru": "Причина",
@@ -530,6 +540,16 @@ _T: dict[str, dict[str, str]] = {
         "jp": "{who} が署名キー {fingerprint} を作成しました",
         "uz": "{who} imzo kaliti {fingerprint} yaratdi",
         "kz": "{who} қолтаңба кілтін {fingerprint} жасады",
+    },
+    "log_revisions_signed": {
+        "ua": "{who} підписав своїм ключем усі модулі, ревізій {count}",
+        "ru": "{who} подписал своим ключом все модули, ревизий {count}",
+        "en": "{who} signed all modules with their key, {count} revisions",
+        "de": "{who} hat alle Module mit seinem Schlüssel signiert, {count} Revisionen",
+        "fr": "{who} a signé tous les modules avec sa clé, {count} révisions",
+        "jp": "{who} が自分のキーで全モジュールに署名しました（{count} リビジョン）",
+        "uz": "{who} o'z kaliti bilan barcha modullarni imzoladi, {count} ta reviziya",
+        "kz": "{who} өз кілтімен барлық модульдерге қол қойды, {count} ревизия",
     },
     "log_key_revoked": {
         "ua": "{who} скинув ключ підпису {fingerprint}",

@@ -162,20 +162,15 @@ class Admin:
     async def summary(self) -> dict[str, Any]:
         row = await self.db.fetchrow(
             "select (select count(*) from modules where not removed) modules, "
-            "(select count(*) from users where token_hash is not null) users, "
             "(select count(*) from users where banned_at is not null) banned, "
             "(select count(*) from moderation where status = 'pending') reviews, "
             "(select count(*) from repo_binds where status = 'pending') binds, "
             "(select count(*) from repos where enabled) repos, "
-            "(select count(*) from userbots) userbots, "
-            "(select count(*) from installs where status = 'installed') installs, "
-            "(select count(*) from installs where status = 'installed' and created_at > now() - interval '30 days') "
-            "installs_30d, "
             "(select count(*) from votes) votes, "
             "(select count(*) from comments where not deleted) comments, "
             "(select count(*) from collections) collections"
         )
-        return row | {"needed": self.needed(), "blocking": self.blocking(), "team": await self.team()}
+        return row | {"team": await self.team()}
 
     async def register_key(self, admin_id: int, public_key: str) -> dict[str, Any]:
         if _key(public_key) is None:
@@ -736,8 +731,10 @@ class Admin:
 
     async def binds(self, status: str, me: int, limit: int, offset: int) -> list[dict[str, Any]]:
         rows = await self.db.fetch(
-            "select id from repo_binds where (case when %s = 'pending' then status = 'pending' "
-            "else status <> 'pending' end) order by case when %s = 'pending' then created_at end, "
+            "select id from repo_binds b where (case when %s = 'pending' then status = 'pending' "
+            "else status <> 'pending' and exists (select 1 from admin_log l where l.action in "
+            "('bind_approved', 'bind_rejected') and l.details->>'bind' = b.id::text) "
+            "end) order by case when %s = 'pending' then created_at end, "
             "coalesce(decided_at, ended_at, created_at) desc limit %s offset %s",
             status,
             status,
@@ -838,7 +835,11 @@ class Admin:
             "select s.admin_id, k.public_key, s.payload, s.signature from signatures s "
             "join moderation m on m.id = s.review_id and m.status = 'accepted' "
             "join admin_keys k on k.id = s.key_id "
-            "where s.module_id = %s and s.sha256 = %s and s.verdict = 'accept' order by s.at",
+            "where s.module_id = %s and s.sha256 = %s and s.verdict = 'accept' "
+            "union all select r.admin_id, k.public_key, r.payload, r.signature from revision_signatures r "
+            "join admin_keys k on k.id = r.key_id where r.module_id = %s and r.sha256 = %s",
+            mid,
+            sha,
             mid,
             sha,
         )
@@ -847,6 +848,64 @@ class Admin:
             for r in rows
         ]
 
-    async def legacy(self) -> str:
-        rows = await self.db.fetch("select module_id, sha256 from legacy_revisions order by module_id, sha256")
-        return "".join(f"{r['module_id']}:{r['sha256']}\n" for r in rows)
+    async def unsigned_revisions(self, admin_id: int, limit: int) -> list[dict[str, Any]]:
+        key = (await self.keys()).get(admin_id)
+        if not key:
+            raise AdminError("no_key")
+        return await self.db.fetch(
+            "select r.module_id, r.sha256 from revisions r where not exists (select 1 from revision_signatures s "
+            "where s.key_id = %s and s.module_id = r.module_id and s.sha256 = r.sha256) "
+            "order by r.module_id, r.sha256 limit %s",
+            key["id"],
+            limit,
+        )
+
+    async def sign_revisions(self, admin_id: int, items: list[dict[str, str]]) -> int:
+        key = (await self.keys()).get(admin_id)
+        if not key:
+            raise AdminError("no_key")
+        checked = []
+        for item in items:
+            try:
+                data = json.loads(item["payload"])
+            except ValueError:
+                raise AdminError("invalid_payload", 422) from None
+            if (
+                not isinstance(data, dict)
+                or set(data) != {"v", "review", "module", "sha256", "verdict", "at"}
+                or data["v"] != 1
+                or data["review"] != 0
+                or data["verdict"] != "accept"
+                or not isinstance(data["module"], str)
+                or not isinstance(data["sha256"], str)
+                or not isinstance(data["at"], int)
+                or abs(time.time() - data["at"]) > 900
+            ):
+                raise AdminError("invalid_payload", 422)
+            if not valid_signature(key["public_key"], item["payload"], item["signature"]):
+                raise AdminError("bad_signature", 422)
+            checked.append((data["module"], data["sha256"], item["payload"], item["signature"]))
+        known = {
+            (r["module_id"], r["sha256"])
+            for r in await self.db.fetch(
+                "select module_id, sha256 from revisions where (module_id, sha256) in "
+                "(select * from unnest(%s::text[], %s::text[]))",
+                [c[0] for c in checked],
+                [c[1] for c in checked],
+            )
+        }
+        done = 0
+        async with self.db.tx() as conn:
+            for module, sha, payload, signature in checked:
+                if (module, sha) not in known:
+                    continue
+                cursor = await conn.execute(
+                    "insert into revision_signatures (key_id, admin_id, module_id, sha256, payload, signature) "
+                    "values (%s, %s, %s, %s, %s, %s) on conflict do nothing returning key_id",
+                    (key["id"], admin_id, module, sha, payload, signature),
+                )
+                done += bool(await cursor.fetchone())
+        return done
+
+    async def signed_all(self, admin_id: int, count: int) -> None:
+        await self.log(admin_id, "revisions_signed", str(count), {"count": count})

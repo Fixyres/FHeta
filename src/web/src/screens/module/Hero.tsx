@@ -3,6 +3,7 @@ import { BadgeCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { useI18n } from "@/i18n";
+import { authors } from "@/lib/authors";
 import { cn } from "@/lib/cn";
 import { imageState, loadImage } from "@/lib/images";
 import { haptic, tg } from "@/lib/telegram";
@@ -54,13 +55,13 @@ function Author({ name, photo, repo, username, banned, admin }: { name: string; 
 }
 
 function Byline({ module }: { module: Shown }) {
-  const owner = module.owner;
-  if (!owner && !module.coauthors.length)
+  const { owner, coauthors } = authors(module);
+  if (!owner && !coauthors.length)
     return module.author ? <p className="truncate text-subhead leading-8 font-medium text-fg-2">{module.author}</p> : null;
   return (
     <div className="-ml-1 flex max-w-full min-w-0 flex-wrap self-start text-subhead font-medium text-fg-2">
       {owner && <Author name={owner.name || (owner.username ? `@${owner.username}` : owner.repo)} photo={owner.photo} repo={owner.repo} banned={owner.banned} admin={owner.admin} />}
-      {module.coauthors.map((item) => (
+      {coauthors.map((item) => (
         <Author key={item.username} name={item.name || `@${item.username}`} photo={item.photo} repo={item.repo} username={item.username} />
       ))}
     </div>

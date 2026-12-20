@@ -16,7 +16,7 @@ import { VotePair } from "@/ui/VotePair";
 import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
-export const authorName = (comment: Comment) => comment.author?.name || (comment.author?.username ? `@${comment.author.username}` : "");
+export const authorName = (comment: Comment) => comment.author?.name || (comment.author?.username ? `@${comment.author.username}` : (comment.author?.repo ?? ""));
 
 export type Shared = {
   fresh: number | null;

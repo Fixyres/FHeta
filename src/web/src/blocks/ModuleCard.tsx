@@ -2,6 +2,7 @@ import { BadgeCheck, Check, ThumbsDown, ThumbsUp } from "lucide-react";
 import { memo, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
+import { authors } from "@/lib/authors";
 import { intent } from "@/lib/intent";
 import { nav } from "@/nav/store";
 import { open, prepare, useMe } from "@/lib/queries";
@@ -14,8 +15,9 @@ import { BanMark } from "@/ui/BanMark";
 
 export function useByline(module: Module) {
   const { list } = useI18n();
-  const names = module.coauthors.map((item) => item.name || `@${item.username}`);
-  return module.owner?.name ? list([module.owner.name, ...names]) : !module.owner && names.length ? list(names) : module.author;
+  const { owner, coauthors } = authors(module);
+  const names = coauthors.map((item) => item.name || `@${item.username}`);
+  return owner?.name ? list([owner.name, ...names]) : !owner && names.length ? list(names) : module.author;
 }
 
 export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: Module; extra?: ReactNode }) {

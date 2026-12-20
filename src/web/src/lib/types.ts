@@ -171,19 +171,13 @@ type Member = Who & { key: string | null; fingerprint: string | null; key_at: st
 
 export type Summary = {
   modules: number;
-  users: number;
   banned: number;
   reviews: number;
   binds: number;
   repos: number;
-  userbots: number;
-  installs: number;
-  installs_30d: number;
   votes: number;
   comments: number;
   collections: number;
-  needed: number;
-  blocking: number;
   team: Member[];
 };
 
@@ -211,7 +205,8 @@ type LogAction =
   | "bind_approved"
   | "bind_rejected"
   | "key_registered"
-  | "key_revoked";
+  | "key_revoked"
+  | "revisions_signed";
 
 type Brief = Pick<Who, "id" | "name" | "username">;
 
@@ -261,7 +256,6 @@ export type AdminReview = {
   rejects: number;
   mine: Verdict | null;
   own: boolean;
-  votes: { admin: Who; verdict: Verdict; reason: string | null; at: string }[];
 };
 
 export type ReviewDiff = { available: boolean; from_revision: string | null; to_revision: string | null; added: number; removed: number; lines: string[]; truncated: boolean };
@@ -280,6 +274,4 @@ export type UserInfo = (Account & { known: true; comments: number; collections: 
 
 export type AdminRepo = { name: string; enabled: boolean; official: boolean; branch: string | null; files: number | null; crawled_at: string | null; modules: number; bound: boolean };
 
-export type ModuleStats = { installs: number; installs_30d: number; views_30d: number; comments: number; installed_now: number; likes: Who[]; dislikes: Who[] };
-
-export type CollectionStats = { installs: number; comments: number; owner: Brief | null; likes: Who[]; dislikes: Who[] };
+export type Voters = { likes: Who[]; dislikes: Who[] };

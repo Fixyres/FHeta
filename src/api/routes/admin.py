@@ -119,6 +119,37 @@ async def sign_inbox(svc: ServicesDep, user: AdminUser) -> list[dict]:
     return await svc.admin.sign_inbox(user["tg_id"])
 
 
+@router.get("/sign/revisions")
+async def unsigned_revisions(
+    svc: ServicesDep, user: AdminUser, limit: Annotated[int, Query(ge=1, le=500)] = 500
+) -> list[dict]:
+    try:
+        return await svc.admin.unsigned_revisions(user["tg_id"], limit)
+    except AdminError as exc:
+        raise _fail(exc) from None
+
+
+class RevisionsBody(BaseModel):
+    items: Annotated[list[SignBody], Field(min_length=1, max_length=500)]
+
+
+@router.post("/sign/revisions")
+async def sign_revisions(svc: ServicesDep, user: AdminUser, body: RevisionsBody) -> dict:
+    try:
+        return {"signed": await svc.admin.sign_revisions(user["tg_id"], [item.model_dump() for item in body.items])}
+    except AdminError as exc:
+        raise _fail(exc) from None
+
+
+class SignedBody(BaseModel):
+    count: Annotated[int, Field(ge=0, le=10**7)]
+
+
+@router.post("/sign/revisions/done", status_code=status.HTTP_204_NO_CONTENT)
+async def signed_all(svc: ServicesDep, user: AdminUser, body: SignedBody) -> None:
+    await svc.admin.signed_all(user["tg_id"], body.count)
+
+
 class KeyBody(BaseModel):
     public_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$")]
 
