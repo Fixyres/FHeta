@@ -2,14 +2,15 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { usePrerender } from "@/nav/prerender";
 import { intent } from "@/lib/intent";
-import { developerIntent, open, prepare, profileOptions, useMe } from "@/lib/queries";
+import { beginOpening, open, prepare, profileOptions, useMe, warmCollection, warmModule } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { Who } from "@/lib/types";
 import type { Route } from "@/nav/routes";
 import { nav } from "@/nav/store";
 import { Person, who } from "@/screens/admin/Person";
-import { reposOptions, reviewOptions, userOptions } from "@/screens/admin/queries";
+import { diffOptions, logOptions, reposOptions, reviewOptions, userOptions } from "@/screens/admin/queries";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 
@@ -40,22 +41,46 @@ function destination(client: QueryClient, target: Target): Route | null {
   }
 }
 
-function warm(client: QueryClient, route: Route) {
-  if (route.name === "module" || route.name === "collection") return void prepare(client, route);
-  if (route.name === "adminUser") void client.prefetchQuery(userOptions(route.id));
-  if (route.name === "review") void client.prefetchQuery(reviewOptions(route.id));
-  if (route.name === "developer") void client.prefetchQuery(profileOptions(route.repo));
-  void nav.prepare(route);
+async function fill(client: QueryClient, route: Route) {
+  if (route.name === "adminUser") {
+    const user = await client.ensureQueryData(userOptions(route.id)).catch(() => null);
+    if (user?.known && user.admin) await client.prefetchInfiniteQuery(logOptions(route.id));
+  }
+  if (route.name === "review") {
+    const review = await client.ensureQueryData(reviewOptions(route.id)).catch(() => null);
+    if (review) await client.prefetchQuery(diffOptions(route.id, review.status === "accepted" || review.status === "rejected"));
+  }
+  if (route.name === "developer") await client.prefetchQuery(profileOptions(route.repo));
+}
+
+async function warm(client: QueryClient, route: Route) {
+  if (route.name === "module" || route.name === "collection") return prepare(client, route);
+  await Promise.all([nav.prepare(route), fill(client, route)]);
+  await new Promise(requestAnimationFrame);
 }
 
 async function go(client: QueryClient, target: Target) {
+  const current = beginOpening();
   if (target.kind === "repo" && target.bound === undefined && bound(client, target.repo) === undefined) {
     await client.ensureQueryData(reposOptions()).catch(() => null);
   }
+  if (!current()) return;
   const route = destination(client, target);
   if (!route) return tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${target.kind === "repo" ? target.repo : ""}`);
   if (route.name === "module" || route.name === "collection") return void open(client, route);
-  nav.push(route);
+  await Promise.race([warm(client, route), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  if (current() && nav.prepared(route)) nav.push(route);
+}
+
+async function resolveProfile(client: QueryClient, query: string | null, repo: string | null): Promise<Route | null> {
+  if (query) {
+    const user = await client.ensureQueryData(userOptions(query)).catch(() => null);
+    if (user?.known) {
+      if (String(user.id) !== query) client.setQueryData(userOptions(user.id).queryKey, user);
+      return { name: "adminUser", id: user.id };
+    }
+  }
+  return repo ? { name: "developer", repo } : null;
 }
 
 export function useBound(repo: string | null) {
@@ -63,14 +88,26 @@ export function useBound(repo: string | null) {
   return useQuery({ ...reposOptions(), enabled: Boolean(name), select: (list) => list.some((item) => item.bound && item.name.toLowerCase() === name) }).data;
 }
 
-export function useTarget(target: Target | null, before?: () => void): Partial<ReturnType<typeof intent>> & { onClick?: () => void } {
+export function useTarget(target: Target | null, before?: () => void) {
   const client = useQueryClient();
-  if (!target) return {};
+  const ref = usePrerender(target ? JSON.stringify(target) : "", async () => {
+    if (!target) return null;
+    if (target.kind === "repo" && target.bound === undefined && bound(client, target.repo) === undefined) {
+      await client.ensureQueryData(reposOptions()).catch(() => null);
+    }
+    const route = destination(client, target);
+    if (route?.name === "module") await warmModule(client, route.id);
+    else if (route?.name === "collection") await warmCollection(client, route.id);
+    else if (route) await fill(client, route);
+    return route;
+  });
+  if (!target) return { onClick: undefined };
   return {
+    ref,
     ...intent(
       () => {
         const route = destination(client, target);
-        if (route) warm(client, route);
+        if (route) void warm(client, route);
       },
       90,
       () => {
@@ -89,29 +126,26 @@ export function useTarget(target: Target | null, before?: () => void): Partial<R
 export function useProfile(repo: string | null | undefined, username: string | null | undefined) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
-  const query = repo ?? username;
-  const fallback = () => {
-    if (repo) nav.push({ name: "developer", repo });
-    else if (username) tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
-  };
-  if (!admin || !query) {
-    return {
-      ...developerIntent(client, repo),
-      onClick: () => {
-        haptic("light");
-        fallback();
-      },
-    };
-  }
+  const query = admin ? repo ?? username ?? null : null;
+  const ref = usePrerender(query || repo ? JSON.stringify([query, repo]) : "", async () => {
+    const route = await resolveProfile(client, query, repo ?? null);
+    if (route) await fill(client, route);
+    return route;
+  });
   return {
-    ...intent(() => void client.prefetchQuery(userOptions(query)), 90),
-    onClick: () => {
+    ref,
+    ...intent(() => {
+      if (query) void client.prefetchQuery(userOptions(query));
+      else if (repo) void client.prefetchQuery(profileOptions(repo));
+    }),
+    onClick: async () => {
       haptic("light");
-      void client.fetchQuery(userOptions(query)).then((user) => {
-        if (!user.known) return fallback();
-        client.setQueryData(userOptions(user.id).queryKey, user);
-        nav.push({ name: "adminUser", id: user.id });
-      }, fallback);
+      const current = beginOpening();
+      const route = await resolveProfile(client, query, repo ?? null);
+      if (!current()) return;
+      if (route?.name === "adminUser") return go(client, { kind: "user", id: route.id });
+      if (repo) return go(client, { kind: "repo", repo, bound: true });
+      if (username) tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
     },
   };
 }

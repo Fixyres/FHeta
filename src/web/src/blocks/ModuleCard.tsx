@@ -4,8 +4,9 @@ import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { authors } from "@/lib/authors";
 import { intent } from "@/lib/intent";
+import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
-import { open, prepare, useMe } from "@/lib/queries";
+import { open, prepare, warmModule, useMe } from "@/lib/queries";
 import type { ModuleCard as Module } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
 import { ModuleIcon } from "@/ui/Img";
@@ -26,8 +27,13 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
   const author = useByline(module);
   const installed = useMe((me) => me.installed.includes(module.id)).data;
   const client = useQueryClient();
+  const ref = usePrerender(module.id, async () => {
+    await warmModule(client, module.id);
+    return { name: "module", id: module.id, card: module };
+  });
   return (
     <Pressable
+      ref={ref}
       {...intent(() => void prepare(client, { name: "module", id: module.id, card: module }), 90, () => nav.discard({ name: "module", id: module.id, card: module }))}
       onClick={() => void open(client, { name: "module", id: module.id, card: module })}
       className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"

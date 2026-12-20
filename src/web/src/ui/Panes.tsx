@@ -6,9 +6,9 @@ import { duration, eased } from "@/lib/motion";
 import { useScroller } from "@/nav/layer";
 import { Slide } from "@/ui/Slide";
 
-type Props<T extends string> = { order: T[]; view: { pane: T; previous: T; visited: T[] }; content: Record<T, ReactNode>; className?: string };
+type Props<T extends string> = { order: T[]; animateResize?: boolean; view: { pane: T; previous: T; visited: T[] }; content: Record<T, ReactNode>; className?: string };
 
-export function Panes<T extends string>({ order, view, content, className }: Props<T>) {
+export function Panes<T extends string>({ order, view, content, className, animateResize }: Props<T>) {
   const box = useRef<HTMLDivElement>(null);
   const panes = useRef(new Map<T, HTMLDivElement>());
   const shown = useRef(0);
@@ -43,7 +43,7 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
       target = to;
       node.style.height = `${from}px`;
       const top = outer?.scrollTop ?? 0;
-      const end = outer && to < from ? Math.min(top, outer.scrollHeight - outer.clientHeight - (from - to)) : top;
+      const end = outer && to < from ? Math.max(0, Math.min(top, outer.scrollHeight - outer.clientHeight - (from - to))) : top;
       const begin = performance.now();
       const span = duration.slow * 1000;
       const tick = (now: number) => {
@@ -61,7 +61,7 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
     glide(pane.offsetHeight);
     const observer = new ResizeObserver(([entry]) => {
       const to = entry?.borderBoxSize[0]?.blockSize ?? pane.offsetHeight;
-      if (frame) glide(to);
+      if (frame || (animateResize && Math.abs(shown.current - to) >= 80)) glide(to);
       else shown.current = to;
     });
     observer.observe(pane);
@@ -73,13 +73,13 @@ export function Panes<T extends string>({ order, view, content, className }: Pro
       outer?.removeEventListener("touchstart", release);
       outer?.removeEventListener("wheel", release);
     };
-  }, [view.pane, still, scroller]);
+  }, [view.pane, still, scroller, animateResize]);
 
   const place = (pane: T) => order.indexOf(pane);
   const side = (pane: T, from: T) => Math.sign(place(pane) - place(from)) * 24;
 
   return (
-    <div ref={box} className={cn("relative overflow-clip", className)}>
+    <div ref={box} className={cn("relative overflow-clip [overflow-anchor:none]", className)}>
       {view.visited.map((item) => {
         const active = item === view.pane;
         return (

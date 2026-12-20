@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
 import { crawl } from "@/lib/crawl";
-import { intent } from "@/lib/intent";
+import { collectionStatsOptions, moduleStatsOptions } from "@/screens/admin/queries";
 import { nav } from "@/nav/store";
 import type { Collection, CommentTarget, Me, ModuleCard, Period, Platform, Sort } from "@/lib/types";
 
@@ -105,8 +105,11 @@ export const collectionOptions = (id: string) =>
     },
   });
 
+const isAdmin = (client: QueryClient) => client.getQueryData<Me>(["me"])?.admin === true;
+
 export function warmModule(client: QueryClient, id: string) {
   return Promise.all([
+    isAdmin(client) && client.prefetchQuery(moduleStatsOptions(id)),
     client.prefetchQuery(moduleOptions(id)),
     client.prefetchQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) }),
     client.prefetchQuery(ratingOptions(id)),
@@ -116,6 +119,7 @@ export function warmModule(client: QueryClient, id: string) {
 
 export function warmCollection(client: QueryClient, id: string) {
   return Promise.all([
+    isAdmin(client) && client.prefetchQuery(collectionStatsOptions(id)),
     client.prefetchQuery(collectionOptions(id)),
     client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id })),
     client.prefetchQuery({ queryKey: ["collection", id, "history"], queryFn: () => api.collectionHistory(id) }),
@@ -125,6 +129,11 @@ export function warmCollection(client: QueryClient, id: string) {
 const fresh = (client: QueryClient, keys: unknown[][]) => keys.every((queryKey) => client.getQueryState(queryKey)?.status === "success");
 
 let opening = 0;
+
+export function beginOpening() {
+  const ticket = ++opening;
+  return () => ticket === opening;
+}
 
 type Openable = { name: "module"; id: string; card?: ModuleCard } | { name: "collection"; id: string; card?: Collection };
 
@@ -136,14 +145,15 @@ export function prepare(client: QueryClient, route: Openable) {
 }
 
 export async function open(client: QueryClient, route: Openable) {
-  const ticket = ++opening;
+  const current = beginOpening();
   const shown = nav.prepare(route);
   const ready =
+    (!isAdmin(client) || fresh(client, [["admin", route.name, route.id]])) && (
     route.name === "module"
       ? fresh(client, [["module", route.id], ["rating", route.id], ["comments", "module", route.id]])
-      : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]);
+      : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]));
   await Promise.race([Promise.all([ready ? null : warmRoute(client, route).catch(() => undefined), shown]), new Promise((resolve) => setTimeout(resolve, 700))]);
-  if (ticket !== opening) return;
+  if (!current()) return;
   nav.push(route);
 }
 
@@ -152,7 +162,7 @@ export const profileOptions = (repo: string) =>
     queryKey: ["profile", repo.toLowerCase()],
     queryFn: async () => {
       const found = await api.profile(repo);
-      await preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon)]);
+      await preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon), ...found.collections.slice(0, 4).map((item) => item.avatar)]);
       return found;
     },
   });
@@ -187,19 +197,9 @@ export function warmCabinet(client: QueryClient, repo: string | null) {
   if (!repo) return;
   void client.prefetchQuery(developerOptions(repo));
   void client.prefetchQuery(statsOptions(repo, "30"));
-}
-
-export function developerIntent(client: QueryClient, repo: string | null | undefined) {
-  if (!repo) return {};
-  const route = { name: "developer", repo } as const;
-  return intent(
-    () => {
-      void client.prefetchQuery(profileOptions(repo));
-      void nav.prepare(route);
-    },
-    90,
-    () => nav.discard(route),
-  );
+  for (const days of ["7", "90", "365"] as const) {
+    crawl(`stats:${repo}:${days}`, () => client.prefetchQuery(statsOptions(repo, days)));
+  }
 }
 
 type Reachable = { kind: "module"; module: Pick<ModuleCard, "id" | "owner"> } | { kind: "collection"; collection: Pick<Collection, "id"> };

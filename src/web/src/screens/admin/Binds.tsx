@@ -19,7 +19,7 @@ import { BanMark } from "@/ui/BanMark";
 import { Avatar } from "@/ui/Img";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
-import { Segmented } from "@/ui/Segmented";
+import { Queues, type QueueProps } from "@/screens/admin/Queues";
 
 function Rival({ rival }: { rival: AdminBind["target"]["rivals"][number] }) {
   const { s } = useI18n();
@@ -117,32 +117,24 @@ const Card = memo(function Card({ bind }: { bind: AdminBind }) {
 });
 
 export const Binds = memo(function Binds({ active }: { active: boolean }) {
+  return <Queues active={active} list={List} />;
+});
+
+const List = memo(function List({ state, active }: QueueProps) {
   const { s } = useI18n();
-  const [state, setState] = useState<"pending" | "decided">("pending");
   const list = useQuery({ ...bindsOptions(state), ...useLive(state === "pending" ? 5000 : 15_000, active) });
   return (
     <>
-      <Segmented
-        block
-        value={state}
-        onChange={setState}
-        options={[
-          { value: "pending", label: s.admin.pending },
-          { value: "decided", label: s.admin.decided },
-        ]}
-      />
-      <div className="mt-3">
-        {list.isPending && <Pending />}
-        {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-        {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={s.admin.noBinds} />}
-        {list.data && list.data.length > 0 && (
-          <div className="grid grid-cols-1 gap-2">
-            {list.data.map((bind) => (
-              <Card key={bind.id} bind={bind} />
-            ))}
-          </div>
-        )}
-      </div>
+      {list.isPending && <Pending />}
+      {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
+      {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={s.admin.noBinds} />}
+      {list.data && list.data.length > 0 && (
+        <div className="grid grid-cols-1 gap-2">
+          {list.data.map((bind) => (
+            <Card key={bind.id} bind={bind} />
+          ))}
+        </div>
+      )}
     </>
   );
 });

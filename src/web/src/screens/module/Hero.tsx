@@ -46,8 +46,8 @@ function Author({ name, photo, repo, username, banned, admin }: { name: string; 
   );
 }
 
-function Byline({ module }: { module: Shown }) {
-  const { owner, coauthors } = authors(module);
+export function Byline({ module }: { module: Pick<Shown, "author" | "owner" | "coauthors"> }) {
+  const { owner, coauthors } = authors({ owner: module.owner, coauthors: module.coauthors ?? [] });
   if (!owner && !coauthors.length)
     return module.author ? <p className="truncate text-subhead leading-8 font-medium text-fg-2">{module.author}</p> : null;
   return (

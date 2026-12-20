@@ -10,13 +10,11 @@ import { nav } from "@/nav/store";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Section } from "@/ui/Section";
 
 export function MyCollections() {
   const { s } = useI18n();
   const [creating, setCreating] = useState(false);
-  const reveal = useReveal("cabinet-collections");
   const list = useQuery(myCollectionsOptions());
   const create = () => setCreating(true);
   return (
@@ -38,10 +36,8 @@ export function MyCollections() {
       )}
       {list.data && list.data.length > 0 && (
         <div className="grid grid-cols-1 gap-2">
-          {list.data.map((collection, index) => (
-            <RevealItem key={collection.id} active={reveal} index={index}>
-              <CollectionCard collection={collection} owner={false} />
-            </RevealItem>
+          {list.data.map((collection) => (
+            <CollectionCard key={collection.id} collection={collection} owner={false} />
           ))}
           <Button block icon={Plus} onClick={create} className="mt-2">
             {s.collections.newCollection}

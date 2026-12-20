@@ -3,6 +3,7 @@ import logging
 from collections.abc import Callable
 from html import escape
 from typing import Any
+from urllib.parse import quote
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
@@ -41,6 +42,8 @@ def _render(
         if d.get("module")
         else escape(entry["target"] or "-")
     )
+    if entry["action"] == "review_new" and d.get("file"):
+        module = _link(d["file"], escape(entry["target"] or "-"))
     collection = (
         _link(app(f"collection_{d['collection']}"), escape(entry["target"] or d["collection"]))
         if d.get("collection")
@@ -161,11 +164,16 @@ async def _announce_new(ctx: Context) -> None:
         "update moderation set posted = true where id in (select id from moderation where status = 'pending' "
         "and not posted order by created_at limit 20 for update skip locked) returning *"
     ):
+        details = {"review": item["id"], "repo": item["repo"], "kind": item["kind"]}
+        if item["kind"] != "remove":
+            base = f"{ctx.settings.github_url}/{item['repo']}/blob/"
+            url = item.get("url") or ""
+            details["file"] = url if url.startswith(base) else f"{base}HEAD/{quote(item['path'])}"
         await ctx.db.execute(
             "insert into admin_log (action, target, details) values (%s, %s, %s)",
             "remove_new" if item["kind"] == "remove" else "review_new",
             item["name"] or item["path"],
-            Jsonb({"review": item["id"], "repo": item["repo"], "kind": item["kind"]}),
+            Jsonb(details),
         )
     for row in await ctx.bindings.unnotified():
         review = await ctx.bindings.review(row["id"])

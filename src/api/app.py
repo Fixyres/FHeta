@@ -103,7 +103,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             site = request.headers.get("sec-fetch-site")
             sender = request.headers.get("origin")
             foreign = sender is not None and sender != origin and request.method not in ("GET", "HEAD", "OPTIONS")
-            if site == "cross-site" or foreign:
+            telegram_file = (
+                request.url.path == "/v1/admin/download.diff"
+                and request.method in ("GET", "HEAD")
+                and sender in (None, "https://web.telegram.org")
+            )
+            if (site == "cross-site" and not telegram_file) or foreign:
                 return JSONResponse({"detail": "forbidden"}, status_code=403)
         ip = request.client.host if request.client else "unknown"
         if not request.app.state.services.limiter.allow(ip):

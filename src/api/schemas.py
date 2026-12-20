@@ -52,10 +52,72 @@ class ModuleDetail(ModuleCard):
     updated_at: datetime
 
 
+class CollectionOwner(Owner):
+    repo: str | None
+
+
+class PublicCollection(BaseModel):
+    id: str
+    name: str
+    description: str
+    descriptions: dict[str, str]
+    public: bool
+    likes: int
+    dislikes: int
+    my_vote: Vote | None
+    has: bool
+    mine: bool
+    size: int
+    avatar: str | None
+    owner: CollectionOwner
+    updated_at: datetime
+
+
+class CollectionItem(BaseModel):
+    id: str
+    name: str
+    author: str | None
+
+
+class FoundCollection(PublicCollection):
+    modules: list[CollectionItem]
+
+
+class DeveloperProfile(BaseModel):
+    name: str | None
+    username: str | None
+    photo: str | None
+    banned: bool
+    repo: str
+    modules: list[ModuleCard]
+    collections: list[PublicCollection]
+
+
+class DeveloperModule(ModuleCard):
+    installs: int
+
+
+class DeveloperReview(BaseModel):
+    id: int
+    path: str
+    name: str | None
+    author: str | None
+    status: Literal["pending", "deciding", "accepted", "rejected"]
+    reason: str | None
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class DeveloperDashboard(BaseModel):
+    repo: str | None
+    modules: list[DeveloperModule]
+    reviews: list[DeveloperReview]
+
+
 class SearchResponse(BaseModel):
     query: str
     mode: Literal["author", "semantic", "text"]
-    collections: list[dict[str, Any]]
+    collections: list[FoundCollection]
     results: list[ModuleCard]
 
 

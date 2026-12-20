@@ -21,7 +21,6 @@ import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Panes } from "@/ui/Panes";
 import { Pending } from "@/ui/Pending";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Segmented } from "@/ui/Segmented";
 
 type Pane = "comments" | "history";
@@ -32,8 +31,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   const [start, setStart] = useState<"details" | "modules">("details");
   const spacer = useSpacer();
   const [tab, setTab] = useState<Pane>("comments");
-  const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: "comments", previous: "comments", visited: ["comments"] });
-  const reveal = useReveal(`collection-${id}`);
+  const [view, setView] = useState<{ pane: Pane; previous: Pane; visited: Pane[] }>({ pane: "comments", previous: "comments", visited: ["comments", "history"] });
   const query = useQuery(collectionOptions(id));
   const data = query.data;
   const head = data ?? card;
@@ -46,7 +44,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
   const show = (next: Pane) => {
     setTab(next);
     startTransition(() =>
-      setView((current) => ({ pane: next, previous: current.pane, visited: current.visited.includes(next) ? current.visited : [...current.visited, next] })),
+      setView((current) => ({ pane: next, previous: current.pane, visited: current.visited })),
     );
   };
   const edit = (stage: "details" | "modules") => {
@@ -79,10 +77,8 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
         {data &&
           (data.modules.length ? (
             <div className="grid grid-cols-1 gap-2">
-              {data.modules.map((module, index) => (
-                <RevealItem key={module.id} active={reveal} index={index}>
-                  <ModuleCard module={module} />
-                </RevealItem>
+              {data.modules.map((module) => (
+                <ModuleCard key={module.id} module={module} />
               ))}
             </div>
           ) : (

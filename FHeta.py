@@ -19,13 +19,15 @@ import asyncio
 import base64
 import contextlib
 import hashlib
-import importlib.util
+import importlib
 import json
 import logging.handlers
 import re
 import sys
+import tempfile
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
@@ -37,7 +39,10 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 try:
     import telethon
 except ImportError:
-    import hikkatl as telethon
+    try:
+        import hikkatl as telethon
+    except ImportError:
+        import ataraxiatl as telethon
 
 from .. import loader, utils
 
@@ -74,7 +79,7 @@ class FHetaAPI:
                 if raw:
                     return response.status, await response.text()
                 return response.status, await response.json(content_type=None)
-        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError):
+        except (TimeoutError, aiohttp.ClientError, ValueError):
             return 0, None
 
     async def call(self, method: str, path: str, timeout: float = 10, retry: bool = True, **kwargs: Any) -> Any:
@@ -259,6 +264,10 @@ class FHeta(loader.Module):
     strings = {
         "name": "FHeta",
         "lang": "en",
+        "updating": "Updating...",
+        "updated": "FHeta updated successfully!",
+        "bad_signature": "Signature verification failed. FHeta was not updated.",
+        "update_failed": "Could not update FHeta.",
         "author": "by",
         "description": "Description",
         "commands": "Commands",
@@ -310,6 +319,10 @@ class FHeta(loader.Module):
     strings_ru = {
         "_cls_doc": "Модуль для поиска модулей и коллекций! Следите за всеми новостями FHeta в @NFHeta_Updates!",
         "lang": "ru",
+        "updating": "Обновляю...",
+        "updated": "FHeta успешно обновлена!",
+        "bad_signature": "Ошибка проверки подписи. FHeta не обновлена.",
+        "update_failed": "Не удалось обновить FHeta.",
         "author": "от",
         "description": "Описание",
         "commands": "Команды",
@@ -361,6 +374,10 @@ class FHeta(loader.Module):
     strings_ua = {
         "_cls_doc": "Модуль для пошуку модулів і колекцій! Слідкуйте за всіма новинами FHeta в @NFHeta_Updates!",
         "lang": "ua",
+        "updating": "Оновлюю...",
+        "updated": "FHeta успішно оновлено!",
+        "bad_signature": "Помилка перевірки підпису. FHeta не оновлено.",
+        "update_failed": "Не вдалося оновити FHeta.",
         "author": "від",
         "description": "Опис",
         "commands": "Команды",
@@ -412,6 +429,10 @@ class FHeta(loader.Module):
     strings_kz = {
         "_cls_doc": "Модульдер мен жинақтарды іздеу модулі! FHeta барлық жаңалықтарын @NFHeta_Updates арнасында қадағалаңыз!",
         "lang": "kz",
+        "updating": "Жаңартып жатырмын...",
+        "updated": "FHeta сәтті жаңартылды!",
+        "bad_signature": "Қолтаңбаны тексеру қатесі. FHeta жаңартылмады.",
+        "update_failed": "FHeta жаңарту мүмкін болмады.",
         "author": "авторы",
         "description": "Сипаттама",
         "commands": "Командалар",
@@ -463,6 +484,10 @@ class FHeta(loader.Module):
     strings_uz = {
         "_cls_doc": "Modullar va to'plamlarni qidirish moduli! FHeta barcha yangilanishlarini @NFHeta_Updates kanalida kuzatib boring!",
         "lang": "uz",
+        "updating": "Yangilayapman...",
+        "updated": "FHeta muvaffaqiyatli yangilandi!",
+        "bad_signature": "Imzoni tekshirishda xatolik. FHeta yangilanmadi.",
+        "update_failed": "FHeta yangilanmadi.",
         "author": "muallif",
         "description": "Tavsif",
         "commands": "Buyruqlar",
@@ -514,6 +539,10 @@ class FHeta(loader.Module):
     strings_fr = {
         "_cls_doc": "Module de recherche de modules et de collections! Suivez toutes les actualités FHeta sur @NFHeta_Updates!",
         "lang": "fr",
+        "updating": "Mise à jour en cours...",
+        "updated": "FHeta a été mise à jour avec succès !",
+        "bad_signature": "Échec de la vérification de la signature. FHeta n’a pas été mise à jour.",
+        "update_failed": "Impossible de mettre à jour FHeta.",
         "author": "par",
         "description": "Description",
         "commands": "Commandes",
@@ -565,6 +594,10 @@ class FHeta(loader.Module):
     strings_de = {
         "_cls_doc": "Modul zur Suche nach Modulen und Sammlungen! Verfolgen Sie alle FHeta-Neuigkeiten auf @NFHeta_Updates!",
         "lang": "de",
+        "updating": "Aktualisiere...",
+        "updated": "FHeta wurde erfolgreich aktualisiert!",
+        "bad_signature": "Signaturprüfung fehlgeschlagen. FHeta wurde nicht aktualisiert.",
+        "update_failed": "FHeta konnte nicht aktualisiert werden.",
         "author": "von",
         "description": "Beschreibung",
         "commands": "Befehle",
@@ -616,6 +649,10 @@ class FHeta(loader.Module):
     strings_jp = {
         "_cls_doc": "モジュールとコレクション検索用モジュール！@NFHeta_UpdatesでFHetaのすべてのニュースをフォローしてください！",
         "lang": "jp",
+        "updating": "更新中...",
+        "updated": "FHeta の更新が完了しました！",
+        "bad_signature": "署名の検証に失敗しました。FHeta は更新されませんでした。",
+        "update_failed": "FHeta を更新できませんでした。",
         "author": "作成者",
         "description": "説明",
         "commands": "コマンド",
@@ -738,6 +775,7 @@ class FHeta(loader.Module):
         self.installing: set[str] = set()
         self.token_lock = asyncio.Lock()
         self.load_lock = asyncio.Lock()
+        self.update_lock = asyncio.Lock()
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
                 "install_via_fheta",
@@ -754,9 +792,9 @@ class FHeta(loader.Module):
         )
 
     def platform(self) -> str:
-        if importlib.util.find_spec("ataraxiatl"):
+        if loader.__name__.startswith("ataraxia."):
             return "ataraxia"
-        return "hikka" if __name__.startswith("hikka.") else "heroku"
+        return "hikka" if loader.__name__.startswith("hikka.") else "heroku"
 
     def tl(self, client: Any, path: str) -> Any:
         root = next(
@@ -766,7 +804,7 @@ class FHeta(loader.Module):
         return importlib.import_module(f"{root}.{path}")
 
     async def on_unload(self) -> None:
-        if self.inbox_task:
+        if self.inbox_task and self.inbox_task is not asyncio.current_task():
             self.inbox_task.cancel()
         if self.sign_task:
             self.sign_task.cancel()
@@ -794,6 +832,46 @@ class FHeta(loader.Module):
         return getattr(dispatcher, "chosen_inline_result_handlers", None) or getattr(
             dispatcher, "chosen_inline_result", None
         )
+
+    @staticmethod
+    def catalog_id() -> str:
+        return "hid5shhnnmtx"
+
+    @staticmethod
+    def save_local(path: Path, source: str) -> None:
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            temporary = Path(folder) / path.name
+            temporary.write_bytes(source.encode())
+            temporary.replace(path)
+
+    def local_path(self) -> Path:
+        if self.platform() == "ataraxia":
+            return self.allmodules.source_path(type(self).__name__)
+        return loader.LOADED_MODULES_PATH / f"{type(self).__name__}_{self._client.tg_id}.py"
+
+    def detach_url(self, origin: str) -> None:
+        if self not in self.allmodules.modules:
+            return
+        manager = self.lookup("loader")
+        installed = dict(manager.get("loaded_modules", {}))
+        previous = installed.pop(type(self).__name__, None)
+        if previous:
+            manager.set("loaded_modules", installed)
+        if self.platform() == "heroku":
+            urls = manager.get("always_update_modules", [])
+            manager.set("always_update_modules", [url for url in urls if url not in (origin, previous)])
+
+    async def persist_install(self) -> None:
+        origin = self.__origin__
+        if not origin.startswith(("http://", "https://")):
+            return
+        source = __loader__.get_source(__name__)
+        await asyncio.to_thread(self.save_local, self.local_path(), source)
+        self.__origin__ = "<file>"
+        self.detach_url(origin)
+        task = asyncio.current_task()
+        if self.platform() == "ataraxia" and task:
+            task.add_done_callback(lambda _: self.detach_url(origin))
 
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
         await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
@@ -823,6 +901,7 @@ class FHeta(loader.Module):
         self.token = self.get("token")
         if not self.token or await self.api.call("GET", "me", retry=False) is None:
             await self.refresh_token()
+        await self.persist_install()
         self.inbox_task = asyncio.ensure_future(self.inbox())
         self.sign_task = asyncio.ensure_future(self.signing())
 
@@ -890,6 +969,10 @@ class FHeta(loader.Module):
                 else:
                     result, deps = await self.fetch(item["module_id"], item["revision"])
                 await self.api.call("PATCH", f"me/installs/{item['id']}", json={"result": result, "deps": deps})
+                if self not in self.allmodules.modules:
+                    if self.api.session and not self.api.session.closed:
+                        await self.api.session.close()
+                    return
 
     def described(self) -> list[tuple[loader.Module, dict[str, str | None]]]:
         found = []
@@ -966,7 +1049,7 @@ class FHeta(loader.Module):
                     setattr(modules, name, self.watched(getattr(modules, name), caught))
             try:
                 status = await asyncio.wait_for(self.lookup("loader").download_and_install(url), 300)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 status = None
             finally:
                 logging.getLogger().removeHandler(records)
@@ -1003,23 +1086,33 @@ class FHeta(loader.Module):
         status, source = await self.api.send(
             "GET", f"modules/{module_id}/source", params={"revision": revision} if revision else {}, raw=True
         )
+        updating = module_id == self.catalog_id()
+        if status == 404 and updating:
+            return "unsigned", []
         if status != 200 or not isinstance(source, str):
             return "error", []
         sha = hashlib.sha256(source.encode()).hexdigest()
         if revision and sha != revision or not await self.trusted(module_id, sha):
             return "unsigned", []
+        if updating:
+            return await self.replace_self(source), []
         return await self.load_source(source, module_id, sha), []
 
     async def trusted(self, module_id: str, sha: str) -> bool:
-        members = {
-            103303270: "GzhspkHH72Sjf6xzteXyw8AsTdXVxitG5vm55_7KkZo",
+        trusted = {
+            "GzhspkHH72Sjf6xzteXyw8AsTdXVxitG5vm55_7KkZo",
+            "RVg3DTLh-9TSe1wq7ELhdZallFrnwFyc1EGyD7uJ75I",
+            "Cn4nfSzQaQGGSJdzh8_j4rX1u4bTgexn6c7isvwCMHA",
         }
-        found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha}) or {}
+        found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha})
+        if not isinstance(found, dict) or not isinstance(found.get("signatures"), list):
+            return False
         signed = set()
-        for item in found.get("signatures") or []:
-            admin = item.get("admin")
-            key = members.get(admin)
-            if not key or admin in signed or item.get("key") != key or not isinstance(item.get("payload"), str):
+        for item in found["signatures"]:
+            if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+                continue
+            key = item["key"]
+            if key not in trusted or key in signed or not isinstance(item.get("payload"), str):
                 continue
             with contextlib.suppress(ValueError, TypeError):
                 data = json.loads(item["payload"])
@@ -1035,8 +1128,30 @@ class FHeta(loader.Module):
                         self.signer.decode(str(item.get("signature"))),
                     )
                 ):
-                    signed.add(admin)
+                    signed.add(key)
         return len(signed) >= 6
+
+    async def replace_self(self, source: str) -> str:
+        async with self.load_lock:
+            manager = self.lookup("loader")
+            path = self.local_path()
+            old = set(map(id, self.allmodules.modules))
+            ataraxia = self.platform() == "ataraxia"
+            options = {} if ataraxia else {"save_fs": False}
+            await manager.load_module(source, None, origin="<string>", **options)
+            ready = any(
+                id(mod) not in old and type(mod).__name__ == type(self).__name__
+                and getattr(mod, "inbox_task", None) is not None
+                for mod in self.allmodules.modules
+            )
+            if not ready:
+                return "error"
+            if ataraxia:
+                if await asyncio.to_thread(path.read_bytes) != source.encode():
+                    return "error"
+            else:
+                await asyncio.to_thread(self.save_local, path, source)
+            return "success"
 
     async def load_source(self, source: str, module_id: str, sha: str) -> str:
         old = {id(mod) for mod in self.allmodules.modules}
@@ -1152,8 +1267,8 @@ class FHeta(loader.Module):
             built = ready.to_python() if hasattr(ready, "to_python") else ready.model_dump(exclude_none=True)
         except Exception:
             return None
-        for row, line in zip(buttons, built["inline_keyboard"]):
-            for button, item in zip(row, line):
+        for row, line in zip(buttons, built["inline_keyboard"], strict=False):
+            for button, item in zip(row, line, strict=False):
                 if "icon" in button:
                     item["icon_custom_emoji_id"] = button["icon"]
                 if "style" in button:
@@ -1708,6 +1823,38 @@ class FHeta(loader.Module):
                 )
             )
         await event.answer(results, cache_time=0)
+
+    @loader.command(
+        ru_doc="Обновить FHeta",
+        ua_doc="Оновити FHeta",
+        kz_doc="FHeta жаңарту",
+        uz_doc="FHeta’ni yangilash",
+        fr_doc="Mettre à jour FHeta",
+        de_doc="FHeta aktualisieren",
+        jp_doc="FHeta を更新する",
+    )
+    async def fupdatecmd(self, message: telethon.types.Message) -> None:
+        """Update FHeta"""
+
+        def status(key: str) -> str:
+            emoji = {
+                "updating": '<tg-emoji emoji-id="6021582331251268218">⚙️</tg-emoji>',
+                "updated": '<tg-emoji emoji-id="6019175208240289774">✅</tg-emoji>',
+            }.get(key, '<tg-emoji emoji-id="5807692706507399432">❌</tg-emoji>')
+            return self.client_html(f"{emoji} <b>{self.strings[key]}</b>")
+
+        message = await utils.answer(message, status("updating"))
+        async with self.update_lock:
+            if self not in self.allmodules.modules:
+                await utils.answer(message, status("update_failed"))
+                return
+            try:
+                result, _ = await self.fetch(self.catalog_id())
+            except Exception:
+                logging.exception("FHeta update failed")
+                result = "error"
+        key = {"success": "updated", "unsigned": "bad_signature"}.get(result, "update_failed")
+        await utils.answer(message, status(key))
 
     @loader.command(
         ru_doc="(запрос) - поиск модулей и коллекций.",

@@ -31,18 +31,23 @@ function plain(html: string) {
   return template.content.textContent ?? "";
 }
 
-export function save(name: string, text: () => string, type: string, url?: URL) {
+export function save(name: string, url: URL) {
   haptic("light");
-  url?.searchParams.set("download", "true");
-  if (url?.protocol === "https:" && tg.downloadFile && tg.isVersionAtLeast("8.0")) {
+  url.searchParams.set("download", "true");
+  if (url.protocol === "https:" && tg.downloadFile && tg.isVersionAtLeast("8.0")) {
     tg.downloadFile({ url: url.href, file_name: name }, (accepted) => accepted && haptic("success"));
     return;
   }
+  if (url.protocol === "https:") {
+    tg.openLink(url.href);
+    return;
+  }
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text()], { type }));
+  link.href = url.href;
   link.download = name;
+  document.body.append(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  link.remove();
 }
 
 type Line = { kind: "context" | "added" | "removed" | "hunk"; old?: number | null; new?: number | null; html: string };
@@ -57,7 +62,7 @@ const marks = { context: "", added: "+", removed: "-" };
 
 type TableData = { columns: 1; lines: string[] } | { columns: 2; lines: Line[] };
 const chunk = 48;
-const gutter = "sticky left-0 z-10 shrink-0 text-right text-fg-3 tabular-nums select-none [background:linear-gradient(var(--surface),var(--surface)),var(--bg)]";
+const gutter = "shrink-0 text-right text-fg-3 tabular-nums select-none";
 
 const Rows = memo(function Rows({ lines, columns, width, offset }: TableData & { width: string; offset: number }) {
   if (columns === 1) {
@@ -197,7 +202,7 @@ const Source = memo(function Source({ module, revision: wanted }: { module: File
   const download = () => {
     const url = new URL(module.install_url, location.href);
     url.searchParams.set("revision", revision);
-    save(name, text, "text/x-python", url);
+    save(name, url);
   };
   return (
     <>
@@ -236,7 +241,7 @@ const Changes = memo(function Changes({ id, revision }: { id: string; revision?:
     const url = new URL(`${import.meta.env.VITE_API_BASE}/modules/${id}/diff/raw`, location.href);
     url.searchParams.set("from_revision", from);
     url.searchParams.set("to_revision", to);
-    save(`${short(from)}-${short(to)}.diff`, text, "text/x-diff", url);
+    save(`${short(from)}-${short(to)}.diff`, url);
   };
   return (
     <>

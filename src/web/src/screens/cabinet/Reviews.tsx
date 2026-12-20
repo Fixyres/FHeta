@@ -1,9 +1,7 @@
 import { useI18n } from "@/i18n";
-import { intent } from "@/lib/intent";
+import { useTarget } from "@/screens/admin/Link";
 import { useMe } from "@/lib/queries";
-import { haptic } from "@/lib/telegram";
 import type { Developer } from "@/lib/types";
-import { nav } from "@/nav/store";
 import { Badge } from "@/ui/Badge";
 import { Pressable } from "@/ui/Pressable";
 
@@ -15,6 +13,7 @@ export function ReviewCard({ review }: { review: Review }) {
   const { s, ago } = useI18n();
   const name = review.name ?? review.path.split("/").pop()!.replace(/\.py$/, "");
   const admin = useMe((me) => me.admin).data;
+  const link = useTarget(admin ? { kind: "review", id: review.id } : null);
   const body = (
     <>
       <div className="flex items-center gap-2">
@@ -32,11 +31,7 @@ export function ReviewCard({ review }: { review: Review }) {
   if (!admin) return <div className="rounded-xl bg-surface p-3 surface-ring">{body}</div>;
   return (
     <Pressable
-      {...intent(() => void nav.prepare({ name: "review", id: review.id }), 90, () => nav.discard({ name: "review", id: review.id }))}
-      onClick={() => {
-        haptic("light");
-        nav.push({ name: "review", id: review.id });
-      }}
+      {...link}
       className="block w-full rounded-xl bg-surface p-3 text-left surface-ring"
     >
       {body}

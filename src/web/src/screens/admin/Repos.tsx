@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, BadgeCheck, ChevronRight, FolderGit2, Link2Off, Plus, Search, Trash2, UserRound } from "lucide-react";
-import { type FormEvent, memo, useDeferredValue, useState } from "react";
+import { type FormEvent, memo, useDeferredValue, useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { admin } from "@/lib/api";
 import { problem } from "@/lib/problem";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminRepo } from "@/lib/types";
-import { nav } from "@/nav/store";
+import { useTarget } from "@/screens/admin/Link";
 import { refresh, reposOptions, useLive } from "@/screens/admin/queries";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
@@ -22,6 +22,7 @@ type Step = "disable" | "unlink";
 function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: boolean; onClose: () => void }) {
   const { s } = useI18n();
   const client = useQueryClient();
+  const profile = useTarget(repo?.bound ? { kind: "repo", repo: repo.name, bound: true } : null, onClose);
   const [step, setStep] = useState<Step | null>(null);
   const [shown, setShown] = useState(open);
   if (open !== shown) {
@@ -78,11 +79,7 @@ function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: bool
                 <Button
                   block
                   icon={UserRound}
-                  onClick={() => {
-                    haptic("light");
-                    onClose();
-                    nav.push({ name: "developer", repo: repo.name });
-                  }}
+                  {...profile}
                 >
                   {s.admin.developerProfile}
                 </Button>
@@ -127,7 +124,33 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
     event.preventDefault();
     if (draft.trim() && !add.isPending) add.mutate(draft.trim());
   };
-  const shown = list.data?.filter((repo) => !needle || repo.name.toLowerCase().includes(needle)) ?? [];
+  const rows = useMemo(() => {
+    const shown = list.data?.filter((repo) => !needle || repo.name.toLowerCase().includes(needle)) ?? [];
+    return shown.map((repo) => (
+      <GroupRow
+        key={repo.name}
+        onClick={() => {
+          haptic("light");
+          setPicked(repo);
+          setOpen(true);
+        }}
+        className="p-3 [contain-intrinsic-size:auto_64px] [content-visibility:auto]"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-body font-medium">{repo.name}</span>
+            {repo.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
+          </div>
+          <p className="truncate text-meta text-fg-3 tabular-nums">
+            {[s.common.moduleCount(repo.modules), repo.files !== null && s.admin.files(repo.files), repo.crawled_at && s.admin.crawled(ago(repo.crawled_at))].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {!repo.enabled && <Badge tone="bad">{s.admin.off}</Badge>}
+        {repo.bound && <Badge tone="good">{s.admin.bound}</Badge>}
+        <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
+      </GroupRow>
+    ));
+  }, [list.data, needle, s, ago]);
   return (
     <>
       <form onSubmit={submit} className="flex gap-2">
@@ -166,35 +189,8 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
       <div className="mt-3">
         {list.isPending && <Pending />}
         {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-        {list.data && !shown.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={needle ? s.common.nothing : s.admin.noRepos} />}
-        {shown.length > 0 && (
-          <Group>
-            {shown.map((repo) => (
-              <GroupRow
-                key={repo.name}
-                onClick={() => {
-                  haptic("light");
-                  setPicked(repo);
-                  setOpen(true);
-                }}
-                className="p-3 [contain-intrinsic-size:auto_64px] [content-visibility:auto]"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-body font-medium">{repo.name}</span>
-                    {repo.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
-                  </div>
-                  <p className="truncate text-meta text-fg-3 tabular-nums">
-                    {[s.common.moduleCount(repo.modules), repo.files !== null && s.admin.files(repo.files), repo.crawled_at && s.admin.crawled(ago(repo.crawled_at))].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                {!repo.enabled && <Badge tone="bad">{s.admin.off}</Badge>}
-                {repo.bound && <Badge tone="good">{s.admin.bound}</Badge>}
-                <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-              </GroupRow>
-            ))}
-          </Group>
-        )}
+        {list.data && !rows.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={needle ? s.common.nothing : s.admin.noRepos} />}
+        {rows.length > 0 && <Group>{rows}</Group>}
       </div>
       <RepoSheet repo={picked} open={open} onClose={() => setOpen(false)} />
     </>

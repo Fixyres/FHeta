@@ -151,7 +151,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
         key={id}
         module={data}
         active={pane === "history" && !collecting}
-        visible={view.pane === "history" || view.previous === "history"}
+        visible={stage >= 8 || view.pane === "history" || view.previous === "history"}
         deep={deep ? tab : undefined}
       />
     ),
@@ -168,7 +168,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
           <>
             {header}
             {stage >= 1 && <About module={data} />}
-            {stage >= 1 && <ModuleModeration id={id} />}
+            <ModuleModeration id={id} />
             {stage >= 2 && (
               <>
                 <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />

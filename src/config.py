@@ -91,8 +91,10 @@ class Settings(BaseSettings):
     bot_token: SecretStr = Field(validation_alias=AliasChoices("FHETA_BOT_TOKEN", "BOT_TOKEN"))
     updates_channel: int = Field(validation_alias=AliasChoices("FHETA_UPDATES_CHANNEL", "CHANNEL_ID"))
     admin_ids: list[int]
-    ignored_repos: list[str] = Field(default_factory=lambda: ["Fixyres/FHeta"])
-    sign_threshold: int = 6
+    review_download_ttl: int = Field(default=120, ge=1, le=600)
+    self_repo: str = "Fixyres/FHeta"
+    ignored_repos: list[str] = Field(default_factory=list)
+    sign_threshold: int = Field(default=6, ge=6)
     admin_log_interval: float = 2
     init_data_ttl: int = 86400
     events_interval: float = 3

@@ -2,8 +2,9 @@ import { Download, Layers, Lock, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { intent } from "@/lib/intent";
+import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
-import { open, prepare } from "@/lib/queries";
+import { open, prepare, warmCollection } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
 import { Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
@@ -14,10 +15,15 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
   const { s, num, ago, lang } = useI18n();
   const about = collection.descriptions[lang] || collection.description;
   const client = useQueryClient();
+  const ref = usePrerender(collection.id, async () => {
+    await warmCollection(client, collection.id);
+    return { name: "collection", id: collection.id, card: collection };
+  });
   const by = owner ? (collection.owner.name ?? (collection.owner.username && `@${collection.owner.username}`)) : ago(collection.updated_at);
   const banned = owner && collection.owner.banned;
   return (
     <Pressable
+      ref={ref}
       {...intent(() => void prepare(client, { name: "collection", id: collection.id, card: collection }), 90, () => nav.discard({ name: "collection", id: collection.id, card: collection }))}
       onClick={() => void open(client, { name: "collection", id: collection.id, card: collection })}
       className="flex w-full items-start gap-3 rounded-xl bg-surface p-3 text-left surface-ring"

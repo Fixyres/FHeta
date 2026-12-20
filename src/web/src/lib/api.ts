@@ -176,6 +176,7 @@ export const admin = {
   reviews: (state: "pending" | "decided") => request<AdminReview[]>("/admin/reviews", { query: { state, limit: 50 } }),
   review: (id: number) => request<AdminReview>(`/admin/reviews/${id}`),
   diff: (id: number) => request<ReviewDiff>(`/admin/reviews/${id}/diff`),
+  download: (id: number) => request<{ ticket: string }>(`/admin/reviews/${id}/download`, { method: "POST" }),
   signRequest: (id: number) => request<null>(`/admin/reviews/${id}/sign-request`, { method: "POST" }),
   decide: (id: number, body: { accept: boolean; reason?: string }) => request<AdminReview>(`/admin/reviews/${id}/decision`, { method: "POST", body }),
   revokeKey: () => request<null>("/admin/key", { method: "DELETE" }),

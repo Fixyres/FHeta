@@ -1,6 +1,9 @@
+import base64
+import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from cryptography.exceptions import InvalidTag
+from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -59,6 +62,49 @@ async def review_diff(svc: ServicesDep, user: AdminApp, review_id: ReviewId) -> 
         return await svc.admin.diff(review_id)
     except AdminError as exc:
         raise _fail(exc) from None
+
+
+@router.post("/reviews/{review_id}/download")
+async def download_ticket(svc: ServicesDep, user: AdminApp, review_id: ReviewId, response: Response) -> dict:
+    try:
+        item = await svc.admin.item(review_id)
+    except AdminError as exc:
+        raise _fail(exc) from None
+    ticket = svc.admin.vault.seal(
+        [user["tg_id"], review_id, item["sha256"], int(time.time()) + svc.settings.review_download_ttl], "review-diff"
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"ticket": base64.urlsafe_b64encode(ticket).decode()}
+
+
+@router.api_route("/download.diff", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+async def download_diff(
+    svc: ServicesDep, ticket: Annotated[str, Query(min_length=40, max_length=512, pattern=r"^[A-Za-z0-9_-]+=*$")]
+) -> PlainTextResponse:
+    try:
+        admin_id, review_id, sha, until = svc.admin.vault.open(base64.urlsafe_b64decode(ticket), "review-diff")
+    except (InvalidTag, ValueError):
+        raise HTTPException(403, "invalid_download") from None
+    if time.time() >= until or not svc.admin.is_admin(admin_id):
+        raise HTTPException(403, "expired_download")
+    try:
+        item = await svc.admin.item(review_id)
+        if item["sha256"] != sha:
+            raise HTTPException(410, "review_changed")
+        diff = await svc.admin.diff(review_id, full=True)
+    except AdminError as exc:
+        raise _fail(exc) from None
+    if not diff["available"] or not diff["lines"]:
+        raise HTTPException(404, "no_diff")
+    return PlainTextResponse(
+        "\n".join(diff["lines"]) + "\n",
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="review-{review_id}.diff"',
+            "Access-Control-Allow-Origin": "https://web.telegram.org",
+        },
+    )
 
 
 @router.get("/reviews/{review_id}/source", response_class=PlainTextResponse)

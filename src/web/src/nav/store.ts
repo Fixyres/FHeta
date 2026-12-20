@@ -2,6 +2,7 @@ import { useContext, useSyncExternalStore } from "react";
 import { ForegroundContext, LayerContext } from "@/nav/layer";
 import type { Route, Tab } from "@/nav/routes";
 import { fromStart } from "@/nav/start";
+import { calmIn, idle } from "@/lib/idle";
 import { startParam } from "@/lib/telegram";
 
 type Entry = { key: number; route: Route };
@@ -46,7 +47,7 @@ const identity = (route: Route) =>
   [route.name, "id" in route ? route.id : "", "repo" in route ? route.repo : "", "tab" in route ? (route.tab ?? "") : ""].join(":");
 
 function showPreview(next: Preview) {
-  if (preview && preview !== next) waiting.delete(preview.entry.key);
+  if (preview && preview !== next && !ghosts.some((ghost) => ghost.entry === preview?.entry)) waiting.delete(preview.entry.key);
   preview = next;
   clearTimeout(expiry);
   if (next) expiry = window.setTimeout(() => preview === next && showPreview(null), 6000);
@@ -62,7 +63,7 @@ export function subscribePreview(listener: () => void) {
 
 export const currentPreview = () => preview;
 
-type Ghost = { tab: Tab; entry: Entry };
+type Ghost = { tab: Tab; entry: Entry; links: number };
 
 let ghosts: Ghost[] = [];
 
@@ -80,6 +81,7 @@ function expect(key: number) {
     resolve = done;
   });
   waiting.set(key, { promise, resolve });
+  return promise;
 }
 
 const ghostOf = (route: Route) => ghosts.find((ghost) => ghost.tab === state.tab && identity(ghost.entry.route) === identity(route));
@@ -93,6 +95,9 @@ export const nav = {
     const stack = [...state.stacks[state.tab], ready ?? { key: ++key, route }];
     set({ ...state, stacks: { ...state.stacks, [state.tab]: stack } });
   },
+  prepared(route: Route) {
+    return Boolean(ghostOf(route) || (preview && preview.tab === state.tab && identity(preview.entry.route) === identity(route)));
+  },
   prepare(route: Route): Promise<void> {
     const ghost = ghostOf(route);
     if (ghost) return waiting.get(ghost.entry.key)?.promise ?? Promise.resolve();
@@ -101,33 +106,33 @@ export const nav = {
       return waiting.get(preview.entry.key)?.promise ?? Promise.resolve();
     }
     const entry = { key: ++key, route };
-    let resolve = () => {};
-    const promise = new Promise<void>((done) => {
-      resolve = done;
-    });
-    waiting.set(entry.key, { promise, resolve });
+    const promise = expect(entry.key);
     showPreview({ tab: state.tab, entry });
     return promise;
   },
-  ghost(routes: Route[], tab: Tab) {
-    const open = new Set(state.stacks[tab].map((entry) => identity(entry.route)));
-    if (preview) open.add(identity(preview.entry.route));
-    const kept: Ghost[] = [];
-    for (const route of routes.slice(0, 3)) {
-      if (open.has(identity(route))) continue;
-      const known = ghosts.find((ghost) => ghost.tab === tab && identity(ghost.entry.route) === identity(route));
-      if (known) {
-        kept.push(known);
-        continue;
-      }
-      const entry = { key: ++key, route };
-      expect(entry.key);
-      kept.push({ tab, entry });
+  retain(tab: Tab, route: Route) {
+    const id = identity(route);
+    if (state.tab !== tab || state.stacks[tab].some((entry) => identity(entry.route) === id)) return;
+    let ghost = ghostOf(route);
+    if (!ghost) {
+      const ahead = preview?.tab === tab && identity(preview.entry.route) === id;
+      const entry = ahead && preview ? preview.entry : { key: ++key, route };
+      if (!ahead) expect(entry.key);
+      ghost = { tab, entry, links: 0 };
+      setGhosts([...ghosts, ghost]);
     }
-    const rest = ghosts.filter((ghost) => ghost.tab !== tab);
-    const next = [...rest, ...kept];
-    if (next.length === ghosts.length && next.every((ghost, index) => ghost === ghosts[index])) return;
-    setGhosts(next);
+    const retained = ghost;
+    retained.links++;
+    return () => {
+      if (--retained.links) return;
+      const expire = () => {
+        if (retained.links || !ghosts.includes(retained)) return;
+        const busy = calmIn();
+        if (busy) setTimeout(expire, busy + 20);
+        else setGhosts(ghosts.filter((item) => item !== retained));
+      };
+      setTimeout(() => idle(expire, 800), 2000);
+    };
   },
   ready(key: number) {
     waiting.get(key)?.resolve();

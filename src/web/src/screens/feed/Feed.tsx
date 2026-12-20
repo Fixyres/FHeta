@@ -7,11 +7,9 @@ import { CollectionCard } from "@/blocks/CollectionCard";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
-import { idle } from "@/lib/idle";
-import { crawlAll, feedOptions, popularCollectionsOptions, warmCollection, warmModule } from "@/lib/queries";
+import { crawlAll, feedOptions, popularCollectionsOptions } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
-import { nav } from "@/nav/store";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
@@ -76,57 +74,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
   });
 
   const client = useQueryClient();
-  const latest = useRef({ items, rows });
   useEffect(() => crawlAll(client, items), [client, items]);
-  latest.current = { items, rows };
-
-  useEffect(() => {
-    if (!root) return;
-    let timer = 0;
-    let cancel = () => {};
-    const run = () => {
-      cancel();
-      cancel = idle(() => {
-        const { items, rows } = latest.current;
-        const top = root.scrollTop;
-        const bottom = top + root.clientHeight;
-        const middle = (top + bottom) / 2;
-        let modules = 0;
-        let collections = 0;
-        const shown: { id: string; card: Module; distance: number; warm: Promise<unknown> }[] = [];
-        for (const row of rows.getVirtualItems()) {
-          if (row.end < top || row.start > bottom) continue;
-          const item = items[row.index];
-          if (item?.kind === "module" && modules < 4) {
-            modules++;
-            shown.push({ id: item.module.id, card: item.module, distance: Math.abs((row.start + row.end) / 2 - middle), warm: warmModule(client, item.module.id) });
-          } else if (item?.kind === "collection" && collections < 2) {
-            collections++;
-            void warmCollection(client, item.collection.id);
-          }
-        }
-        const nearest = shown.sort((a, b) => a.distance - b.distance).slice(0, 3);
-        void Promise.allSettled(nearest.map((entry) => entry.warm)).then(() => {
-          if (latest.current.items !== items) return;
-          nav.ghost(
-            nearest.map((entry) => ({ name: "module" as const, id: entry.id, card: entry.card })),
-            "modules",
-          );
-        });
-      }, 1200);
-    };
-    const settle = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(run, 350);
-    };
-    timer = window.setTimeout(run, 900);
-    root.addEventListener("scroll", settle, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      cancel();
-      root.removeEventListener("scroll", settle);
-    };
-  }, [root, client, items.length]);
 
   return (
     <div ref={list} role="list" className="relative [overflow-anchor:none]" style={{ height: rows.getTotalSize() }}>

@@ -70,17 +70,11 @@ async def search(
         )
 
     entries = [c.entry.module for c in found.items]
-    entries.extend(m for collection in collections for m in collection["modules"])
     attached = await svc.bindings.attach(entries)
-    offset = len(found.items)
     results = [
         card(m, svc.settings.public_url, c.likes, c.dislikes)
-        for c, m in zip(found.items, attached[:offset], strict=True)
+        for c, m in zip(found.items, attached, strict=True)
     ]
-    for collection in collections:
-        end = offset + len(collection["modules"])
-        collection["modules"] = attached[offset:end]
-        offset = end
     return {"query": text, "mode": found.mode, "collections": collections, "results": results}
 
 
@@ -224,7 +218,7 @@ async def signatures(
 @router.get("/signatures/keys")
 async def keys(svc: ServicesDep) -> list[dict]:
     return [
-        {"admin": member["id"], "key": member["key"], "fingerprint": member["fingerprint"]}
+        {"key": member["key"], "fingerprint": member["fingerprint"]}
         for member in await svc.admin.team()
         if member["key"]
     ]

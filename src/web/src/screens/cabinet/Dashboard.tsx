@@ -9,12 +9,10 @@ import { Chart } from "@/screens/cabinet/Chart";
 import { ReviewCard } from "@/screens/cabinet/Reviews";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Section } from "@/ui/Section";
 
 export function Dashboard({ repo, collections }: { repo: string; collections: ReactNode }) {
   const { s, num } = useI18n();
-  const reveal = useReveal("cabinet-modules");
   const developer = useQuery(developerOptions(repo));
   const data = useDeferredValue(developer.data, undefined);
   return (
@@ -27,18 +25,17 @@ export function Dashboard({ repo, collections }: { repo: string; collections: Re
           <Section title={s.cabinet.yourModules}>
             {data.modules.length ? (
               <div className="grid grid-cols-1 gap-2">
-                {data.modules.map((module, index) => (
-                  <RevealItem key={module.id} active={reveal} index={index}>
-                    <ModuleCard
-                      module={module}
-                      extra={
-                        <span className="inline-flex items-center gap-1">
-                          <Download size={14} strokeWidth={1.75} aria-hidden />
-                          {num(module.installs)}
-                        </span>
-                      }
-                    />
-                  </RevealItem>
+                {data.modules.map((module) => (
+                  <ModuleCard
+                    key={module.id}
+                    module={module}
+                    extra={
+                      <span className="inline-flex items-center gap-1">
+                        <Download size={14} strokeWidth={1.75} aria-hidden />
+                        {num(module.installs)}
+                      </span>
+                    }
+                  />
                 ))}
               </div>
             ) : (

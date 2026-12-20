@@ -9,6 +9,7 @@ import { problem } from "@/lib/problem";
 import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import type { MyBind } from "@/lib/types";
+import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
 import { declined } from "@/screens/bind/repo";
 import { Avatar } from "@/ui/Img";
@@ -37,6 +38,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
       void client.invalidateQueries({ queryKey: ["profile", target.toLowerCase()] });
     },
   });
+  const ref = usePrerender("bind", () => ({ name: "bind" }));
   const open = () => {
     haptic("light");
     nav.push({ name: "bind" });
@@ -51,7 +53,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
         </div>
       </div>
       {repo && (
-        <GroupRow onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
+        <GroupRow ref={ref} onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
             <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
           </span>
@@ -85,7 +87,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
         </GroupRow>
       )}
       {repo === null && (
-        <GroupRow onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
+        <GroupRow ref={ref} onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
             <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
           </span>

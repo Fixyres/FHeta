@@ -220,7 +220,9 @@ class Bindings:
             for r in rows
         }
 
-    async def attach(self, modules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    async def attach(
+        self, modules: list[dict[str, Any]], *, include_handles: bool = False
+    ) -> list[dict[str, Any]]:
         found = await self.owners([m["repo"] for m in modules])
         owners = [found.get(m["repo"].lower()) for m in modules]
         authors = [m.get("author") if re.search(r"@|t\.me/", m.get("author") or "") else None for m in modules]
@@ -234,8 +236,9 @@ class Bindings:
                 "left join lateral (select u.name, u.photo, b.repo from users u join repo_binds b using (uid) "
                 "where coalesce(t.kind, 'user') = 'user' and b.status = 'approved' "
                 "and lower(u.username) = h.username limit 1) p on true "
-                "where p.repo is not null or t.kind in ('user', 'channel') order by a.i, h.n",
+                "where %s or p.repo is not null or t.kind in ('user', 'channel') order by a.i, h.n",
                 authors,
+                include_handles,
             )
             if any(authors)
             else []

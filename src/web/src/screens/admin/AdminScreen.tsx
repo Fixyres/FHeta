@@ -19,14 +19,10 @@ export function AdminScreen() {
   const { s } = useI18n();
   const allowed = useMe((me) => me.admin).data;
   const [pane, setPane] = useState<AdminPane>(startPane);
-  const [view, setView] = useState({ pane, previous: pane, visited: [pane] });
+  const [view, setView] = useState({ pane, previous: pane });
   const open = useCallback((next: AdminPane) => {
     setPane(next);
-    startTransition(() =>
-      setView((current) =>
-        current.pane === next ? current : { pane: next, previous: current.pane, visited: current.visited.includes(next) ? current.visited : [...current.visited, next] },
-      ),
-    );
+    startTransition(() => setView((current) => current.pane === next ? current : { pane: next, previous: current.pane }));
   }, []);
 
   if (!allowed) return <Screen>{allowed === undefined && <Pending />}</Screen>;
@@ -51,7 +47,7 @@ export function AdminScreen() {
     <Screen>
       <Overview onPane={open} />
       <Segmented block className="mt-6" value={pane} options={options} onChange={open} />
-      <Panes order={order} view={view} content={content} className="mt-4" />
+      <Panes order={order} view={{ ...view, visited: order }} content={content} className="mt-4" />
     </Screen>
   );
 }

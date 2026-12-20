@@ -1,18 +1,17 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, ChevronRight, ClipboardCheck } from "lucide-react";
-import { memo, useState } from "react";
+import { memo } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import { haptic } from "@/lib/telegram";
+import { useTarget } from "@/screens/admin/Link";
 import type { AdminReview } from "@/lib/types";
-import { nav } from "@/nav/store";
 import { reviewsOptions, useLive } from "@/screens/admin/queries";
 import { Tally } from "@/screens/admin/Tally";
 import { Badge } from "@/ui/Badge";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
-import { Segmented } from "@/ui/Segmented";
+import { Queues, type QueueProps } from "@/screens/admin/Queues";
 
 export const tone = (status: AdminReview["status"]) => ({ accepted: "good", rejected: "bad", pending: "neutral", deciding: "warn" } as const)[status];
 
@@ -26,14 +25,10 @@ export const reviewName = (review: Pick<AdminReview, "name" | "path">) => review
 const Row = memo(function Row({ review }: { review: AdminReview }) {
   const { s, ago } = useI18n();
   const kind = useKind();
-  const client = useQueryClient();
+  const link = useTarget({ kind: "review", id: review.id });
   return (
     <Pressable
-      onClick={() => {
-        haptic("light");
-        client.setQueryData(["admin", "review", review.id], review);
-        nav.push({ name: "review", id: review.id });
-      }}
+      {...link}
       className="flex w-full items-center gap-3 rounded-xl bg-surface p-3 text-left surface-ring [contain-intrinsic-size:auto_96px] [content-visibility:auto]"
     >
       <div className="min-w-0 flex-1">
@@ -63,32 +58,24 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
 });
 
 export const Reviews = memo(function Reviews({ active }: { active: boolean }) {
+  return <Queues active={active} list={List} />;
+});
+
+const List = memo(function List({ state, active }: QueueProps) {
   const { s } = useI18n();
-  const [state, setState] = useState<"pending" | "decided">("pending");
   const list = useQuery({ ...reviewsOptions(state), ...useLive(state === "pending" ? 5000 : 15_000, active) });
   return (
     <>
-      <Segmented
-        block
-        value={state}
-        onChange={setState}
-        options={[
-          { value: "pending", label: s.admin.pending },
-          { value: "decided", label: s.admin.decided },
-        ]}
-      />
-      <div className="mt-3">
-        {list.isPending && <Pending />}
-        {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-        {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ClipboardCheck} title={s.admin.noReviews} />}
-        {list.data && list.data.length > 0 && (
-          <div className="grid grid-cols-1 gap-2">
-            {list.data.map((review) => (
-              <Row key={review.id} review={review} />
-            ))}
-          </div>
-        )}
-      </div>
+      {list.isPending && <Pending />}
+      {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
+      {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ClipboardCheck} title={s.admin.noReviews} />}
+      {list.data && list.data.length > 0 && (
+        <div className="grid grid-cols-1 gap-2">
+          {list.data.map((review) => (
+            <Row key={review.id} review={review} />
+          ))}
+        </div>
+      )}
     </>
   );
 });

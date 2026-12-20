@@ -230,7 +230,7 @@ export type LogEntry = {
 
 type Verdict = "accept" | "reject";
 
-export type AdminReview = {
+export type AdminReview = Pick<ModuleCard, "owner" | "coauthors"> & {
   id: number;
   kind: "new" | "update" | "remove";
   status: Review["status"];

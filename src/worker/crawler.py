@@ -129,6 +129,10 @@ class Crawler:
         except zipfile.BadZipFile:
             log.warning("%s: bad archive", name)
             return 0
+        if name.lower() == self.settings.self_repo.lower():
+            files = [file for file in files if file.path == "FHeta.py"]
+            if not files:
+                return 0
         known = {
             m["path"]: m
             for m in await self.db.fetch(
@@ -184,6 +188,12 @@ class Crawler:
 
     async def run_once(self) -> None:
         ignored = [name.lower() for name in self.settings.ignored_repos]
+        await self.db.execute(
+            "insert into repos (name, official) select %s, true where not exists "
+            "(select 1 from repos where lower(name) = lower(%s)) on conflict do nothing",
+            self.settings.self_repo,
+            self.settings.self_repo,
+        )
         for repo in await self.db.fetch(
             "select * from repos where enabled and not lower(name) = any(%s) order by name", ignored
         ):

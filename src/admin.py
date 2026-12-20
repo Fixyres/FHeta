@@ -87,10 +87,10 @@ class Admin:
         return tg_id in self.settings.admin_ids
 
     def needed(self) -> int:
-        return min(self.settings.sign_threshold, len(self.settings.admin_ids))
+        return self.settings.sign_threshold
 
     def blocking(self) -> int:
-        return len(self.settings.admin_ids) - self.needed() + 1
+        return max(1, len(self.settings.admin_ids) - self.needed() + 1)
 
     async def who(self, tg_id: int | None) -> dict[str, Any] | None:
         if tg_id is None:
@@ -288,7 +288,8 @@ class Admin:
             offset,
         )
         votes = await self._votes([row["id"] for row in rows])
-        return [await self._review(row, votes.get(row["id"], []), me) for row in rows]
+        reviews = [await self._review(row, votes.get(row["id"], []), me) for row in rows]
+        return await self.bindings.attach(reviews, include_handles=True)
 
     async def item(self, review_id: int) -> dict[str, Any]:
         item = await self.db.fetchrow("select * from moderation where id = %s", review_id)
@@ -299,7 +300,8 @@ class Admin:
     async def review(self, review_id: int, me: int) -> dict[str, Any]:
         item = await self.item(review_id)
         votes = await self._votes([review_id])
-        return await self._review(item, votes.get(review_id, []), me)
+        review = await self._review(item, votes.get(review_id, []), me)
+        return (await self.bindings.attach([review], include_handles=True))[0]
 
     async def candidate(self, review_id: int) -> tuple[dict[str, Any], str]:
         item = await self.item(review_id)
@@ -308,7 +310,7 @@ class Admin:
             raise AdminError("no_source", 404)
         return item, source
 
-    async def diff(self, review_id: int) -> dict[str, Any]:
+    async def diff(self, review_id: int, *, full: bool = False) -> dict[str, Any]:
         item = await self.item(review_id)
         mid = module_id(item["repo"], item["path"])
         name = item["path"].rsplit("/", 1)[-1]
@@ -348,10 +350,10 @@ class Admin:
             "available": True,
             "from_revision": current["sha256"] if current else None,
             "to_revision": target["sha256"] if target else None,
-            "added": sum(1 for line in lines if line.startswith("+") and not line.startswith("+++")),
-            "removed": sum(1 for line in lines if line.startswith("-") and not line.startswith("---")),
-            "lines": lines[:20000],
-            "truncated": len(lines) > 20000,
+            "added": sum(line.startswith("+") for line in lines[2:]),
+            "removed": sum(line.startswith("-") for line in lines[2:]),
+            "lines": lines if full else lines[:20000],
+            "truncated": not full and len(lines) > 20000,
         }
 
     async def request_sign(self, review_id: int, admin_id: int) -> None:
@@ -792,63 +794,29 @@ class Admin:
     async def voters(self, mid: str) -> dict[str, Any]:
         if not await self.catalog.get(mid, include_removed=True):
             raise AdminError("module_not_found", 404)
-        found = await self.users.voters(mid)
-        counts = await self.db.fetchrow(
-            "select (select count(distinct uid) from installs where module_id = %s and status = 'installed') installs, "
-            "(select count(distinct uid) from installs where module_id = %s and status = 'installed' "
-            "and created_at > now() - interval '30 days') installs_30d, "
-            "(select coalesce(sum(views), 0) from module_views where module_id = %s "
-            "and day > current_date - 30) views_30d, "
-            "(select count(*) from comments where module_id = %s and not deleted) comments, "
-            "(select count(distinct uid) from user_modules where module_id = %s) installed_now",
-            mid,
-            mid,
-            mid,
-            mid,
-            mid,
-        )
-        return counts | {
-            "likes": [await self.who(tg) for tg in found[1]],
-            "dislikes": [await self.who(tg) for tg in found[-1]],
-        }
+        return await self.users.voters(mid)
 
     async def collection_voters(self, cid: str) -> dict[str, Any]:
-        found = await self.db.fetchrow("select uid, name from collections where id = %s", cid)
-        if not found:
+        if not await self.db.fetchval("select exists (select 1 from collections where id = %s)", cid):
             raise AdminError("collection_not_found", 404)
-        rows = await self.db.fetch(
-            "select v.value, u.* from collection_votes v join users u using (uid) where v.collection_id = %s "
-            "order by v.at",
-            cid,
-        )
-        people = [(row["value"], self.users.decode(row)) for row in rows]
-        counts = await self.db.fetchrow(
-            "select (select count(distinct uid) from installs where collection_id = %s and status = 'installed') "
-            "installs, (select count(*) from comments where collection_id = %s and not deleted) comments",
-            cid,
-            cid,
-        )
-        return counts | {
-            "owner": self._brief(person(await self.users.by_uid(found["uid"]))),
-            "likes": [await self.who(user["tg_id"]) for value, user in people if value == 1],
-            "dislikes": [await self.who(user["tg_id"]) for value, user in people if value == -1],
-        }
+        return await self.users.voters(cid, collection=True)
 
     async def revision_signatures(self, mid: str, sha: str) -> list[dict[str, Any]]:
         rows = await self.db.fetch(
-            "select s.admin_id, k.public_key, s.payload, s.signature from signatures s "
+            "select k.public_key, s.payload, s.signature from signatures s "
             "join moderation m on m.id = s.review_id and m.status = 'accepted' "
-            "join admin_keys k on k.id = s.key_id "
+            "join admin_keys k on k.id = s.key_id and k.revoked_at is null "
             "where s.module_id = %s and s.sha256 = %s and s.verdict = 'accept' "
-            "union all select r.admin_id, k.public_key, r.payload, r.signature from revision_signatures r "
-            "join admin_keys k on k.id = r.key_id where r.module_id = %s and r.sha256 = %s",
+            "union all select k.public_key, r.payload, r.signature from revision_signatures r "
+            "join admin_keys k on k.id = r.key_id and k.revoked_at is null "
+            "where r.module_id = %s and r.sha256 = %s",
             mid,
             sha,
             mid,
             sha,
         )
         return [
-            {"admin": r["admin_id"], "key": r["public_key"], "payload": r["payload"], "signature": r["signature"]}
+            {"key": r["public_key"], "payload": r["payload"], "signature": r["signature"]}
             for r in rows
         ]
 

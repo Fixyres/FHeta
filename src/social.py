@@ -271,7 +271,7 @@ class Social:
             )
         }
         counts: dict[str, int] = {}
-        if owner:
+        if owner and uid == owner:
             counts = {
                 r["collection_id"]: r["installs"]
                 for r in await self.db.fetch(
@@ -282,7 +282,7 @@ class Social:
                 )
             }
         items = [self._collection(r | {"my_vote": votes.get(r["id"]), "has": r["id"] in has}, uid) for r in rows]
-        if owner:
+        if owner and uid == owner:
             for item in items:
                 item["installs"] = counts.get(item["id"], 0)
         return items
@@ -326,7 +326,7 @@ class Social:
         )
         items: dict[str, list[dict[str, Any]]] = {r["id"]: [] for r in rows}
         for item in await self.db.fetch(
-            "select i.collection_id, m.id, m.name, m.author, m.repo from collection_items i "
+            "select i.collection_id, m.id, m.name, m.author from collection_items i "
             "join modules m on m.id = i.module_id where i.collection_id = any(%s) and not m.removed "
             "and m.platform = any(%s) order by i.position",
             list(items),

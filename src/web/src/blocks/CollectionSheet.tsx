@@ -401,7 +401,7 @@ export function CollectSheet({ module, open, onClose }: CollectProps) {
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
   const foreground = useForeground();
-  const settled = useSettled();
+  const settled = useSettled(1000, true);
   const key = ["collections", "mine", module.id];
   const mine = useQuery({
     queryKey: key,

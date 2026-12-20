@@ -9,7 +9,6 @@ import { duration, tween } from "@/lib/motion";
 import { statsOptions } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
 import type { Metric, Period, Stats } from "@/lib/types";
-import { useReveal } from "@/ui/Reveal";
 import { Knob } from "@/ui/Knob";
 import { Segmented } from "@/ui/Segmented";
 
@@ -17,7 +16,6 @@ type Row = Stats["current"][number];
 
 export const Chart = memo(function Chart({ repo }: { repo: string }) {
   const { s, num, lang } = useI18n();
-  const first = useReveal("cabinet-chart");
   const [days, setDays] = useState<Period>("30");
   const [metric, setMetric] = useState<Metric>("installs");
   const [active, setActive] = useState<number | null>(null);
@@ -118,7 +116,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
           </div>
         ))}
         <div ref={area} className="absolute inset-y-0 right-10 left-0">
-          <AnimatePresence initial={first}>
+          <AnimatePresence initial={false}>
             {current.map((row, index) => {
               const place = { x: `${((index + 0.15) / count) * 100}%`, scaleX: 0.7 / count };
               return (
@@ -131,7 +129,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
                     opacity: active === null || active === index ? 1 : 0.32,
                   }}
                   exit={{ scaleY: 0, opacity: 0 }}
-                  transition={{ ...tween(duration.slow), delay: first ? index * 0.012 : 0, opacity: tween(duration.fast) }}
+                  transition={{ ...tween(duration.slow), opacity: tween(duration.fast) }}
                   className={cn("absolute inset-0 origin-bottom-left", row[metric] ? "bg-accent" : "bg-surface-3")}
                 />
               );

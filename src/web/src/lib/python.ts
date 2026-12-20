@@ -75,7 +75,7 @@ export function highlightDiff(lines: string[]) {
   let after: State = null;
   const out: string[] = [];
   const step = (line: string) => {
-    if (line.startsWith("@@") || line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) {
+    if (line.startsWith("@@") || out.length < 2) {
       before = null;
       after = null;
       return escape(line);

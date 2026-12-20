@@ -1,12 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Eye, EyeOff, History as Clock, ImageOff, ImagePlus, PackageMinus, PackagePlus, PenLine, Sparkles, TextQuote } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { api } from "@/lib/api";
-import { intent } from "@/lib/intent";
-import { open, prepare } from "@/lib/queries";
-import { nav } from "@/nav/store";
+import type { ReactNode } from "react";
+import { useTarget } from "@/screens/admin/Link";
 import type { CollectionEvent } from "@/lib/types";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
@@ -15,7 +14,6 @@ import { Pressable } from "@/ui/Pressable";
 export function History({ id }: { id: string }) {
   const { s, ago } = useI18n();
   const history = useQuery({ queryKey: ["collection", id, "history"], queryFn: () => api.collectionHistory(id) });
-  const client = useQueryClient();
   if (history.isPending) return <Pending />;
   if (history.isError) return <Failure error={history.error} onRetry={() => history.refetch()} />;
   if (!history.data.length) return <EmptyState icon={Clock} title={s.collections.noHistory} />;
@@ -50,14 +48,7 @@ export function History({ id }: { id: string }) {
         );
         const look = "flex min-h-14 w-full items-center gap-3 rounded-md bg-surface px-3 py-2 text-left surface-ring";
         return module ? (
-          <Pressable
-            key={event.id}
-            {...intent(() => void prepare(client, { name: "module", id: module }), 90, () => nav.discard({ name: "module", id: module }))}
-            onClick={() => void open(client, { name: "module", id: module })}
-            className={look}
-          >
-            {body}
-          </Pressable>
+          <ModuleLink key={event.id} id={module} className={look}>{body}</ModuleLink>
         ) : (
           <div key={event.id} className={look}>
             {body}
@@ -66,4 +57,9 @@ export function History({ id }: { id: string }) {
       })}
     </div>
   );
+}
+
+function ModuleLink({ id, className, children }: { id: string; className: string; children: ReactNode }) {
+  const link = useTarget({ kind: "module", id });
+  return <Pressable {...link} className={className}>{children}</Pressable>;
 }

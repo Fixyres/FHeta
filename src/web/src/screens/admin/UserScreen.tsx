@@ -25,7 +25,6 @@ import { Glass } from "@/ui/Glass";
 import { Group } from "@/ui/Group";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Section } from "@/ui/Section";
 
 type Known = Extract<UserInfo, { known: true }>;
@@ -100,7 +99,8 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
 }
 
 function useMember(id: number) {
-  return useQuery({ ...summaryOptions(), select: (data) => data.team.find((item) => item.id === id) ?? null }).data;
+  const allowed = useMe((me) => me.admin).data;
+  return useQuery({ ...summaryOptions(), enabled: Boolean(allowed), select: (data) => data.team.find((item) => item.id === id) ?? null }).data;
 }
 
 function Key({ id }: { id: number }) {
@@ -151,7 +151,6 @@ function Stats({ user }: { user: Known }) {
 export function UserScreen({ id }: { id: number }) {
   const { s } = useI18n();
   const allowed = useMe((me) => me.admin).data;
-  const reveal = useReveal(`admin-user-${id}`);
   const banned = useRef<HTMLElement>(null);
   const user = useQuery({ ...userOptions(id), ...useLive(15_000), enabled: Boolean(allowed) });
   const member = useMember(id);
@@ -174,11 +173,9 @@ export function UserScreen({ id }: { id: number }) {
     <Screen>
       <Hero user={data} admin={staff} onBan={jump} />
       {known ? (
-        <RevealItem active={reveal} index={0}>
-          <div className="mt-6">
-            <Stats user={known} />
-          </div>
-        </RevealItem>
+        <div className="mt-6">
+          <Stats user={known} />
+        </div>
       ) : member ? (
         <Group className="mt-6">
           <Key id={id} />
@@ -187,9 +184,7 @@ export function UserScreen({ id }: { id: number }) {
         <EmptyState className="mt-6 min-h-40 rounded-2xl bg-surface surface-ring" icon={UserRoundX} title={s.admin.unknownUser} />
       )}
       {known && !staff && telegramUser()?.id !== known.id && (
-        <RevealItem active={reveal} index={1}>
-          <Banning ref={banned} user={known} />
-        </RevealItem>
+        <Banning ref={banned} user={known} />
       )}
       {staff && (
         <Section title={s.admin.actions} className="mt-6">

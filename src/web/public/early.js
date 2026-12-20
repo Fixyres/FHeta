@@ -32,7 +32,13 @@
   const module = (/^(?:module|diff)_([a-z2-7]{12})(?:_\d+)?$/.exec(start) || [])[1];
   const collection = (/^collection_([a-z2-7]{10})(?:_\d+)?$/.exec(start) || [])[1];
   const review = (/^admin_review_(\d+)$/.exec(start) || [])[1];
-  get("/me");
+  get("/me", (me) => {
+    if (!me.admin) return;
+    if (module) get("/admin/modules/" + module + "/voters");
+    if (collection) get("/admin/collections/" + collection + "/voters");
+    const user = /^admin_user_(\d+)$/.exec(start);
+    if (user) get("/admin/users?query=" + user[1]);
+  });
   if (review) {
     get("/admin/reviews/" + review);
     get("/admin/reviews/" + review + "/diff");

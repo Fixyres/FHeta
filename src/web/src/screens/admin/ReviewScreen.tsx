@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUpRight, BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
 import { Failure } from "@/blocks/Failure";
@@ -14,10 +14,9 @@ import { highlightDiff } from "@/lib/python";
 import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminReview } from "@/lib/types";
-import { useScroller } from "@/nav/layer";
 import { Screen } from "@/nav/Screen";
 import { type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link";
-import { refresh, reviewOptions, useLive } from "@/screens/admin/queries";
+import { diffOptions, refresh, reviewOptions, useLive } from "@/screens/admin/queries";
 import { reviewName, tone, useKind } from "@/screens/admin/Reviews";
 import { Tally } from "@/screens/admin/Tally";
 import { save, tints } from "@/screens/module/Code";
@@ -27,83 +26,72 @@ import { EmptyState } from "@/ui/EmptyState";
 import { Group, GroupRow } from "@/ui/Group";
 import { TextArea } from "@/ui/Field";
 import { Pending } from "@/ui/Pending";
-import { Section } from "@/ui/Section";
+import { Byline } from "@/screens/module/Hero";
 
-const Lines = memo(function Lines({ lines, paint, offset }: { lines: string[]; paint: (end: number) => string[]; offset: number }) {
-  const html = paint(offset + 48);
-  return lines.slice(offset, offset + 48).map((line, index) => {
-    const head = line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ");
-    const kind = head ? "head" : line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "context";
-    if (kind === "head" || kind === "hunk") {
-      return (
-        <div key={index} className={cn("h-5 px-3 whitespace-pre text-fg-3", kind === "hunk" && "bg-surface-2")}>
-          {line || " "}
-        </div>
-      );
+function numbered(lines: string[]) {
+  let old = 0;
+  let next = 0;
+  return lines.map((line, index) => {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (hunk) {
+      old = Number(hunk[1]);
+      next = Number(hunk[2]);
     }
-    return (
-      <div key={index} className={cn(tints[kind], "h-5 bg-(--tint) pr-3 whitespace-pre text-fg")}>
-        <span className={cn("inline-block w-6 pl-2 select-none", kind === "added" ? "text-good" : "text-bad")}>{kind === "added" ? "+" : kind === "removed" ? "-" : ""}</span>
-        <span dangerouslySetInnerHTML={{ __html: html[offset + index] || " " }} />
-      </div>
-    );
+    if (index < 2 || hunk) return null;
+    const kind = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "context";
+    const number = kind === "removed" ? old : next;
+    if (kind !== "added") old++;
+    if (kind !== "removed") next++;
+    return { kind, number } as const;
   });
-});
+}
 
-function Table({ lines }: { lines: string[] }) {
-  const paint = useMemo(() => highlightDiff(lines), [lines]);
-  const scroller = useScroller();
+const Table = memo(function Table({ lines }: { lines: string[] }) {
+  const rowHeight = 20;
   const frame = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const [margin, setMargin] = useState(0);
-  useLayoutEffect(() => {
-    const element = scroller.current;
-    const node = frame.current;
-    const body = content.current;
-    if (!element || !node || !body) return;
-    const measure = () => setMargin(node.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (element.firstElementChild) observer.observe(element.firstElementChild, { box: "border-box" });
-    const widen = new ResizeObserver(([entry]) => {
-      const width = entry?.contentRect.width ?? 0;
-      if (width > node.clientWidth) body.style.minWidth = `max(100%, ${width}px)`;
-    });
-    widen.observe(body);
-    return () => {
-      observer.disconnect();
-      widen.disconnect();
-    };
-  }, [scroller]);
+  const numbers = useMemo(() => numbered(lines), [lines]);
+  const width = useMemo(() => `${String(numbers.reduce((max, row) => Math.max(max, row?.number ?? 0), 0)).length}ch`, [numbers]);
+  const paint = useMemo(() => lines.length <= 3000 ? highlightDiff(lines) : null, [lines]);
   const rows = useVirtualizer({
-    count: Math.ceil(lines.length / 48),
-    getScrollElement: () => scroller.current,
-    initialRect: { width: window.innerWidth, height: window.innerHeight },
-    estimateSize: (index) => Math.min(48, lines.length - index * 48) * 20,
-    scrollMargin: margin,
-    overscan: 1,
+    count: lines.length,
+    getScrollElement: () => frame.current,
+    initialRect: { width: window.innerWidth, height: 400 },
+    estimateSize: () => rowHeight,
+    overscan: 10,
   });
   const visible = rows.getVirtualItems();
+  const html = paint?.((visible.at(-1)?.index ?? 0) + 1);
   return (
-    <div ref={frame} className="relative rounded-lg [overflow-anchor:none] after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:shadow-[inset_0_1px_0_var(--shine),inset_0_0_0_1px_var(--hair)] after:content-['']">
-      <div className="code selectable no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg bg-surface">
-        <div
-          ref={content}
-          className="w-max min-w-full font-mono text-footnote leading-5 [text-rendering:optimizeSpeed]"
-          style={{ height: rows.getTotalSize(), paddingTop: (visible[0]?.start ?? margin) - margin }}
-        >
-          {visible.map(({ index }) => (
-            <Lines key={index} lines={lines} paint={paint} offset={index * 48} />
-          ))}
-        </div>
+    <div ref={frame} className="code selectable max-h-[min(52svh,32rem)] overflow-auto rounded-lg bg-surface font-mono text-footnote leading-5 surface-ring [overflow-anchor:none]">
+      <div className="w-max min-w-full" style={{ height: rows.getTotalSize(), paddingTop: visible[0]?.start ?? 0 }}>
+        {visible.map(({ index }) => {
+          const row = numbers[index];
+          if (!row) return <div key={index} className="h-5 bg-surface-2 px-2 whitespace-pre text-fg-3">{lines[index]}</div>;
+          return (
+            <div key={index} className={cn(tints[row.kind], "flex h-5 bg-(--tint) pr-2 whitespace-pre text-fg")}>
+              <span style={{ width }} className="ml-1 shrink-0 text-right text-fg-3 tabular-nums select-none">{row.number}</span>
+              <span className={cn("w-4 text-center select-none", row.kind === "added" ? "text-good" : "text-bad")}>{lines[index]?.[0]}</span>
+              {html ? <span dangerouslySetInnerHTML={{ __html: html[index] || " " }} /> : <span>{lines[index]?.slice(1)}</span>}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
-}
+});
 
 function Changes({ id, name, settled }: { id: number; name: string; settled: boolean }) {
   const { s } = useI18n();
-  const diff = useQuery({ queryKey: ["admin", "diff", id, settled], queryFn: () => admin.diff(id), staleTime: settled ? 10 * 60_000 : 30_000 });
+  const diff = useQuery(diffOptions(id, settled));
+  const download = useMutation({
+    mutationFn: async () => {
+      const { ticket } = await admin.download(id);
+      const url = new URL(`${import.meta.env.VITE_API_BASE}/admin/download.diff`, location.origin);
+      url.searchParams.set("ticket", ticket);
+      const file = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || `review-${id}`;
+      save(`${file}.diff`, url);
+    },
+  });
   if (diff.isPending) return <Pending className="min-h-40" />;
   if (diff.isError) {
     if (diff.error instanceof ApiError && diff.error.status === 404) return <EmptyState icon={FileCode} title={s.admin.noChanges} className="min-h-40" />;
@@ -121,9 +109,10 @@ function Changes({ id, name, settled }: { id: number; name: string; settled: boo
         <span className="min-w-0 flex-1 truncate text-fg-3">{truncated && s.admin.truncated}</span>
         <div className="-my-1.5 -mr-2 flex shrink-0">
           <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyDiff} onClick={() => void copy(text()).then(() => haptic("success"))} />
-          <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={() => save(`${name}.diff`, text, "text/x-diff")} />
+          <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} busy={download.isPending} onClick={() => download.mutate()} />
         </div>
       </div>
+      {download.isError && <p role="alert" className="mb-2 text-meta text-bad">{problem(download.error)}</p>}
       <Table lines={lines} />
     </>
   );
@@ -255,7 +244,10 @@ export function ReviewScreen({ id }: { id: number }) {
     ...reviewOptions(id),
     ...live,
     enabled: Boolean(allowed),
-    refetchInterval: (query) => (query.state.data?.status === "pending" || query.state.data?.status === "deciding" ? live.refetchInterval : 30_000),
+    refetchInterval: (query) => {
+      if (!live.refetchInterval) return false;
+      return query.state.data?.status === "pending" || query.state.data?.status === "deciding" ? live.refetchInterval : 30_000;
+    },
   });
   const data = review.data;
 
@@ -278,7 +270,7 @@ export function ReviewScreen({ id }: { id: number }) {
           <span className="ml-auto shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.created_at)}</span>
         </div>
         <h1 className="mt-3 text-title font-semibold tracking-tight wrap-anywhere">{reviewName(data)}</h1>
-        {data.author && <p className="text-subhead text-fg-2 wrap-anywhere">{data.author}</p>}
+        <Byline module={data} />
         {data.current && (
           <p className="mt-2 text-footnote text-fg-3">
             {s.admin.live} <span className="font-mono">{data.current.slice(0, 10)}</span> → <span className="font-mono">{data.sha256.slice(0, 10)}</span>
@@ -335,9 +327,9 @@ export function ReviewScreen({ id }: { id: number }) {
         </div>
       )}
 
-      <Section title={s.admin.changes} className="mt-6">
+      <div className="mt-5">
         <Changes id={id} name={reviewName(data)} settled={data.status === "accepted" || data.status === "rejected"} />
-      </Section>
+      </div>
     </Screen>
   );
 }

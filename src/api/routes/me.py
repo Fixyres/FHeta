@@ -8,7 +8,7 @@ from src import installs
 from src.admin import AdminError
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.routes.modules import ModuleId, _module
-from src.api.schemas import card
+from src.api.schemas import DeveloperDashboard, DeveloperProfile, ModuleCard, card
 from src.catalog.models import Platform, platforms
 
 router = APIRouter(prefix="/v1", tags=["me"])
@@ -222,7 +222,7 @@ async def view(svc: ServicesDep, request: Request, user: OptionalUser, module_id
         await svc.social.view(module_id)
 
 
-@router.get("/me/developer")
+@router.get("/me/developer", response_model=DeveloperDashboard)
 async def developer(svc: ServicesDep, user: CurrentUser) -> dict:
     binding = await svc.bindings.binding(user["uid"])
     if not binding:
@@ -247,7 +247,7 @@ async def developer_stats(svc: ServicesDep, user: CurrentUser, days: Literal["7"
     return await svc.social.stats(binding["repo"], unit, count)
 
 
-@router.get("/developers/{login}/{name}")
+@router.get("/developers/{login}/{name}", response_model=DeveloperProfile)
 async def developer_profile(
     svc: ServicesDep,
     user: OptionalUser,
@@ -281,7 +281,7 @@ async def developer_profile(
 Sort = Literal["popular", "new", "updated"]
 
 
-@router.get("/modules")
+@router.get("/modules", response_model=list[ModuleCard])
 async def feed(
     svc: ServicesDep,
     sort: Sort = "popular",

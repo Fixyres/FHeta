@@ -14,7 +14,6 @@ import { ProfileBan } from "@/screens/admin/Ban";
 import { type Author, Hero } from "@/screens/developer/Hero";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
-import { RevealItem, useReveal } from "@/ui/Reveal";
 import { Section } from "@/ui/Section";
 
 function cached(client: QueryClient, repo: string): Author | undefined {
@@ -44,7 +43,6 @@ export function DeveloperScreen({ repo }: { repo: string }) {
   const { s } = useI18n();
   const client = useQueryClient();
   const [early] = useState(() => cached(client, repo));
-  const reveal = useReveal(`developer-${repo.toLowerCase()}`);
   const query = useQuery(profileOptions(repo));
   const data = query.data;
   const head = data ?? early;
@@ -68,10 +66,8 @@ export function DeveloperScreen({ repo }: { repo: string }) {
         {data &&
           (data.modules.length ? (
             <div className="grid grid-cols-1 gap-2">
-              {data.modules.map((module, index) => (
-                <RevealItem key={module.id} active={reveal} index={index}>
-                  <ModuleCard module={module} />
-                </RevealItem>
+              {data.modules.map((module) => (
+                <ModuleCard key={module.id} module={module} />
               ))}
             </div>
           ) : (
@@ -81,10 +77,8 @@ export function DeveloperScreen({ repo }: { repo: string }) {
       {data && data.collections.length > 0 && (
         <Section title={s.common.collections} className="mt-6">
           <div className="grid grid-cols-1 gap-2">
-            {data.collections.map((collection, index) => (
-              <RevealItem key={collection.id} active={reveal} index={data.modules.length + index}>
-                <CollectionCard collection={collection} owner={false} />
-              </RevealItem>
+            {data.collections.map((collection) => (
+              <CollectionCard key={collection.id} collection={collection} owner={false} />
             ))}
           </div>
         </Section>

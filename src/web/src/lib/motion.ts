@@ -61,7 +61,10 @@ export function useSlide<T extends HTMLElement>(to: string, { from, leave = dura
     previous.current = target;
     node.style.transform = target;
     if (still || start === undefined || start === target) {
-      finish();
+      if (!present) {
+        const frame = requestAnimationFrame(() => finish());
+        return () => cancelAnimationFrame(frame);
+      }
       return;
     }
     const animation = node.animate([{ transform: start }, { transform: target }], {

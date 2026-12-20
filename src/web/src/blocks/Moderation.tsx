@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { startTransition, useEffect, useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
@@ -17,7 +17,6 @@ import { collectionStatsOptions, moduleStatsOptions, refresh, useLive } from "@/
 import { Button } from "@/ui/Button";
 import { Group, GroupRow } from "@/ui/Group";
 import { Avatar } from "@/ui/Img";
-import { Pending } from "@/ui/Pending";
 import { Sheet } from "@/ui/Sheet";
 
 type Target = { kind: "module"; id: string; name: string; repo: string | null } | { kind: "collection"; id: string; name: string };
@@ -68,11 +67,11 @@ export function RemoveButton({ target }: { target: Target }) {
   );
 }
 
-function People({ people, onLeave }: { people: Who[]; onLeave: () => void }) {
-  const [count, setCount] = useState(40);
+const People = memo(function People({ people, onLeave }: { people: Who[]; onLeave: () => void }) {
+  const [count, setCount] = useState(12);
   useEffect(() => {
     if (count >= people.length) return;
-    return idle(() => startTransition(() => setCount((value) => value + 80)), 300);
+    return idle(() => startTransition(() => setCount((value) => value + 12)), 300);
   }, [count, people.length]);
   return (
     <div className="grid grid-cols-1 gap-2">
@@ -83,27 +82,20 @@ function People({ people, onLeave }: { people: Who[]; onLeave: () => void }) {
       ))}
     </div>
   );
-}
+});
 
 function Voters({ query }: { query: UseQueryResult<{ likes: Who[]; dislikes: Who[] }> }) {
   const { s, num } = useI18n();
-  const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<"likes" | "dislikes" | null>(null);
+  const close = useCallback(() => setShown(null), []);
   const data = query.data;
-  if (!data) {
-    return (
-      <div className="mt-6">
-        {query.isError ? <Failure error={query.error} onRetry={() => query.refetch()} /> : <Pending className="min-h-24" />}
-      </div>
-    );
-  }
+  if (!data && query.isError) return <Failure className="mt-6" error={query.error} onRetry={() => query.refetch()} />;
   const lists = [
-    { key: "likes" as const, icon: ThumbsUp, label: s.admin.liked, people: data.likes },
-    { key: "dislikes" as const, icon: ThumbsDown, label: s.admin.disliked, people: data.dislikes },
+    { key: "likes" as const, icon: ThumbsUp, label: s.admin.liked, people: data?.likes ?? [] },
+    { key: "dislikes" as const, icon: ThumbsDown, label: s.admin.disliked, people: data?.dislikes ?? [] },
   ];
-  const picked = lists.find((list) => list.key === shown);
   return (
-    <Group className="mt-6">
+    <Group className="mt-6" aria-busy={!data}>
       {lists.map(({ key, icon: Icon, label, people }) => (
         <GroupRow
           key={key}
@@ -111,24 +103,25 @@ function Voters({ query }: { query: UseQueryResult<{ likes: Who[]; dislikes: Who
           onClick={() => {
             haptic("light");
             setShown(key);
-            setOpen(true);
           }}
-          className="px-4 py-3"
+          className="min-h-12 px-4 py-3"
         >
           <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-2" />
           <span className="min-w-0 flex-1 truncate text-body">{label}</span>
-          <span className="flex shrink-0 -space-x-2">
+          <span className="flex shrink-0 -space-x-2 transition-opacity duration-200" style={{ opacity: data ? 1 : 0 }}>
             {people.slice(0, 4).map((person) => (
               <Avatar key={person.id} src={person.photo} name={who(person)} size={24} className="ring-2 ring-card" />
             ))}
           </span>
-          <span className="shrink-0 text-meta text-fg-3 tabular-nums">{num(people.length)}</span>
+          <span className="shrink-0 text-meta text-fg-3 tabular-nums">{data ? num(people.length) : "…"}</span>
           {people.length > 0 && <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />}
         </GroupRow>
       ))}
-      <Sheet open={open} onClose={() => setOpen(false)} title={picked && `${picked.label} · ${num(picked.people.length)}`}>
-        {picked && <People key={picked.key} people={picked.people} onLeave={() => setOpen(false)} />}
-      </Sheet>
+      {lists.map(({ key, label, people }) => people.length > 0 && (
+        <Sheet key={key} open={shown === key} onClose={close} title={`${label} · ${num(people.length)}`}>
+          <People people={people} onLeave={close} />
+        </Sheet>
+      ))}
     </Group>
   );
 }

@@ -222,14 +222,21 @@ class Users:
             (uid,),
         )
 
-    async def voters(self, mid: str) -> dict[int, list[int]]:
+    async def voters(self, target: str, *, collection: bool = False) -> dict[str, list[dict[str, Any]]]:
         rows = await self.db.fetch(
-            "select v.value, u.uid, u.tg_id from votes v join users u using (uid) where v.module_id = %s order by v.at",
-            mid,
+            "select v.value, u.uid, u.tg_id, u.name, u.username, u.photo from collection_votes v "
+            "join users u using (uid) where v.collection_id = %s order by v.at"
+            if collection else
+            "select v.value, u.uid, u.tg_id, u.name, u.username, u.photo from votes v "
+            "join users u using (uid) where v.module_id = %s order by v.at",
+            target,
         )
-        result: dict[int, list[int]] = {1: [], -1: []}
+        result: dict[str, list[dict[str, Any]]] = {"likes": [], "dislikes": []}
         for row in rows:
-            result[row["value"]].append(int(self.vault.open(row["tg_id"], f"tg:{row['uid'].hex()}")))
+            tg_id = int(self.vault.open(row["tg_id"], f"tg:{row['uid'].hex()}"))
+            result["likes" if row["value"] == 1 else "dislikes"].append(
+                {"id": tg_id, "name": row["name"], "username": row["username"], "photo": row["photo"]}
+            )
         return result
 
     async def unban(self, tg_id: int) -> bool:

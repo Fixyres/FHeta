@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderGit2, Package, ScrollText, ShieldCheck } from "lucide-react";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { calmIn, idle } from "@/lib/idle";
 import { haptic } from "@/lib/telegram";
 import type { LogEntry } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
@@ -17,6 +18,7 @@ import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { Group } from "@/ui/Group";
 import { Avatar } from "@/ui/Img";
+import { Panes } from "@/ui/Panes";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
 
@@ -140,7 +142,7 @@ const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
   );
 });
 
-function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; active: boolean; self?: number; onPane?: (pane: AdminPane) => void }) {
+const Entries = memo(function Entries({ entries, self, onPane }: { entries: LogEntry[]; self?: number; onPane?: (pane: AdminPane) => void }) {
   const scroller = useScroller();
   const list = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -156,7 +158,7 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
     const observer = new ResizeObserver(measure);
     if (element.firstElementChild) observer.observe(element.firstElementChild, { box: "border-box" });
     return () => observer.disconnect();
-  }, [scroller, active]);
+  }, [scroller]);
 
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries]);
   const estimateSize = useCallback(
@@ -173,7 +175,7 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
     getItemKey,
     estimateSize,
     scrollMargin: margin,
-    overscan: 6,
+    overscan: 3,
   });
 
   return (
@@ -181,7 +183,7 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
       {rows.getVirtualItems().map(({ key, index, start }) => (
         <div
           key={key}
-          ref={active ? rows.measureElement : undefined}
+          ref={rows.measureElement}
           data-index={index}
           className={cn("absolute inset-x-0 top-0", index > 0 && "border-t border-hair")}
           style={{ transform: `translateY(${start - margin}px)` }}
@@ -191,9 +193,9 @@ function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; activ
       ))}
     </Group>
   );
-}
+});
 
-export function LogList({ actor, active, self, onPane, empty }: { actor: number | null; active: boolean; self?: number; onPane?: (pane: AdminPane) => void; empty: string }) {
+export const LogList = memo(function LogList({ actor, active, self, onPane, empty }: { actor: number | null; active: boolean; self?: number; onPane?: (pane: AdminPane) => void; empty: string }) {
   const { s } = useI18n();
   const live = useLive(10_000, active);
   const log = useInfiniteQuery({ ...logOptions(actor), ...live, refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 2 ? false : live.refetchInterval) });
@@ -204,7 +206,7 @@ export function LogList({ actor, active, self, onPane, empty }: { actor: number 
       {log.isPending && <Pending />}
       {log.isError && !log.isFetchNextPageError && <Failure error={log.error} onRetry={() => log.refetch()} />}
       {log.data && !entries.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ScrollText} title={empty} />}
-      {entries.length > 0 && <Entries entries={entries} active={active} self={self} onPane={onPane} />}
+      {entries.length > 0 && <Entries entries={entries} self={self} onPane={onPane} />}
       {active && log.hasNextPage && !log.isFetching && !log.isFetchNextPageError && <NextPage key={log.data?.pages.length} load={log.fetchNextPage} />}
       {log.isFetchingNextPage && <Pending className="min-h-16" />}
       {log.isFetchNextPageError && (
@@ -216,32 +218,73 @@ export function LogList({ actor, active, self, onPane, empty }: { actor: number 
       )}
     </>
   );
-}
+});
 
 export const Log = memo(function Log({ active, onPane }: { active: boolean; onPane: (pane: AdminPane) => void }) {
   const { s } = useI18n();
-  const [actor, setActor] = useState<number | null>(null);
+  const client = useQueryClient();
+  const [selected, setSelected] = useState("all");
+  const [view, setView] = useState({ pane: "all", previous: "all" });
+  const request = useRef(0);
+  const select = async (id: number | null) => {
+    const pane = String(id ?? "all");
+    const ticket = ++request.current;
+    setSelected(pane);
+    const options = logOptions(id);
+    if (!client.getQueryData(options.queryKey)) await client.prefetchInfiniteQuery(options);
+    if (ticket === request.current) startTransition(() => setView((old) => ({ pane, previous: old.pane })));
+  };
   const team = useQuery({ ...summaryOptions(), ...useLive(15_000, active) }).data?.team ?? [];
   const chips = [{ id: null, label: s.admin.all, photo: null }, ...team.map((member) => ({ id: member.id, label: who(member), photo: member.photo }))];
 
+  const order = chips.map((chip) => String(chip.id ?? "all"));
+  const [warmed, setWarmed] = useState(0);
+  const next = team[warmed]?.id;
+  useEffect(() => {
+    if (next === undefined) return;
+    let cancelled = false;
+    let cancel = () => {};
+    const warm = () => {
+      const delay = calmIn();
+      if (delay) {
+        const timer = setTimeout(warm, delay + 30);
+        cancel = () => clearTimeout(timer);
+        return;
+      }
+      cancel = idle(async () => {
+        await client.prefetchInfiniteQuery(logOptions(next));
+        if (!cancelled) startTransition(() => setWarmed((count) => count + 1));
+      }, 1200);
+    };
+    warm();
+    return () => {
+      cancelled = true;
+      cancel();
+    };
+  }, [client, next]);
+  const visited = [...new Set([...order.slice(0, warmed + 1), view.previous, view.pane])];
+  const content = Object.fromEntries(visited.map((key) => [
+    key,
+    <LogList actor={key === "all" ? null : Number(key)} active={active && view.pane === key} onPane={onPane} empty={s.admin.noLog} />,
+  ]));
   return (
     <>
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {chips.map((chip) => {
-          const selected = chip.id === actor;
+          const picked = selected === String(chip.id ?? "all");
           return (
             <Pressable
               key={chip.id ?? "all"}
-              aria-pressed={selected}
+              aria-pressed={picked}
               onClick={() => {
-                if (selected) return;
+                if (picked) return;
                 haptic("select");
-                setActor(chip.id);
+                void select(chip.id);
               }}
               className={cn(
                 "flex h-8 shrink-0 items-center gap-1.5 rounded-full text-meta font-medium transition-colors duration-200",
                 chip.id === null ? "px-3" : "pr-3 pl-1",
-                selected ? "bg-accent text-ink" : "bg-surface text-fg-2 surface-ring",
+                picked ? "bg-accent text-ink" : "bg-surface text-fg-2 surface-ring",
               )}
             >
               {chip.id !== null && <Avatar src={chip.photo} name={chip.label} size={24} />}
@@ -250,9 +293,7 @@ export const Log = memo(function Log({ active, onPane }: { active: boolean; onPa
           );
         })}
       </div>
-      <div className="mt-3">
-        <LogList actor={actor} active={active} onPane={onPane} empty={s.admin.noLog} />
-      </div>
+      <Panes animateResize className="mt-3" order={order} view={{ ...view, visited }} content={content} />
     </>
   );
 });
