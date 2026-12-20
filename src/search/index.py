@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from src.catalog.models import Platform
+from src.catalog.models import Platform, platforms
 from src.db import Database
 
 log = logging.getLogger(__name__)
@@ -70,7 +70,7 @@ class Snapshot:
     has_hints: bool = False
 
     def view(self, userbot: Platform, official_only: bool) -> list[int]:
-        allowed = {"heroku"} if userbot == "heroku" else {"heroku", "ataraxia"}
+        allowed = set(platforms(userbot))
         return [
             i
             for i, e in enumerate(self.entries)

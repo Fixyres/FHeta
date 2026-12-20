@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from src.catalog.models import platforms
 from src.config import Settings
 from src.db import Database
 from src.limits import consume_collection, reserve_comment
@@ -322,7 +323,7 @@ class Social:
             "join modules m on m.id = i.module_id where i.collection_id = any(%s) and not m.removed "
             "and m.platform = any(%s) order by i.position",
             list(items),
-            ["heroku"] if userbot == "heroku" else ["heroku", "ataraxia"],
+            platforms(userbot),
         ):
             items[item.pop("collection_id")].append(item)
         return [self._collection(r | {"has": False}, uid) | {"modules": items[r["id"]]} for r in rows if items[r["id"]]]
@@ -626,7 +627,7 @@ class Social:
             "left join c using (start) order by b.start",
             unit,
             unit,
-            count * 2 - 1,
+            count - 1,
             repo,
         )
-        return {"unit": unit, "current": rows[count:], "previous": rows[:count]}
+        return {"unit": unit, "current": rows}

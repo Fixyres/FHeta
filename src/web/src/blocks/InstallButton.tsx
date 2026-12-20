@@ -14,7 +14,7 @@ import { Button } from "@/ui/Button";
 
 type Target = { module_id: string; revision?: string } | { collection_id: string };
 
-type Phase = "idle" | "update" | "installing" | "installed" | "failed" | "remove" | "removing" | "removed";
+type Phase = "idle" | "update" | "installing" | "installed" | "failed" | "remove" | "removing" | "removed" | "blocked";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,6 +48,7 @@ const icons: Record<Phase, LucideIcon> = {
   remove: Trash2,
   removing: LoaderCircle,
   removed: Check,
+  blocked: CircleAlert,
 };
 
 export function InstallButton({ target, modules, label, done }: { target: Target; modules: string[]; label: string; done: string }) {
@@ -60,7 +61,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   const synced = modules.length > 0 && modules.every((id) => me.data?.installed.includes(id));
   const outdated = modules.some((id) => me.data?.outdated.includes(id));
   const resting = pinned ? (removable && me.data?.revisions[removable] === pinned ? "remove" : "idle") : outdated ? "update" : removable ? "remove" : "installed";
-  const phase = state === "idle" && (synced || pinned) ? resting : state;
+  const phase = state === "idle" && me.data?.installs === false ? "blocked" : state === "idle" && (synced || pinned) ? resting : state;
   const [problem, setProblem] = useState("");
   const [connecting, setConnecting] = useState(false);
   const mounted = useRef(true);
@@ -108,9 +109,13 @@ export function InstallButton({ target, modules, label, done }: { target: Target
       setConnecting(true);
     } else if (error instanceof ApiError && error.status === 409 && error.detail === "module is not installed") {
       client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: value.installed.filter((id) => !modules.includes(id)) });
+    } else if (error instanceof ApiError && error.status === 409 && error.detail === "installs are disabled") {
+      haptic("error");
+      setPhase("blocked");
+      void client.invalidateQueries({ queryKey: ["me"] });
     } else if (error instanceof ApiError && error.status === 409) {
       haptic("error");
-      setProblem(s.module.ataraxiaOnly);
+      setProblem(error.detail === "module needs heroku" ? s.module.notOnHikka : s.module.ataraxiaOnly);
       setPhase("failed");
       settle();
     } else haptic("error");
@@ -156,9 +161,10 @@ export function InstallButton({ target, modules, label, done }: { target: Target
     if (!(await connected())) return;
     setPhase("removing");
     try {
-      const [row] = await Promise.all((await api.uninstall(id)).ids.map((item) => watch(item, alive, true)));
+      const rows = await Promise.all((await api.uninstall(id)).ids.map((item) => watch(item, alive, true)));
       if (!alive()) return;
-      if (row?.status === "removed") {
+      const row = rows.find((item) => item?.status !== "removed");
+      if (rows.length && !row) {
         haptic("success");
         setPhase("removed");
         client.setQueryData<Me>(
@@ -191,6 +197,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
     remove: s.module.uninstall,
     removing: s.module.uninstalling,
     removed: s.module.uninstalled,
+    blocked: s.module.installsOff,
   }[phase];
   const Icon = icons[phase];
   const busy = phase === "installing" || phase === "removing";
@@ -209,7 +216,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
         aria-busy={busy}
         aria-live="polite"
         onClick={start}
-        className="transition-colors duration-200"
+        className={cn("transition-colors duration-200", phase === "blocked" && "h-auto min-h-11 whitespace-normal py-2.5")}
       >
         <span className="grid overflow-hidden">
           <AnimatePresence initial={false}>
@@ -222,7 +229,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
               className="flex min-w-0 items-center justify-center gap-2 [grid-area:1/1]"
             >
               <Icon size={20} strokeWidth={1.75} aria-hidden className={cn("shrink-0", busy && "animate-spin")} />
-              <span className="truncate">{text}</span>
+              <span className={phase === "blocked" ? "whitespace-normal text-left text-subhead leading-snug" : "truncate"}>{text}</span>
             </motion.span>
           </AnimatePresence>
         </span>

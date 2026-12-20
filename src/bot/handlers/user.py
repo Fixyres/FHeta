@@ -11,6 +11,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from src import installs
 from src.bot.context import Context
 from src.bot.texts import banned_text, pick_lang, t
+from src.catalog.models import platforms
 from src.users.service import Banned
 
 router = Router(name="user")
@@ -89,12 +90,16 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
         await query.answer()
         return
     key, deps = "timeout", ""
-    if user and await installs.connected(ctx.db, user["uid"]):
-        if module["platform"] == "ataraxia" and user["platform"] != "ataraxia":
-            key = "ataraxia"
+    bots = await installs.userbots(ctx.db, user["uid"]) if user else []
+    accepting = installs.fits(module, [bot for bot in bots if bot["accepts_installs"]])
+    if bots:
+        if not installs.fits(module, bots):
+            key = "ataraxia" if module["platform"] == "ataraxia" else "heroku"
+        elif not accepting:
+            key = "disabled"
         else:
-            install_id = (await installs.queue(ctx.db, user["uid"], [module], "bot"))[0]
-            done = await installs.outcome(ctx.db, install_id, ctx.settings.bot_install_wait)
+            ids = await installs.queue(ctx.db, user["uid"], [module], "bot", accepting)
+            done = await installs.outcome(ctx.db, ids, ctx.settings.bot_install_wait)
             if done:
                 key, _, deps = done["detail"].partition(":")
                 key = "requirements_deps" if deps else key
@@ -109,28 +114,33 @@ async def install_collection(query: CallbackQuery, ctx: Context) -> None:
     if user and user["banned"]:
         await query.answer()
         return
-    if not user or not await installs.connected(ctx.db, user["uid"]):
+    bots = await installs.userbots(ctx.db, user["uid"]) if user else []
+    if not bots:
         await query.answer(t("timeout", lang), show_alert=True)
         return
+    accepting = [bot for bot in bots if bot["accepts_installs"]]
+    if not accepting:
+        await query.answer(t("disabled", lang), show_alert=True)
+        return
     modules = await ctx.db.fetch(
-        "select m.id, m.revision from collection_items i join collections c on c.id = i.collection_id "
+        "select m.id, m.revision, m.platform from collection_items i join collections c on c.id = i.collection_id "
         "join modules m on m.id = i.module_id where c.id = %s and c.public and not m.removed "
         "and m.platform = any(%s) order by i.position",
         query.data.split(":", 1)[1],
-        ["heroku", "ataraxia"] if user["platform"] == "ataraxia" else ["heroku"],
+        sorted({kind for bot in accepting for kind in platforms(bot["platform"])}),
     )
     if not modules:
         await query.answer()
         return
-    ids = await installs.queue(ctx.db, user["uid"], modules, "bot")
-    statuses = await installs.outcomes(ctx.db, ids, ctx.settings.bot_install_wait)
-    done = statuses.count("installed")
-    if not done and "failed" not in statuses:
+    ids = await installs.queue(ctx.db, user["uid"], modules, "bot", accepting)
+    results = await installs.outcomes(ctx.db, ids, ctx.settings.bot_install_wait)
+    done = list(results.values()).count("installed")
+    if not done and "failed" not in results.values():
         await query.answer(t("timeout", lang), show_alert=True)
         return
     await query.answer(
-        f"{'✔' if done == len(ids) else '✘'} "
-        + t("installed_count", lang).replace("{done}", str(done)).replace("{total}", str(len(ids))),
+        f"{'✔' if done == len(results) else '✘'} "
+        + t("installed_count", lang).replace("{done}", str(done)).replace("{total}", str(len(results))),
         show_alert=True,
     )
 

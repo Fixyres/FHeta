@@ -177,6 +177,7 @@ class Users:
             (uid,),
         )
         await conn.execute("delete from votes where uid = %s", (uid,))
+        await conn.execute("delete from userbots where uid = %s", (uid,))
         await conn.execute(
             "update comments c set likes = c.likes - v.likes, dislikes = c.dislikes - v.dislikes from ("
             "select comment_id, count(*) filter (where value = 1) likes,"

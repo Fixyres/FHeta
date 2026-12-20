@@ -19,7 +19,7 @@ create table if not exists modules (
     banner_height integer,
     banner_checked_at timestamptz,
     tags text,
-    platform text not null check (platform in ('heroku', 'ataraxia')),
+    platform text not null check (platform in ('heroku', 'ataraxia', 'hikka')),
     official boolean not null default false,
     revision text not null,
     hint text,
@@ -31,6 +31,8 @@ create table if not exists modules (
     unique (repo, path)
 );
 create index if not exists modules_active on modules (platform) where not removed;
+alter table modules drop constraint if exists modules_platform_check;
+alter table modules add constraint modules_platform_check check (platform in ('heroku', 'ataraxia', 'hikka'));
 alter table modules add column if not exists banner_width integer;
 alter table modules add column if not exists banner_height integer;
 alter table modules add column if not exists banner_checked_at timestamptz;
@@ -63,7 +65,7 @@ create table if not exists users (
     username text,
     photo text,
     connected_at timestamptz,
-    platform text check (platform in ('heroku', 'ataraxia')),
+    platform text check (platform in ('heroku', 'ataraxia', 'hikka')),
     userbot_prefix text,
     userbot_bot text,
     photo_id text,
@@ -75,8 +77,11 @@ alter table users add column if not exists name text;
 alter table users add column if not exists username text;
 alter table users add column if not exists photo text;
 alter table users add column if not exists connected_at timestamptz;
-alter table users add column if not exists platform text check (platform in ('heroku', 'ataraxia'));
+alter table users add column if not exists platform text check (platform in ('heroku', 'ataraxia', 'hikka'));
+alter table users drop constraint if exists users_platform_check;
+alter table users add constraint users_platform_check check (platform in ('heroku', 'ataraxia', 'hikka'));
 alter table users add column if not exists userbot_prefix text;
+alter table users drop column if exists accepts_installs;
 alter table users add column if not exists userbot_bot text;
 alter table users add column if not exists photo_id text;
 alter table users add column if not exists profile_at timestamptz;
@@ -343,14 +348,37 @@ create index if not exists installs_queue on installs (uid, created_at) where st
 create index if not exists installs_stats on installs (module_id, created_at) where status = 'installed';
 alter table installs add column if not exists collection_id text references collections (id) on delete set null;
 create index if not exists installs_by_collection on installs (collection_id, created_at) where collection_id is not null and status = 'installed';
+alter table installs add column if not exists userbot text;
+
+create table if not exists userbots (
+    uid bytea not null references users (uid) on delete cascade,
+    id text not null,
+    platform text not null check (platform in ('heroku', 'ataraxia', 'hikka')),
+    accepts_installs boolean not null,
+    connected_at timestamptz not null default now(),
+    primary key (uid, id)
+);
 
 create table if not exists user_modules (
     uid bytea not null references users (uid) on delete cascade,
+    userbot text not null default '',
     module_id text not null references modules (id) on delete cascade,
     synced_at timestamptz not null default now(),
     revision text,
-    primary key (uid, module_id)
+    primary key (uid, userbot, module_id)
 );
+alter table user_modules add column if not exists userbot text not null default '';
+do $$
+begin
+    if not exists (
+        select 1 from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+        where i.indrelid = 'user_modules'::regclass and i.indisprimary and a.attname = 'userbot'
+    ) then
+        alter table user_modules drop constraint user_modules_pkey;
+        alter table user_modules add primary key (uid, userbot, module_id);
+    end if;
+end
+$$;
 
 create or replace function notify_install() returns trigger language plpgsql as $$
 begin

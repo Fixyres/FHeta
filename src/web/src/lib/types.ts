@@ -1,6 +1,6 @@
 import type { Lang } from "@/i18n/define";
 
-export type Platform = "heroku" | "ataraxia";
+export type Platform = "heroku" | "ataraxia" | "hikka";
 export type Vote = "like" | "dislike";
 export type Sort = "popular" | "new" | "updated";
 
@@ -16,6 +16,7 @@ export type Me = {
   lang: "ua" | "ru" | "en" | "de" | "fr" | "jp" | "uz" | "kz" | null;
   platform: Platform | null;
   connected: boolean;
+  installs: boolean;
   admin: boolean;
   bot: string;
   repo: string | null;
@@ -148,7 +149,7 @@ export type Period = "7" | "30" | "90" | "365";
 
 type Bucket = Record<Metric, number> & { day: string };
 
-export type Stats = { unit: "day" | "week" | "month"; current: Bucket[]; previous: Bucket[] };
+export type Stats = { unit: "day" | "week" | "month"; current: Bucket[] };
 
 type BindStatus = "pending" | "approved" | "rejected" | "cancelled" | "replaced" | "revoked";
 

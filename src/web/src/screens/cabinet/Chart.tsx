@@ -21,7 +21,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
   const [days, setDays] = useState<Period>("30");
   const [metric, setMetric] = useState<Metric>("installs");
   const [active, setActive] = useState<number | null>(null);
-  const [size, setSize] = useState({ width: 1, height: 1 });
+  const [height, setHeight] = useState(1);
   const area = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
   const stats = useQuery({ queryKey: ["stats", repo, days], queryFn: () => api.stats(days), placeholderData: keepPreviousData });
@@ -31,7 +31,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
   useLayoutEffect(() => {
     const node = area.current;
     if (!node) return;
-    const measure = () => setSize({ width: Math.max(1, node.clientWidth), height: Math.max(1, node.clientHeight) });
+    const measure = () => setHeight(Math.max(1, node.clientHeight));
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     measure();
@@ -50,10 +50,9 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
   const data = stats.data;
   const unit = data?.unit ?? "day";
   const current = data?.current ?? [];
-  const previous = data?.previous ?? [];
   const count = current.length;
   const sum = (rows: Row[], key: Metric) => rows.reduce((total, row) => total + row[key], 0);
-  const half = Math.max(1, ...current.map((row) => row[metric]), ...previous.map((row) => row[metric])) / 2;
+  const half = Math.max(1, ...current.map((row) => row[metric])) / 2;
   const magnitude = 10 ** Math.floor(Math.log10(half));
   const nice = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((factor) => factor * magnitude).find((value) => value >= half && Number.isInteger(value));
   const top = 2 * (nice ?? Math.ceil(half));
@@ -69,11 +68,8 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
   };
 
   const shown = active === null ? null : current[active];
-  const before = active === null ? null : previous[active];
   const value = shown ? shown[metric] : sum(current, metric);
   const name = metrics.find((item) => item.key === metric)?.label;
-  const y = (amount: number) => size.height - (amount / top) * size.height;
-  const line = previous.map((row, index) => `${index ? "L" : "M"}${((index + 0.5) / count) * size.width},${y(row[metric])}`).join("");
 
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = area.current?.getBoundingClientRect();
@@ -131,7 +127,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
                   initial={{ ...place, scaleY: 0 }}
                   animate={{
                     ...place,
-                    scaleY: Math.max(row[metric] / top, 2 / size.height),
+                    scaleY: Math.max(row[metric] / top, 2 / height),
                     opacity: active === null || active === index ? 1 : 0.32,
                   }}
                   exit={{ scaleY: 0, opacity: 0 }}
@@ -141,25 +137,6 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
               );
             })}
           </AnimatePresence>
-          <svg aria-hidden viewBox={`0 0 ${size.width} ${size.height}`} className="pointer-events-none absolute inset-0 size-full overflow-visible">
-            <AnimatePresence initial={first}>
-              {previous.some((row) => row[metric]) && (
-                <motion.g
-                  key={`${unit}:${count}:${metric}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ ...tween(duration.slow), delay: first ? 0.24 : 0 }}
-                >
-                  <path d={line} fill="none" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" className="stroke-bg" />
-                  <path d={line} fill="none" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" className="stroke-fg-2" />
-                </motion.g>
-              )}
-            </AnimatePresence>
-            {before && active !== null && (
-              <circle cx={((active + 0.5) / count) * size.width} cy={y(before[metric])} r={3.5} strokeWidth={2} className="fill-fg-2 stroke-bg" />
-            )}
-          </svg>
         </div>
       </div>
       <div className={cn("mt-2 mr-10 flex justify-between text-caption text-fg-3 tabular-nums", !data && "invisible")}>

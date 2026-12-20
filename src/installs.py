@@ -8,6 +8,7 @@ from urllib.parse import unquote
 
 from psycopg import AsyncConnection
 
+from src.catalog.models import platforms
 from src.config import get_settings
 from src.db import Database
 
@@ -18,14 +19,17 @@ Action = Literal["install", "uninstall"]
 Result = Literal["success", "overwrite", "error", "requirements"]
 
 
-async def connected(db: Database, uid: bytes) -> bool:
-    return bool(
-        await db.fetchval(
-            "select connected_at > now() - make_interval(secs => %s) from users where uid = %s",
-            get_settings().install_connected_window,
-            uid,
-        )
+async def userbots(db: Database, uid: bytes) -> list[dict[str, Any]]:
+    return await db.fetch(
+        "select id, platform, accepts_installs from userbots "
+        "where uid = %s and connected_at > now() - make_interval(secs => %s) order by id",
+        uid,
+        get_settings().install_connected_window,
     )
+
+
+def fits(module: dict[str, Any], bots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [bot for bot in bots if module["platform"] in platforms(bot["platform"])]
 
 
 async def queue(
@@ -33,27 +37,50 @@ async def queue(
     uid: bytes,
     modules: list[dict[str, Any]],
     via: Via,
+    bots: list[dict[str, Any]],
     action: Action = "install",
     collection: str | None = None,
 ) -> list[int]:
     async with db.tx() as conn:
         ids = []
         for module in modules:
-            cursor = await conn.execute(
-                "insert into installs (uid, module_id, revision, via, action, collection_id) "
-                "values (%s, %s, %s, %s, %s, %s) returning id",
-                (uid, module["id"], module["revision"], via, action, collection),
-            )
-            ids.append((await cursor.fetchone())["id"])
+            targets = fits(module, bots)
+            if action == "uninstall":
+                cursor = await conn.execute(
+                    "select userbot from user_modules where uid = %s and module_id = %s", (uid, module["id"])
+                )
+                owners = {row["userbot"] for row in await cursor.fetchall()}
+                targets = [bot for bot in bots if bot["id"] in owners or "" in owners] or bots
+            for bot in targets:
+                cursor = await conn.execute(
+                    "insert into installs (uid, module_id, revision, via, action, collection_id, userbot) "
+                    "values (%s, %s, %s, %s, %s, %s, %s) returning id",
+                    (uid, module["id"], module["revision"], via, action, collection, bot["id"]),
+                )
+                ids.append((await cursor.fetchone())["id"])
         return ids
 
 
-async def claim(db: Database, uid: bytes, platform: str, uninstall: bool) -> list[dict[str, Any]]:
+async def claim(
+    db: Database, uid: bytes, userbot: str, platform: str, uninstall: bool, accept: bool
+) -> list[dict[str, Any]]:
     async with db.tx() as conn:
         await conn.execute(
-            "update users set connected_at = now(), platform = %s where uid = %s",
-            (platform, uid),
+            "insert into userbots (uid, id, platform, accepts_installs) values (%s, %s, %s, %s) "
+            "on conflict (uid, id) do update set platform = excluded.platform, "
+            "accepts_installs = excluded.accepts_installs, connected_at = now()",
+            (uid, userbot, platform, accept),
         )
+        if userbot:
+            await conn.execute("delete from userbots where uid = %s and id = ''", (uid,))
+        await conn.execute(
+            "update users set connected_at = now(), platform = (select case when bool_or(platform = 'ataraxia') "
+            "then 'ataraxia' when bool_or(platform = 'heroku') then 'heroku' else 'hikka' end from userbots "
+            "where uid = %s and connected_at > now() - make_interval(secs => %s)) where uid = %s",
+            (uid, get_settings().install_connected_window, uid),
+        )
+        if not accept:
+            return []
         await conn.execute(
             "update installs set status = 'failed', detail = 'timeout', done_at = now() "
             "where uid = %s and status = 'queued' and created_at <= now() - make_interval(secs => %s)",
@@ -62,14 +89,14 @@ async def claim(db: Database, uid: bytes, platform: str, uninstall: bool) -> lis
         cursor = await conn.execute(
             "update installs i set status = 'sent' from modules m where i.id in ("
             "select id from installs where uid = %s and status = 'queued' and (action = 'install' or %s) "
-            "order by id for update skip locked) and m.id = i.module_id "
+            "and (userbot is null or userbot = %s) order by id for update skip locked) and m.id = i.module_id "
             "returning i.id, i.module_id, i.revision, i.action, m.name, m.platform, m.repo, m.path",
-            (uid, uninstall),
+            (uid, uninstall, userbot),
         )
         return await cursor.fetchall()
 
 
-async def finish(db: Database, uid: bytes, install_id: int, result: Result, deps: list[str]) -> bool:
+async def finish(db: Database, uid: bytes, userbot: str, install_id: int, result: Result, deps: list[str]) -> bool:
     detail = f"requirements:{', '.join(deps)}" if result == "requirements" and deps else result
     done = result in ("success", "overwrite")
     row = await db.fetchrow(
@@ -82,35 +109,46 @@ async def finish(db: Database, uid: bytes, install_id: int, result: Result, deps
         uid,
     )
     if row and done and row["action"] == "uninstall":
-        await db.execute("delete from user_modules where uid = %s and module_id = %s", uid, row["module_id"])
+        await db.execute(
+            "delete from user_modules where uid = %s and userbot in (%s, '') and module_id = %s",
+            uid,
+            userbot,
+            row["module_id"],
+        )
     elif row and done:
-        await remember(db, uid, {row["module_id"]: row["revision"]})
+        await remember(db, uid, userbot, {row["module_id"]: row["revision"]})
     return row is not None
 
 
-async def outcome(db: Database, install_id: int, seconds: float) -> dict[str, Any] | None:
+async def outcome(db: Database, install_ids: list[int], seconds: float) -> dict[str, Any] | None:
     poll = get_settings().install_poll_interval
     for _ in range(int(seconds / poll)):
-        row = await db.fetchrow("select status, detail from installs where id = %s", install_id)
-        if row and row["status"] in ("installed", "failed"):
-            return row
+        rows = await db.fetch("select status, detail from installs where id = any(%s)", install_ids)
+        if rows and all(row["status"] in ("installed", "failed") for row in rows):
+            return next((row for row in rows if row["status"] == "failed"), rows[0])
         await asyncio.sleep(poll)
     await db.execute(
         "update installs set status = 'failed', detail = 'timeout', done_at = now() "
-        "where id = %s and status in ('queued', 'sent')",
-        install_id,
+        "where id = any(%s) and status in ('queued', 'sent')",
+        install_ids,
     )
     return None
 
 
-async def outcomes(db: Database, install_ids: list[int], seconds: float) -> list[str]:
+async def outcomes(db: Database, install_ids: list[int], seconds: float) -> dict[str, str]:
     poll = get_settings().install_poll_interval
     for _ in range(int(seconds / poll)):
-        rows = await db.fetch("select status from installs where id = any(%s)", install_ids)
+        rows = await db.fetch("select module_id, status from installs where id = any(%s)", install_ids)
         if all(row["status"] in ("installed", "failed") for row in rows):
             break
         await asyncio.sleep(poll)
-    return [row["status"] for row in rows]
+    results: dict[str, str] = {}
+    for row in rows:
+        if results.get(row["module_id"]) != "failed" and row["status"] != "installed":
+            results[row["module_id"]] = "failed" if row["status"] == "failed" else "pending"
+        else:
+            results.setdefault(row["module_id"], row["status"])
+    return results
 
 
 class Hub:
@@ -146,17 +184,19 @@ class Hub:
                 del self.waiters[key]
 
 
-async def remember(db: Database, uid: bytes, versions: dict[str, str | None]) -> None:
+async def remember(db: Database, uid: bytes, userbot: str, versions: dict[str, str | None]) -> None:
     await db.execute(
-        "insert into user_modules (uid, module_id, revision) select %s, * from unnest(%s::text[], %s::text[]) "
-        "on conflict (uid, module_id) do update set revision = excluded.revision, synced_at = now()",
+        "insert into user_modules (uid, userbot, module_id, revision) "
+        "select %s, %s, * from unnest(%s::text[], %s::text[]) "
+        "on conflict (uid, userbot, module_id) do update set revision = excluded.revision, synced_at = now()",
         uid,
+        userbot,
         list(versions),
         list(versions.values()),
     )
 
 
-async def sync(db: Database, uid: bytes, loaded: list[dict[str, Any]]) -> list[str]:
+async def sync(db: Database, uid: bytes, userbot: str, loaded: list[dict[str, Any]]) -> list[str]:
     shas = [m["sha256"] for m in loaded if m.get("sha256")]
     direct: list[str] = []
     pinned: list[str] = []
@@ -199,6 +239,13 @@ async def sync(db: Database, uid: bytes, loaded: list[dict[str, Any]]) -> list[s
         pinned,
         shas,
     )
-    await db.execute("delete from user_modules where uid = %s and not (module_id = any(%s))", uid, ids)
-    await remember(db, uid, dict.fromkeys(ids) | {row["module_id"]: row["sha256"] for row in known})
+    await db.execute(
+        "delete from user_modules where uid = %s "
+        "and (userbot = %s and not (module_id = any(%s)) or userbot = '' and %s)",
+        uid,
+        userbot,
+        ids,
+        bool(userbot),
+    )
+    await remember(db, uid, userbot, dict.fromkeys(ids) | {row["module_id"]: row["sha256"] for row in known})
     return ids

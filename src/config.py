@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     logo_url: str = "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/logo.png"
     heroku_url: str = "https://github.com/Heroku-userbot/Heroku"
     ataraxia_url: str = "https://git.break.wtf/xenside/ataraxia"
+    hikka_url: str = "https://github.com/hikariatama/Hikka"
     legacy_api_url: str = "https://api.fixyres.com"
 
     pg_dsn: SecretStr

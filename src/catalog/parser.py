@@ -1,7 +1,11 @@
 import ast
+import json
 import re
+from functools import cache
+from pathlib import Path
+from typing import Any
 
-from src.catalog.models import Command, ParsedModule, Placeholder
+from src.catalog.models import Command, ParsedModule, Placeholder, Platform
 from src.config import get_settings
 
 
@@ -64,6 +68,163 @@ def _is_ataraxia(source: str, tree: ast.Module) -> bool:
         ):
             return True
     return False
+
+
+def _optional(tree: ast.Module) -> set[int]:
+    return {
+        id(node)
+        for block in ast.walk(tree)
+        if isinstance(block, ast.Try)
+        and any(
+            handler.type is None
+            or {
+                part.id if isinstance(part, ast.Name) else part.attr
+                for part in ast.walk(handler.type)
+                if isinstance(part, ast.Name | ast.Attribute)
+            }
+            & {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+            for handler in block.handlers
+        )
+        for stmt in block.body
+        for node in ast.walk(stmt)
+    }
+
+
+@cache
+def _hikka() -> dict[str, Any]:
+    return json.loads(Path(__file__).with_name("hikka.json").read_text())
+
+
+def _chain(node: ast.expr) -> list[str]:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return [node.id, *reversed(parts)] if isinstance(node, ast.Name) else []
+
+
+def _tl_path(parts: list[str]) -> str:
+    return ".".join(parts[1:] if parts[:1] == ["tl"] else parts)
+
+
+def _tl_missing(parts: list[str]) -> bool:
+    names = _hikka()["hikkatl"].get(_tl_path(parts[:-1]))
+    whole = _hikka()["hikkatl"].get(_tl_path(parts))
+    return bool(names and ("*" in names or parts[-1] in names) or whole == ["*"])
+
+
+def _platform(source: str, tree: ast.Module, placeholders: bool) -> Platform:
+    if _is_ataraxia(source, tree):
+        return "ataraxia"
+    if placeholders or re.search(r"^\s*#\s*scope\s*:\s*heroku", source, re.IGNORECASE | re.MULTILINE):
+        return "heroku"
+    minimum = re.search(r"^\s*#\s*scope\s*:\s*hikka_min\s+(\d+)\.(\d+)\.(\d+)", source, re.IGNORECASE | re.MULTILINE)
+    if minimum and tuple(map(int, minimum.groups())) > (1, 6, 3):
+        return "heroku"
+    optional = _optional(tree)
+    surface = _hikka()
+    aliases: dict[str, list[str]] = {}
+    own = (
+        {
+            node.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        }
+        | {
+            item.name
+            for cls in ast.walk(tree)
+            if isinstance(cls, ast.ClassDef)
+            for item in cls.body
+            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        }
+        | {
+            target.id
+            for cls in ast.walk(tree)
+            if isinstance(cls, ast.ClassDef)
+            for item in cls.body
+            if isinstance(item, ast.Assign | ast.AnnAssign)
+            for target in (item.targets if isinstance(item, ast.Assign) else [item.target])
+            if isinstance(target, ast.Name)
+        }
+    )
+    for node in ast.walk(tree):
+        if id(node) in optional:
+            continue
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root, *rest = alias.name.split(".")
+                if root in ("heroku", "herokutl"):
+                    return "heroku"
+                if root in ("telethon", "hikkatl"):
+                    aliases[alias.asname or root] = rest if alias.asname else []
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            root, *rest = node.module.split(".")
+            if root in ("heroku", "herokutl"):
+                return "heroku"
+            if root in ("telethon", "hikkatl"):
+                for alias in node.names:
+                    parts = [*rest, alias.name]
+                    if alias.name[:1].isupper():
+                        if _tl_path(rest).startswith(("functions", "types")) and _tl_missing(parts):
+                            return "heroku"
+                    else:
+                        if _tl_path(parts).startswith(("functions", "types")) and _tl_missing(parts):
+                            return "heroku"
+                        aliases[alias.asname or alias.name] = parts
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.level
+            and node.module in ("utils", "loader")
+            and any(alias.name in surface[node.module] for alias in node.names)
+        ):
+            return "heroku"
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            chain = _chain(node.func)
+            keywords = {keyword.arg for keyword in node.keywords if keyword.arg}
+            if not keywords or len(chain) < 2:
+                continue
+            kind = (
+                chain[0]
+                if len(chain) == 2 and chain[0] in ("utils", "loader")
+                else "inline"
+                if chain[:2] == ["self", "inline"] and len(chain) == 3
+                else "client"
+                if len(chain) >= 3 and chain[-2] in ("client", "_client")
+                else "message"
+                if len(chain) == 2 and chain[0] in ("message", "msg", "m", "event", "e", "reply", "r", "call", "Button")
+                else "module"
+                if len(chain) == 2 and chain[0] == "self" and chain[1] not in own
+                else None
+            )
+            if kind and keywords & set(surface["kwargs"][kind].get(chain[-1], [])):
+                return "heroku"
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+            chain = _chain(node)
+            if len(chain) < 2:
+                continue
+            head, *tail = chain
+            if (
+                len(chain) == 2
+                and head in ("message", "msg", "m", "event", "e", "reply", "r", "call")
+                and tail[0] in surface["message"]
+            ):
+                return "heroku"
+            if head in ("utils", "loader") and len(chain) == 2 and tail[0] in surface[head]:
+                return "heroku"
+            if head == "self" and len(chain) == 2 and tail[0] not in own and tail[0] in surface["module"]:
+                return "heroku"
+            if chain[:2] == ["self", "inline"] and len(chain) == 3 and tail[1] in surface["inline"]:
+                return "heroku"
+            if len(chain) >= 3 and chain[-2] in ("client", "_client") and chain[-1] in surface["client"]:
+                return "heroku"
+            if head in aliases and tail[-1][:1].isupper():
+                parts = [*aliases[head], *tail]
+                if _tl_path(parts[:-1]).startswith(("functions", "types")) and _tl_missing(parts):
+                    return "heroku"
+    return "hikka"
 
 
 class _Placeholders:
@@ -222,15 +383,16 @@ def parse_module(source: str) -> ParsedModule | None:
         None,
     )
     tags = re.search(r"#\s*meta\s*fhsdesc\s*[:=]\s*(.+)", source, re.IGNORECASE)
+    placeholders = _Placeholders().collect(tree)
     return ParsedModule(
         name=str(title),
         author=author,
         version=_version(source),
         description=descriptions,
         commands=commands,
-        placeholders=_Placeholders().collect(tree),
+        placeholders=placeholders,
         icon=_media_url(re.search(r"#\s*meta\s*pic\s*[:=]\s*(.+)", source, re.IGNORECASE)),
         banner=_media_url(re.search(r"#\s*meta\s*banner\s*[:=]\s*(.+)", source, re.IGNORECASE)),
         tags=tags.group(1).strip() if tags else None,
-        platform="ataraxia" if _is_ataraxia(source, tree) else "heroku",
+        platform=_platform(source, tree, bool(placeholders)),
     )

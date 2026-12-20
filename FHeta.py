@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-__version__ = (9, 5, 1)
+__version__ = (9, 5, 2)
 
 # meta developer: @NFModules
 # meta pic: https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/logo.png
 # meta banner: https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/logo.png
-# scope: hikka_min 2.1.0
+# scope: hikka_min 1.6.3
 
 # ©️ Fixyres, 2024-2030
 # 🌐 https://github.com/Fixyres/FModules
@@ -28,8 +28,13 @@ from typing import Any
 from urllib.parse import unquote
 
 import aiohttp
-import telethon
-from herokutl.tl.functions.contacts import UnblockRequest
+
+try:
+    import telethon
+    from herokutl.tl.functions.contacts import UnblockRequest
+except ImportError:
+    import hikkatl as telethon
+    from hikkatl.tl.functions.contacts import UnblockRequest
 
 from .. import loader, utils
 
@@ -50,7 +55,10 @@ class FHetaAPI:
             async with session.request(
                 method,
                 f"https://api.fixyres.com/v1/{path}",
-                headers={"Authorization": f"Bearer {self.main.token}"} if self.main.token else {},
+                headers={
+                    "X-Userbot": self.main.userbot,
+                    **({"Authorization": f"Bearer {self.main.token}"} if self.main.token else {}),
+                },
                 timeout=aiohttp.ClientTimeout(total=timeout),
                 **kwargs,
             ) as response:
@@ -61,7 +69,7 @@ class FHetaAPI:
                 if response.status < 300:
                     return await response.json()
                 return None
-        except (TimeoutError, aiohttp.ClientError, ValueError):
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError):
             return None
 
 
@@ -139,7 +147,9 @@ class FHetaUI:
         data = modules[index]
         buttons = [
             [
-                {"text": self.main.strings["query"], "copy": query},
+                {"text": self.main.strings["query"], "switch_inline_query_current_chat": f"fheta {query}"}
+                if self.main.platform() == "hikka"
+                else {"text": self.main.strings["query"], "copy": query},
                 {
                     "text": self.main.strings["install"],
                     "callback": self.main.install,
@@ -246,7 +256,6 @@ class FHeta(loader.Module):
         "error": "✘ Error, perhaps the module is broken!",
         "overwrite": "✘ Error, module tried to overwrite built-in module!",
         "dependency": "✘ Dependencies installation error!",
-        "docdevs": "Use only modules from official Heroku developers when searching?",
         "doctheme": "Theme for emojis.",
         "channel": "This is the channel with all updates in FHeta!",
         "install_via_fheta": "Enable Install via FHeta?",
@@ -283,7 +292,6 @@ class FHeta(loader.Module):
         "error": "✘ Ошибка, возможно, модуль сломан!",
         "overwrite": "✘ Ошибка, модуль пытался перезаписать встроенный модуль!",
         "dependency": "✘ Ошибка установки зависимостей!",
-        "docdevs": "Использовать только модули от официальных разработчиков Heroku при поиске?",
         "doctheme": "Тема для эмодзи.",
         "channel": "Это канал со всеми обновлениями в FHeta!",
         "install_via_fheta": "Включить Install via FHeta?",
@@ -320,7 +328,6 @@ class FHeta(loader.Module):
         "error": "✘ Помилка, можливо, модуль поламаний!",
         "overwrite": "✘ Помилка, модуль намагався перезаписати вбудований модуль!",
         "dependency": "✘ Помилка встановлення залежностей!",
-        "docdevs": "Використовувати тільки модулі від офіційних розробників Heroku при пошуку?",
         "doctheme": "Тема для емодзі.",
         "channel": "Це канал з усіма оновленнями в FHeta!",
         "install_via_fheta": "Увімкнути Install via FHeta?",
@@ -357,7 +364,6 @@ class FHeta(loader.Module):
         "error": "✘ Қате, мүмкін модуль бұзылған!",
         "overwrite": "✘ Қате, модуль кіріктірілген модульді қайта жазуға тырысты!",
         "dependency": "✘ Тәуелділіктерді орнату қатесі!",
-        "docdevs": "Іздеу кезінде тек ресми Heroku әзірлеушілерінің модульдерін пайдалану керек пе?",
         "doctheme": "Эмодзилер үшін тақырып.",
         "channel": "Бұл FHeta-дағы барлық жаңартулары бар арна!",
         "install_via_fheta": "Install via FHeta қосу керек пе?",
@@ -394,7 +400,6 @@ class FHeta(loader.Module):
         "error": "✘ Xatolik, ehtimol modul buzilgan!",
         "overwrite": "✘ Xatolik, modul o'rnatilgan modulni qayta yozishga harakat qildi!",
         "dependency": "✘ Bog'liqliklarni o'rnatish xatosi!",
-        "docdevs": "Qidiruv paytida faqat rasmiy Heroku ishlab chiquvchilarining modullaridan foydalanish kerakmi?",
         "doctheme": "Emojilar uchun mavзу.",
         "channel": "Bu FHeta-dagi barcha yangilanishlari bo'lgan kanal!",
         "install_via_fheta": "Install via FHeta yoqilsinmi?",
@@ -431,7 +436,6 @@ class FHeta(loader.Module):
         "error": "✘ Erreur, le module est peut-être cassé!",
         "overwrite": "✘ Erreur, le module a tenté d'écraser le module intégré!",
         "dependency": "✘ Erreur d'installation des dépendances!",
-        "docdevs": "Utiliser uniquement les modules des développeurs Heroku officiels lors de la recherche?",
         "doctheme": "Thème pour les emojis.",
         "channel": "Voici le canal avec toutes les mises à jour dans FHeta!",
         "install_via_fheta": "Activer Install via FHeta ?",
@@ -468,7 +472,6 @@ class FHeta(loader.Module):
         "error": "✘ Fehler, vielleicht ist das Modul kaputt!",
         "overwrite": "✘ Fehler, Modul hat versucht, das integrierte Modul zu überschreiben!",
         "dependency": "✘ Fehler bei der Installation von Abhängigkeiten!",
-        "docdevs": "Nur Module von offiziellen Heroku-Entwicklern bei की खोज में उपयोग करें?",
         "doctheme": "Theма für эмодзи.",
         "channel": "Dies ist der Kanal mit allen Updates in FHeta!",
         "install_via_fheta": "Install via FHeta aktivieren?",
@@ -505,7 +508,6 @@ class FHeta(loader.Module):
         "error": "✘ エラー, モジュールが壊れている可能性があります!",
         "overwrite": "✘ エラー, モジュールが組み込みモジュールを上書きしようとしました!",
         "dependency": "✘ 依存関係のインストールエラー!",
-        "docdevs": "検索時に公式Heroku開発者のモジュールのみを使用しますか？",
         "doctheme": "絵文字のテーマ。",
         "channel": "これはFHetaのすべての更新を含むチャンネルです！",
         "install_via_fheta": "Install via FHetaを有効にしますか？",
@@ -572,6 +574,7 @@ class FHeta(loader.Module):
     def __init__(self) -> None:
         self.cache: dict[str, dict[str, Any]] = {}
         self.token: str | None = None
+        self.userbot = ""
         self.synced_lang: str | None = None
         self.synced_userbot: dict[str, str | None] | None = None
         self.synced_modules: list[dict[str, str | None]] | None = None
@@ -579,12 +582,6 @@ class FHeta(loader.Module):
         self.installing: set[str] = set()
         self.token_lock = asyncio.Lock()
         self.config = loader.ModuleConfig(
-            loader.ConfigValue(
-                "only_official_developers",
-                False,
-                lambda: self.strings["docdevs"],
-                validator=loader.validators.Boolean(),
-            ),
             loader.ConfigValue(
                 "install_via_fheta",
                 True,
@@ -600,7 +597,9 @@ class FHeta(loader.Module):
         )
 
     def platform(self) -> str:
-        return "ataraxia" if importlib.util.find_spec("ataraxiatl") else "heroku"
+        if importlib.util.find_spec("ataraxiatl"):
+            return "ataraxia"
+        return "hikka" if __name__.startswith("hikka.") else "heroku"
 
     async def on_unload(self) -> None:
         if self.inbox_task:
@@ -616,6 +615,8 @@ class FHeta(loader.Module):
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
         await client(UnblockRequest("@FHeta_app"))
         await utils.dnd(client, "@FHeta_app", archive=True)
+        self.userbot = self.get("userbot") or uuid.uuid4().hex
+        self.set("userbot", self.userbot)
         self.api = FHetaAPI(self)
         self.ui = FHetaUI(self)
         await self.request_join("NFHeta_Updates", f"{self.ui.emoji('channel')} {self.strings['channel']}")
@@ -672,17 +673,26 @@ class FHeta(loader.Module):
                 and await self.api.call("PUT", "me/modules", json={"modules": loaded}) is not None
             ):
                 self.synced_modules = loaded
-            if not self.config["install_via_fheta"] or not self.token:
+            if not self.token:
                 await asyncio.sleep(10)
                 continue
+            accept = self.config["install_via_fheta"]
             items = await self.api.call(
                 "POST",
                 "me/inbox",
                 timeout=35,
-                params={"wait": 25, "platform": self.platform(), "uninstall": "true"},
+                params={
+                    "wait": 25 if accept else 0,
+                    "platform": self.platform(),
+                    "uninstall": "true",
+                    "accept": str(accept).lower(),
+                },
             )
             if items is None:
                 await asyncio.sleep(5)
+                continue
+            if not accept:
+                await asyncio.sleep(10)
                 continue
             for item in items:
                 if item.get("action") == "uninstall":
@@ -732,7 +742,15 @@ class FHeta(loader.Module):
             return "error"
         try:
             for mod in targets:
-                await self.lookup("loader").unload_module(type(mod).__name__)
+                if self.platform() == "hikka":
+                    worked = await self.allmodules.unload_module(type(mod).__name__)
+                    keeper = self.lookup("loader")
+                    keeper.set(
+                        "loaded_modules",
+                        {name: link for name, link in keeper.get("loaded_modules", {}).items() if name not in worked},
+                    )
+                else:
+                    await self.lookup("loader").unload_module(type(mod).__name__)
         except Exception:
             return "error"
         return "error" if any(mod in self.allmodules.modules for mod in targets) else "success"
@@ -750,7 +768,11 @@ class FHeta(loader.Module):
 
     async def load(self, url: str) -> str:
         before = self.get_logs()
-        if await self.lookup("loader").download_and_install(url) == 1:
+        old = {id(mod) for mod in self.allmodules.modules}
+        status = await self.lookup("loader").download_and_install(url)
+        if status == 1 or self.platform() == "hikka" and any(
+            id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in self.allmodules.modules
+        ):
             return "success"
         logs = self.get_logs()[len(before) :].lower()
         if "overwrite" in logs:
@@ -770,6 +792,9 @@ class FHeta(loader.Module):
     async def edit(
         self, target: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None = None
     ) -> None:
+        if self.platform() == "hikka":
+            await target.edit(text, reply_markup=buttons, disable_web_page_preview=banner is None)
+            return
         if not hasattr(self.inline.bot, "edit_message"):
             await target.edit(
                 text,
@@ -913,13 +938,12 @@ class FHeta(loader.Module):
             params={
                 "query": query,
                 "userbot": self.platform(),
-                "official_only": str(self.config["only_official_developers"]).lower(),
             },
         )
         if not found:
             return None
         items = [
-            item | {"kind": "collection", "banner": item.get("avatar")} for item in found.get("collections", [])
+            {**item, "kind": "collection", "banner": item.get("avatar")} for item in found.get("collections", [])
         ] + found.get("results", [])
         return items or None
 

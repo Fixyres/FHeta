@@ -36,12 +36,10 @@ def _section(text: str, title: str, lines: list[str], more: str) -> str:
 
 
 def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version: str | None = None) -> str:
-    ataraxia = module["platform"] == "ataraxia"
-    platform = (
-        f'<a href="{ctx.settings.ataraxia_url}">Ataraxia</a>'
-        if ataraxia
-        else f'<a href="{ctx.settings.heroku_url}">Heroku</a>'
-    )
+    platform = {
+        "ataraxia": f'<a href="{ctx.settings.ataraxia_url}">Ataraxia</a>',
+        "hikka": f'<a href="{ctx.settings.hikka_url}">Hikka</a>',
+    }.get(module["platform"], f'<a href="{ctx.settings.heroku_url}">Heroku</a>')
     name = escape(module.get("name") or "???")
     author = escape(module.get("author") or "???")
     version = escape(module.get("version") or "")
@@ -65,7 +63,9 @@ def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version:
     if description := escape(_pick(module.get("description")).strip()):
         text += f"\n\n<b>{emoji(6024110353296660793, '📝')} Description:</b>"
         text += f"\n<blockquote expandable>{description}</blockquote>"
-    inline = "@your_ataraxia_bot" if ataraxia else "@your_heroku_userbot"
+    inline = {"ataraxia": "@your_ataraxia_bot", "hikka": "@your_hikka_bot"}.get(
+        module["platform"], "@your_heroku_userbot"
+    )
     commands = []
     for command in module.get("commands") or []:
         cmd = escape(command.get("name") or "")

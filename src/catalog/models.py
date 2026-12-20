@@ -5,7 +5,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Platform = Literal["heroku", "ataraxia"]
+Platform = Literal["heroku", "ataraxia", "hikka"]
+
+
+def platforms(userbot: str | None) -> list[str]:
+    return {"hikka": ["hikka"], "ataraxia": ["heroku", "ataraxia", "hikka"]}.get(
+        userbot or "heroku", ["heroku", "hikka"]
+    )
 
 
 class Command(BaseModel):

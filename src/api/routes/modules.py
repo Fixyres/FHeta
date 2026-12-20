@@ -19,7 +19,7 @@ from src.api.schemas import (
     detail,
     rating,
 )
-from src.catalog.models import Platform
+from src.catalog.models import Platform, platforms
 from src.search.engine import SearchResult
 
 router = APIRouter(prefix="/v1", tags=["modules"])
@@ -207,5 +207,5 @@ async def unrate(svc: ServicesDep, user: CurrentUser, module_id: ModuleId) -> di
 async def ratings(svc: ServicesDep, userbot: Platform = "heroku") -> list[dict]:
     return await svc.db.fetch(
         "select id, name, author, likes, dislikes from modules where not removed and platform = any(%s) order by id",
-        ["heroku"] if userbot == "heroku" else ["heroku", "ataraxia"],
+        platforms(userbot),
     )

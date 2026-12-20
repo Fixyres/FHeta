@@ -9,7 +9,7 @@ import { nav } from "@/nav/store";
 import type { Collection, CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
 
 const remembered = localStorage.getItem("fheta.platform");
-const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" ? remembered : null;
+const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" || remembered === "hikka" ? remembered : null;
 
 export const useMe = <T = Me>(select?: (me: Me) => T) =>
   useQuery({

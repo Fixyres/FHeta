@@ -1,18 +1,19 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field
 
 from src import installs
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.routes.modules import ModuleId, _module
 from src.api.schemas import card
-from src.catalog.models import Platform
+from src.catalog.models import Platform, platforms
 
 router = APIRouter(prefix="/v1", tags=["me"])
 
 InstallId = Annotated[int, Path(ge=1)]
+Userbot = Annotated[str, Header(alias="X-Userbot", pattern=r"^([0-9a-f]{32})?$")]
 
 
 class InstallReport(BaseModel):
@@ -41,17 +42,19 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
     ):
         user |= await svc.profiles.refresh(user["uid"], user["tg_id"], user["photo"], user["photo_id"]) or {}
     rows = await svc.db.fetch(
-        "select u.module_id, u.revision, u.revision <> m.revision as outdated from user_modules u "
-        "join modules m on m.id = u.module_id where u.uid = %s",
+        "select u.module_id, min(u.revision) as revision, bool_or(u.revision <> m.revision) as outdated "
+        "from user_modules u join modules m on m.id = u.module_id where u.uid = %s group by u.module_id",
         user["uid"],
     )
+    bots = await installs.userbots(svc.db, user["uid"])
     return {
         "name": user["name"],
         "username": user["username"],
         "photo": user["photo"],
         "lang": user["lang"],
         "platform": user["platform"],
-        "connected": await installs.connected(svc.db, user["uid"]),
+        "connected": bool(bots),
+        "installs": not bots or any(bot["accepts_installs"] for bot in bots),
         "admin": user["tg_id"] in svc.settings.admin_ids,
         "bot": svc.settings.bot_username,
         "repo": ((await svc.bindings.binding(user["uid"])) or {}).get("repo"),
@@ -93,8 +96,8 @@ class LoadedRequest(BaseModel):
 
 
 @router.put("/me/modules")
-async def set_modules(svc: ServicesDep, user: CurrentUser, body: LoadedRequest) -> dict:
-    ids = await installs.sync(svc.db, user["uid"], [m.model_dump() for m in body.modules])
+async def set_modules(svc: ServicesDep, user: CurrentUser, body: LoadedRequest, userbot: Userbot = "") -> dict:
+    ids = await installs.sync(svc.db, user["uid"], userbot, [m.model_dump() for m in body.modules])
     return {"installed": ids}
 
 
@@ -107,7 +110,7 @@ class InstallRequest(BaseModel):
 
 
 @router.post("/me/installs", status_code=status.HTTP_202_ACCEPTED)
-async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> dict:
+async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest, userbot: Userbot = "") -> dict:
     if (body.module_id is None) == (body.collection_id is None) or (body.done and body.module_id is None):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "give module_id or collection_id")
     if body.revision and (body.module_id is None or body.done or body.action == "uninstall"):
@@ -139,12 +142,16 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> 
             modules[0]["id"],
             modules[0]["revision"],
         )
-        await installs.remember(svc.db, user["uid"], {modules[0]["id"]: modules[0]["revision"]})
+        await installs.remember(svc.db, user["uid"], userbot, {modules[0]["id"]: modules[0]["revision"]})
         return {"ids": [], "skipped": 0}
     if user["via"] != "app":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "installs are queued from the app")
-    if not await installs.connected(svc.db, user["uid"]):
+    bots = await installs.userbots(svc.db, user["uid"])
+    if not bots:
         raise HTTPException(status.HTTP_409_CONFLICT, "fheta module is not connected")
+    accepting = [bot for bot in bots if bot["accepts_installs"]]
+    if not accepting:
+        raise HTTPException(status.HTTP_409_CONFLICT, "installs are disabled")
     if body.action == "uninstall":
         if not await svc.db.fetchval(
             "select exists (select 1 from user_modules where uid = %s and module_id = %s)",
@@ -152,12 +159,19 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest) -> 
             modules[0]["id"],
         ):
             raise HTTPException(status.HTTP_409_CONFLICT, "module is not installed")
-        return {"ids": await installs.queue(svc.db, user["uid"], modules, "app", "uninstall"), "skipped": 0}
-    allowed = [m for m in modules if m["platform"] == "heroku" or user["platform"] == "ataraxia"]
+        return {"ids": await installs.queue(svc.db, user["uid"], modules, "app", accepting, "uninstall"), "skipped": 0}
+    allowed = [m for m in modules if installs.fits(m, accepting)]
     if not allowed:
-        raise HTTPException(status.HTTP_409_CONFLICT, "module needs ataraxia")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "installs are disabled"
+            if installs.fits(modules[0], bots)
+            else "module needs ataraxia"
+            if modules[0]["platform"] == "ataraxia"
+            else "module needs heroku",
+        )
     return {
-        "ids": await installs.queue(svc.db, user["uid"], allowed, "app", collection=body.collection_id),
+        "ids": await installs.queue(svc.db, user["uid"], allowed, "app", accepting, collection=body.collection_id),
         "skipped": len(modules) - len(allowed),
     }
 
@@ -175,8 +189,10 @@ async def install_status(svc: ServicesDep, user: CurrentUser, install_id: Instal
 
 
 @router.patch("/me/installs/{install_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def install_report(svc: ServicesDep, user: CurrentUser, install_id: InstallId, body: InstallReport) -> None:
-    if not await installs.finish(svc.db, user["uid"], install_id, body.result, body.deps):
+async def install_report(
+    svc: ServicesDep, user: CurrentUser, install_id: InstallId, body: InstallReport, userbot: Userbot = ""
+) -> None:
+    if not await installs.finish(svc.db, user["uid"], userbot, install_id, body.result, body.deps):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "install not found")
 
 
@@ -187,11 +203,13 @@ async def inbox(
     platform: Platform = "heroku",
     wait: Annotated[int, Query(ge=0, le=25)] = 0,
     uninstall: bool = False,
+    accept: bool = True,
+    userbot: Userbot = "",
 ) -> list[dict]:
-    claimed = await installs.claim(svc.db, user["uid"], platform, uninstall)
-    if not claimed and wait:
+    claimed = await installs.claim(svc.db, user["uid"], userbot, platform, uninstall, accept)
+    if not claimed and wait and accept:
         await svc.hub.wait(user["uid"], wait)
-        claimed = await installs.claim(svc.db, user["uid"], platform, uninstall)
+        claimed = await installs.claim(svc.db, user["uid"], userbot, platform, uninstall, accept)
     return [_install(row) for row in claimed]
 
 
@@ -280,7 +298,7 @@ async def feed(
             "updated": "select * from modules where not removed and platform = any(%s) and (official or not %s) "
             "order by updated_at desc limit %s offset %s",
         }[sort],
-        ["heroku"] if userbot == "heroku" else ["heroku", "ataraxia"],
+        platforms(userbot),
         official_only,
         limit,
         offset,
