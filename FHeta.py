@@ -19,8 +19,7 @@ import base64
 import contextlib
 import hashlib
 import importlib.util
-import inspect
-import logging
+import logging.handlers
 import re
 import sys
 import uuid
@@ -705,12 +704,12 @@ class FHeta(loader.Module):
                 continue
             for item in items:
                 if item.get("action") == "uninstall":
-                    result = await self.unload(item)
+                    result, deps = await self.unload(item), []
                 else:
-                    result = await self.load(
+                    result, deps = await self.load(
                         f"https://api.fixyres.com/v1/modules/{item['module_id']}/source?revision={item['revision']}"
                     )
-                await self.api.call("PATCH", f"me/installs/{item['id']}", json={"result": result, "deps": []})
+                await self.api.call("PATCH", f"me/installs/{item['id']}", json={"result": result, "deps": deps})
 
     def described(self) -> list[tuple[loader.Module, dict[str, str | None]]]:
         found = []
@@ -764,35 +763,60 @@ class FHeta(loader.Module):
             return "error"
         return "error" if any(mod in self.allmodules.modules for mod in targets) else "success"
 
-    def get_logs(self) -> str:
-        return "\n".join(
-            "\n".join(
-                handler.dumps(0, client_id=getattr(self, "client", self._client).tg_id)
-                if "client_id" in inspect.signature(handler.dumps).parameters
-                else handler.dumps(0)
-            )
-            for handler in logging.getLogger().handlers
-            if hasattr(handler, "dumps")
-        )
+    def watched(self, method: Any, caught: list[Exception]) -> Any:
+        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return await method(*args, **kwargs)
+            except Exception as error:
+                caught.append(error)
+                raise
 
-    async def load(self, url: str) -> str:
-        before = self.get_logs()
-        old = {id(mod) for mod in self.allmodules.modules}
-        status = await self.lookup("loader").download_and_install(url)
-        if (
-            status == 1
-            or self.platform() == "hikka"
-            and any(
-                id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in self.allmodules.modules
-            )
+        return wrapper
+
+    async def load(self, url: str) -> tuple[str, list[str]]:
+        modules = self.allmodules
+        hikka = self.platform() == "hikka"
+        caught: list[Exception] = []
+        records = logging.handlers.BufferingHandler(100000)
+        logging.getLogger().addHandler(records)
+        old = {id(mod) for mod in modules.modules}
+        if hikka:
+            for name in ("register_module", "send_ready_one"):
+                setattr(modules, name, self.watched(getattr(modules, name), caught))
+        try:
+            status = await asyncio.wait_for(self.lookup("loader").download_and_install(url), 300)
+        except asyncio.TimeoutError:
+            status = None
+        finally:
+            logging.getLogger().removeHandler(records)
+            if hikka:
+                for name in ("register_module", "send_ready_one"):
+                    delattr(modules, name)
+        failed = {type(error).__name__ for error in caught}
+        if status == 1 or (
+            hikka
+            and "SelfSuspend" not in failed
+            and any(id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in modules.modules)
         ):
-            return "success"
-        logs = self.get_logs()[len(before) :].lower()
-        if "overwrite" in logs:
-            return "overwrite"
-        if "requirements" in logs and any(word in logs for word in ("fail", "refus")):
-            return "requirements"
-        return "error"
+            return "success", []
+        logs = "\n".join(logging.Formatter().format(record) for record in records.buffer)
+        if "CoreOverwriteError" in failed or "overwrit" in logs.lower():
+            return "overwrite", []
+        deps = sorted(
+            {
+                item.strip(" '\"")
+                for found in re.findall(
+                    r"(?:dependency installation \(|missing dependency |installation failed: \[|"
+                    r"failed to install: \[|Module needs |install failed \(\[)([^)\]\n]+?)(?:\)|\]|, installing| after)",
+                    logs,
+                )
+                for item in found.split(",")
+                if item.strip(" '\"")
+            }
+        )
+        if deps or re.search(r"requirement|dependenc|module needs", logs, re.IGNORECASE):
+            return "requirements", deps[:50]
+        return "error", []
 
     async def answer(self, callback: Any, text: str | None = None, alert: bool = False) -> None:
         if hasattr(callback, "answer"):
@@ -1000,7 +1024,7 @@ class FHeta(loader.Module):
     async def install(self, callback: Any, index: int, modules: list[dict[str, Any]], query: str) -> None:
         data = modules[index]
         if data.get("kind") != "collection":
-            result = await self.load(f"https://api.fixyres.com/v1/modules/{data['id']}/source")
+            result, _ = await self.load(f"https://api.fixyres.com/v1/modules/{data['id']}/source")
             if result == "success":
                 await self.api.call("POST", "me/installs", json={"module_id": data["id"], "done": True})
             return await self.answer(callback, self.strings[{"requirements": "dependency"}.get(result, result)], True)
@@ -1011,7 +1035,7 @@ class FHeta(loader.Module):
         done = 0
         try:
             for item in items:
-                if await self.load(f"https://api.fixyres.com/v1/modules/{item['id']}/source") == "success":
+                if (await self.load(f"https://api.fixyres.com/v1/modules/{item['id']}/source"))[0] == "success":
                     done += 1
                     await self.api.call("POST", "me/installs", json={"module_id": item["id"], "done": True})
         finally:
