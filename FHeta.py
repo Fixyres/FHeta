@@ -576,6 +576,7 @@ class FHeta(loader.Module):
         self.inbox_task: asyncio.Task | None = None
         self.installing: set[str] = set()
         self.token_lock = asyncio.Lock()
+        self.load_lock = asyncio.Lock()
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
                 "install_via_fheta",
@@ -613,9 +614,23 @@ class FHeta(loader.Module):
             self.inline.unregister_bot_update_handler("fheta_chosen")
         if getattr(self, "_chosen_client", None) is not None:
             self._chosen_client.remove_event_handler(self.chosen_raw)
-        if self.platform() == "hikka":
-            handlers = self.inline._dp.chosen_inline_result_handlers.handlers
-            handlers[:] = [item for item in handlers if getattr(item.handler, "__self__", None) is not self]
+        observer = self.chosen_observer()
+        if observer is not None:
+            observer.handlers[:] = [
+                item
+                for item in observer.handlers
+                if getattr(getattr(item, "handler", None) or getattr(item, "callback", None), "__self__", None)
+                is not self
+            ]
+
+    def ours(self, result: Any) -> bool:
+        return str(getattr(result, "result_id", "")).startswith("fh_")
+
+    def chosen_observer(self) -> Any:
+        dispatcher = getattr(self.inline, "_dp", None) if self.platform() == "hikka" else None
+        return getattr(dispatcher, "chosen_inline_result_handlers", None) or getattr(
+            dispatcher, "chosen_inline_result", None
+        )
 
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
         await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
@@ -635,10 +650,13 @@ class FHeta(loader.Module):
             self.inline.register_bot_update_handler("fheta_chosen", "chosen_inline_result", fheta_chosen)
         else:
             self.watch()
-        if self.platform() == "hikka":
-            self.inline._dp.chosen_inline_result_handlers.register(
-                self.chosen, [lambda result: str(result.result_id).startswith("fh_")], index=0
-            )
+        observer = self.chosen_observer()
+        if observer is not None:
+            if hasattr(observer, "middleware_key"):
+                observer.register(self.chosen, [self.ours], index=0)
+            else:
+                observer.register(self.chosen, self.ours)
+                observer.handlers.insert(0, observer.handlers.pop())
         self.token = self.get("token")
         if not self.token or await self.api.call("GET", "me", retry=False) is None:
             await self.refresh_token()
@@ -774,49 +792,50 @@ class FHeta(loader.Module):
         return wrapper
 
     async def load(self, url: str) -> tuple[str, list[str]]:
-        modules = self.allmodules
-        hikka = self.platform() == "hikka"
-        caught: list[Exception] = []
-        records = logging.handlers.BufferingHandler(100000)
-        logging.getLogger().addHandler(records)
-        old = {id(mod) for mod in modules.modules}
-        if hikka:
-            for name in ("register_module", "send_ready_one"):
-                setattr(modules, name, self.watched(getattr(modules, name), caught))
-        try:
-            status = await asyncio.wait_for(self.lookup("loader").download_and_install(url), 300)
-        except asyncio.TimeoutError:
-            status = None
-        finally:
-            logging.getLogger().removeHandler(records)
+        async with self.load_lock:
+            modules = self.allmodules
+            hikka = self.platform() == "hikka"
+            caught: list[Exception] = []
+            records = logging.handlers.BufferingHandler(100000)
+            logging.getLogger().addHandler(records)
+            old = {id(mod) for mod in modules.modules}
             if hikka:
                 for name in ("register_module", "send_ready_one"):
-                    delattr(modules, name)
-        failed = {type(error).__name__ for error in caught}
-        if status == 1 or (
-            hikka
-            and "SelfSuspend" not in failed
-            and any(id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in modules.modules)
-        ):
-            return "success", []
-        logs = "\n".join(logging.Formatter().format(record) for record in records.buffer)
-        if "CoreOverwriteError" in failed or "overwrit" in logs.lower():
-            return "overwrite", []
-        deps = sorted(
-            {
-                item.strip(" '\"")
-                for found in re.findall(
-                    r"(?:dependency installation \(|missing dependency |installation failed: \[|"
-                    r"failed to install: \[|Module needs |install failed \(\[)([^)\]\n]+?)(?:\)|\]|, installing| after)",
-                    logs,
-                )
-                for item in found.split(",")
-                if item.strip(" '\"")
-            }
-        )
-        if deps or re.search(r"requirement|dependenc|module needs", logs, re.IGNORECASE):
-            return "requirements", deps[:50]
-        return "error", []
+                    setattr(modules, name, self.watched(getattr(modules, name), caught))
+            try:
+                status = await asyncio.wait_for(self.lookup("loader").download_and_install(url), 300)
+            except asyncio.TimeoutError:
+                status = None
+            finally:
+                logging.getLogger().removeHandler(records)
+                if hikka:
+                    for name in ("register_module", "send_ready_one"):
+                        delattr(modules, name)
+            failed = {type(error).__name__ for error in caught}
+            if status == 1 or (
+                hikka
+                and "SelfSuspend" not in failed
+                and any(id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in modules.modules)
+            ):
+                return "success", []
+            logs = "\n".join(logging.Formatter().format(record) for record in records.buffer)
+            if "CoreOverwriteError" in failed or "overwrit" in logs.lower():
+                return "overwrite", []
+            deps = sorted(
+                {
+                    item.strip(" '\"")
+                    for found in re.findall(
+                        r"(?:dependency installation \(|missing dependency |installation failed: \[|"
+                        r"failed to install: \[|Module needs |install failed \(\[)([^)\]\n]+?)(?:\)|\]|, installing| after)",
+                        logs,
+                    )
+                    for item in found.split(",")
+                    if item.strip(" '\"")
+                }
+            )
+            if deps or re.search(r"requirement|dependenc|module needs", logs, re.IGNORECASE):
+                return "requirements", deps[:50]
+            return "error", []
 
     async def answer(self, callback: Any, text: str | None = None, alert: bool = False) -> None:
         if hasattr(callback, "answer"):
@@ -829,7 +848,8 @@ class FHeta(loader.Module):
     def markup(self, buttons: list[list[dict[str, Any]]]) -> Any:
         if self.platform() != "hikka":
             return self.inline.generate_markup(buttons)
-        built = self.inline.generate_markup(self.plain(buttons)).to_python()
+        ready = self.inline.generate_markup(self.plain(buttons))
+        built = ready.to_python() if hasattr(ready, "to_python") else ready.model_dump(exclude_none=True)
         for row_index, row in enumerate(buttons):
             for index, button in enumerate(row):
                 if "copy" in button:
@@ -885,7 +905,7 @@ class FHeta(loader.Module):
             session = await self.api.connect()
             with contextlib.suppress(asyncio.TimeoutError, aiohttp.ClientError):
                 async with session.post(
-                    f"https://api.telegram.org/bot{self.inline._token}/editMessageText",
+                    f"https://api.telegram.org/bot{getattr(self.inline, '_token', None) or self.inline.bot.token}/editMessageText",
                     json={
                         **(
                             {"inline_message_id": inline_id}
