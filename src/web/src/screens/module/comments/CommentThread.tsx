@@ -1,14 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { CornerDownRight, Ellipsis, MessageCircleOff } from "lucide-react";
 import { motion } from "motion/react";
 import { memo, type ReactNode, useEffect, useRef } from "react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
-import { haptic, tg } from "@/lib/telegram";
 import type { Comment, Vote } from "@/lib/types";
-import { developerIntent } from "@/lib/queries";
-import { nav } from "@/nav/store";
+import { useProfile } from "@/screens/admin/Link";
 import type { Node } from "@/screens/module/comments/tree";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
@@ -29,19 +26,14 @@ export type Shared = {
 };
 
 function Profile({ comment, label, className, children }: { comment: Comment; label?: string; className: string; children: ReactNode }) {
-  const client = useQueryClient();
   const repo = comment.author?.repo;
   const username = comment.author?.username;
+  const link = useProfile(repo, username);
   if (!repo && !username) return <span className={className}>{children}</span>;
   return (
     <Pressable
-      {...developerIntent(client, repo)}
+      {...link}
       aria-label={label}
-      onClick={() => {
-        haptic("light");
-        if (repo) nav.push({ name: "developer", repo });
-        else tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
-      }}
       className={className}
     >
       {children}

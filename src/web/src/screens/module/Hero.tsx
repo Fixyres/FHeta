@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
@@ -6,10 +5,8 @@ import { useI18n } from "@/i18n";
 import { authors } from "@/lib/authors";
 import { cn } from "@/lib/cn";
 import { imageState, loadImage } from "@/lib/images";
-import { haptic, tg } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
-import { developerIntent } from "@/lib/queries";
-import { nav } from "@/nav/store";
+import { useProfile } from "@/screens/admin/Link";
 import { Badge } from "@/ui/Badge";
 import { Glass } from "@/ui/Glass";
 import { Avatar, Img, ModuleIcon } from "@/ui/Img";
@@ -35,15 +32,10 @@ function useBanner(src: string | null) {
 const shape = (size: [number, number] | null) => (size ? Math.min(3, Math.max(4 / 3, size[0] / size[1])) : 2);
 
 function Author({ name, photo, repo, username, banned, admin }: { name: string; photo: string | null; repo: string | null; username?: string; banned?: boolean; admin?: boolean }) {
-  const client = useQueryClient();
+  const link = useProfile(repo, username);
   return (
     <Pressable
-      {...developerIntent(client, repo)}
-      onClick={() => {
-        haptic("light");
-        if (repo) nav.push({ name: "developer", repo });
-        else tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
-      }}
+      {...link}
       className="flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 transition-colors duration-200 active:bg-surface-2"
     >
       <Avatar src={photo} name={name} size={24} />

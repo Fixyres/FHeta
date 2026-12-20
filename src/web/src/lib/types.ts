@@ -172,8 +172,6 @@ type Member = Who & { key: string | null; fingerprint: string | null; key_at: st
 export type Summary = {
   modules: number;
   banned: number;
-  reviews: number;
-  binds: number;
   repos: number;
   votes: number;
   comments: number;

@@ -8,10 +8,9 @@ import { api } from "@/lib/api";
 import { collectionOptions } from "@/lib/queries";
 import { cast } from "@/lib/rating";
 import { share } from "@/lib/share";
-import { haptic, tg } from "@/lib/telegram";
+import { haptic } from "@/lib/telegram";
 import type { Collection, Rating, Vote } from "@/lib/types";
-import { developerIntent } from "@/lib/queries";
-import { nav } from "@/nav/store";
+import { useProfile } from "@/screens/admin/Link";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { Glass } from "@/ui/Glass";
@@ -58,7 +57,7 @@ function Rate({ collection, ready }: { collection: Collection; ready: boolean })
 }
 
 function Owner({ owner }: { owner: Collection["owner"] }) {
-  const client = useQueryClient();
+  const link = useProfile(owner.repo, owner.username);
   const by = owner.name || (owner.username ? `@${owner.username}` : owner.repo);
   if (!by) return null;
   const { repo, username } = owner;
@@ -74,12 +73,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
   return (
     <div className="-ml-1 flex min-w-0 text-subhead font-medium text-fg-2">
       <Pressable
-        {...developerIntent(client, repo)}
-        onClick={() => {
-          haptic("light");
-          if (repo) nav.push({ name: "developer", repo });
-          else tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
-        }}
+        {...link}
         className="flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 active:bg-surface-2"
       >
         {face}

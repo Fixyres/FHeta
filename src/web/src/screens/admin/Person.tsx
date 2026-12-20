@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "@/i18n";
 import type { Who } from "@/lib/types";
 import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
@@ -8,6 +9,8 @@ export const who = (person: { id: number; name: string | null; username?: string
   person ? person.name || (person.username ? `@${person.username}` : String(person.id)) : "FHeta";
 
 export function Person({ person, banned, admin, trailing }: { person: Who; banned?: boolean; admin?: boolean; trailing?: ReactNode }) {
+  const { s } = useI18n();
+  const known = person.name || person.username;
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar src={person.photo} name={who(person)} size={40} />
@@ -17,7 +20,7 @@ export function Person({ person, banned, admin, trailing }: { person: Who; banne
           {admin && <AdminMark />}
           {banned && <BanMark />}
         </p>
-        <p className="truncate text-meta text-fg-3 tabular-nums">{[person.username && `@${person.username}`, person.id].filter(Boolean).join(" · ")}</p>
+        <p className="truncate text-meta text-fg-3 tabular-nums">{known ? [person.username && `@${person.username}`, person.id].filter(Boolean).join(" · ") : s.admin.unseen}</p>
       </div>
       {trailing}
     </div>

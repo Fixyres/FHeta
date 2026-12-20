@@ -197,7 +197,7 @@ async def decide_bind(
 
 @router.get("/users")
 async def find_user(
-    svc: ServicesDep, user: AdminApp, query: Annotated[str, Query(min_length=1, max_length=40)]
+    svc: ServicesDep, user: AdminApp, query: Annotated[str, Query(min_length=1, max_length=141)]
 ) -> dict:
     try:
         return await svc.admin.find_user(query)

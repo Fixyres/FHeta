@@ -39,8 +39,6 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
   if (summary.isError) return <Failure error={summary.error} onRetry={() => summary.refetch()} />;
   const data = summary.data;
   const counts: { label: string; value: number; pane?: AdminPane }[] = [
-    { label: s.admin.countReviews, value: data.reviews, pane: "reviews" },
-    { label: s.admin.countBinds, value: data.binds, pane: "binds" },
     { label: s.admin.countModules, value: data.modules },
     { label: s.admin.countBanned, value: data.banned, pane: "users" },
     { label: s.admin.likes, value: data.votes },

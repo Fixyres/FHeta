@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { intent } from "@/lib/intent";
-import { open, prepare, profileOptions } from "@/lib/queries";
+import { developerIntent, open, prepare, profileOptions, useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { Who } from "@/lib/types";
 import type { Route } from "@/nav/routes";
@@ -82,6 +82,36 @@ export function useTarget(target: Target | null, before?: () => void): Partial<R
       haptic("light");
       before?.();
       void go(client, target);
+    },
+  };
+}
+
+export function useProfile(repo: string | null | undefined, username: string | null | undefined) {
+  const client = useQueryClient();
+  const admin = useMe((me) => me.admin).data;
+  const query = repo ?? username;
+  const fallback = () => {
+    if (repo) nav.push({ name: "developer", repo });
+    else if (username) tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
+  };
+  if (!admin || !query) {
+    return {
+      ...developerIntent(client, repo),
+      onClick: () => {
+        haptic("light");
+        fallback();
+      },
+    };
+  }
+  return {
+    ...intent(() => void client.prefetchQuery(userOptions(query)), 90),
+    onClick: () => {
+      haptic("light");
+      void client.fetchQuery(userOptions(query)).then((user) => {
+        if (!user.known) return fallback();
+        client.setQueryData(userOptions(user.id).queryKey, user);
+        nav.push({ name: "adminUser", id: user.id });
+      }, fallback);
     },
   };
 }

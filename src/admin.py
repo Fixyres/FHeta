@@ -163,8 +163,6 @@ class Admin:
         row = await self.db.fetchrow(
             "select (select count(*) from modules where not removed) modules, "
             "(select count(*) from users where banned_at is not null) banned, "
-            "(select count(*) from moderation where status = 'pending') reviews, "
-            "(select count(*) from repo_binds where status = 'pending') binds, "
             "(select count(*) from repos where enabled) repos, "
             "(select count(*) from votes) votes, "
             "(select count(*) from comments where not deleted) comments, "
@@ -642,7 +640,13 @@ class Admin:
         value = query.strip().removeprefix("@")
         if value.isdigit():
             return await self.user(int(value))
-        row = await self.db.fetchrow("select * from users where lower(username) = lower(%s) limit 1", value)
+        row = await self.db.fetchrow(
+            "select u.* from repo_binds b join users u on u.uid = b.uid "
+            "where b.status = 'approved' and lower(b.repo) = lower(%s) limit 1"
+            if "/" in value
+            else "select * from users where lower(username) = lower(%s) limit 1",
+            value,
+        )
         if not row:
             raise AdminError("user_not_found", 404)
         return await self.user(self.users.decode(row)["tg_id"])
