@@ -290,7 +290,6 @@ class FHeta(loader.Module):
         "doctheme": "Theme for emojis.",
         "channel": "This is the channel with all updates in FHeta!",
         "install_via_fheta": "Enable Install via FHeta?",
-        "sign_votes": "Signed {accepts} of {needed}, rejected {rejects} of {blocking}",
         "sign_accept": "Sign",
         "sign_reject": "Reject",
         "sign_reason": "Why you reject it",
@@ -342,7 +341,6 @@ class FHeta(loader.Module):
         "doctheme": "Тема для эмодзи.",
         "channel": "Это канал со всеми обновлениями в FHeta!",
         "install_via_fheta": "Включить Install via FHeta?",
-        "sign_votes": "Подписали {accepts} из {needed}, отклонили {rejects} из {blocking}",
         "sign_accept": "Подписать",
         "sign_reject": "Отклонить",
         "sign_reason": "Почему отклоняешь",
@@ -394,7 +392,6 @@ class FHeta(loader.Module):
         "doctheme": "Тема для емодзі.",
         "channel": "Це канал з усіма оновленнями в FHeta!",
         "install_via_fheta": "Увімкнути Install via FHeta?",
-        "sign_votes": "Підписали {accepts} з {needed}, відхилили {rejects} з {blocking}",
         "sign_accept": "Підписати",
         "sign_reject": "Відхилити",
         "sign_reason": "Чому відхиляєш",
@@ -446,7 +443,6 @@ class FHeta(loader.Module):
         "doctheme": "Эмодзилер үшін тақырып.",
         "channel": "Бұл FHeta-дағы барлық жаңартулары бар арна!",
         "install_via_fheta": "Install via FHeta қосу керек пе?",
-        "sign_votes": "Қол қойды {accepts}/{needed}, қабылдамады {rejects}/{blocking}",
         "sign_accept": "Қол қою",
         "sign_reject": "Қабылдамау",
         "sign_reason": "Неге қабылдамайсың",
@@ -498,7 +494,6 @@ class FHeta(loader.Module):
         "doctheme": "Emojilar uchun mavзу.",
         "channel": "Bu FHeta-dagi barcha yangilanishlari bo'lgan kanal!",
         "install_via_fheta": "Install via FHeta yoqilsinmi?",
-        "sign_votes": "Imzoladi {accepts}/{needed}, rad etdi {rejects}/{blocking}",
         "sign_accept": "Imzolash",
         "sign_reject": "Rad etish",
         "sign_reason": "Nega rad etyapsan",
@@ -550,7 +545,6 @@ class FHeta(loader.Module):
         "doctheme": "Thème pour les emojis.",
         "channel": "Voici le canal avec toutes les mises à jour dans FHeta!",
         "install_via_fheta": "Activer Install via FHeta ?",
-        "sign_votes": "Signé {accepts} sur {needed}, refusé {rejects} sur {blocking}",
         "sign_accept": "Signer",
         "sign_reject": "Refuser",
         "sign_reason": "Pourquoi tu refuses",
@@ -602,7 +596,6 @@ class FHeta(loader.Module):
         "doctheme": "Theма für эмодзи.",
         "channel": "Dies ist der Kanal mit allen Updates in FHeta!",
         "install_via_fheta": "Install via FHeta aktivieren?",
-        "sign_votes": "Signiert {accepts} von {needed}, abgelehnt {rejects} von {blocking}",
         "sign_accept": "Signieren",
         "sign_reject": "Ablehnen",
         "sign_reason": "Warum du ablehnst",
@@ -654,7 +647,6 @@ class FHeta(loader.Module):
         "doctheme": "絵文字のテーマ。",
         "channel": "これはFHetaのすべての更新を含むチャンネルです！",
         "install_via_fheta": "Install via FHetaを有効にしますか？",
-        "sign_votes": "署名 {accepts}/{needed}、却下 {rejects}/{blocking}",
         "sign_accept": "署名",
         "sign_reject": "却下",
         "sign_reason": "却下する理由",
@@ -1136,30 +1128,13 @@ class FHeta(loader.Module):
                 f"<blockquote expandable>{escape(description)}</blockquote>"
             )
         text += f"\n\n{self.ui.emoji('placeholder')} <b>SHA-256</b>\n<blockquote expandable><code>{sha}</code></blockquote>"
-        return text + self.tally(review)
+        return text
 
     def name(self, review: dict[str, Any]) -> str:
         return self.href(
             f"https://t.me/FHeta_app?startapp=module_{review['module_id']}",
             utils.escape_html(review.get("name") or review["path"]),
         )
-
-    def tally(self, review: dict[str, Any]) -> str:
-        votes = [
-            (
-                '<tg-emoji emoji-id="6019175208240289774">✅</tg-emoji>'
-                if vote.get("verdict") == "accept"
-                else '<tg-emoji emoji-id="5807692706507399432">❌</tg-emoji>'
-            )
-            + f" <b>{self.person(vote['admin'])}</b>"
-            + (f" {utils.escape_html(vote['reason'])}" if vote.get("reason") else "")
-            for vote in review.get("votes") or []
-            if vote.get("admin")
-        ]
-        text = f"\n\n{self.ui.emoji('modules_list')} <b>" + self.strings["sign_votes"].format(
-            **{key: review.get(key, 0) for key in ("accepts", "needed", "rejects", "blocking")}
-        ) + "</b>"
-        return text + (f"\n<blockquote expandable>{chr(10).join(votes)}</blockquote>" if votes else "")
 
     def styled(self, buttons: list[list[dict[str, Any]]]) -> dict[str, Any] | None:
         try:
@@ -1383,7 +1358,6 @@ class FHeta(loader.Module):
                 "reason_required": self.strings["sign_empty"],
             }.get(error) or self.strings["sign_failed"].format(error=utils.escape_html(error))
             return f"{self.ui.emoji('error')} <b>{text}</b>", error == "already_signed"
-        review = {**review, **{key: body[key] for key in ("accepts", "needed", "rejects", "blocking", "votes") if key in body}}
         icon = (
             '<tg-emoji emoji-id="6019175208240289774">✅</tg-emoji>'
             if verdict == "accept"
@@ -1392,7 +1366,7 @@ class FHeta(loader.Module):
         text = f"{icon} <b>{self.strings['sign_signed' if verdict == 'accept' else 'sign_rejected'].format(name=self.name(review))}</b>"
         if reason:
             text += f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours' if verdict == 'accept' else 'sign_cause']}:</b> {utils.escape_html(reason)}"
-        return text + self.tally(review), True
+        return text, True
 
     async def put(self, event: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None) -> None:
         if self.platform() == "hikka":
