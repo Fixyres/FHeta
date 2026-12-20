@@ -7,8 +7,9 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
+from src.admin import Admin
 from src.api.deps import block_banned
-from src.api.routes import binds, me, modules, social, web
+from src.api.routes import admin, binds, me, modules, social, web
 from src.api.services import AuthCache, IpLimiter, Services
 from src.catalog.service import Catalog
 from src.config import Settings, get_settings
@@ -33,10 +34,13 @@ async def build_services(settings: Settings) -> Services:
     users = Users(db, Keyring(settings.token_pepper.get_secret_value()), vault)
     voyage = Voyage(settings)
     index = CatalogIndex(db, settings.voyage_embed_dim)
+    catalog = Catalog(db)
+    bindings = Bindings(db, users, settings)
+    social = Social(db, settings)
     return Services(
         settings=settings,
         db=db,
-        catalog=Catalog(db),
+        catalog=catalog,
         users=users,
         index=index,
         voyage=voyage,
@@ -46,11 +50,12 @@ async def build_services(settings: Settings) -> Services:
         writes=IpLimiter(settings.writes_per_minute),
         views=IpLimiter(settings.views_per_minute),
         quota=Quota(settings.semantic_per_minute, settings.semantic_per_day, settings.semantic_per_week),
-        social=Social(db, settings),
+        social=social,
         hub=Hub(settings.pg_dsn.get_secret_value()),
-        bindings=Bindings(db, users, settings),
+        bindings=bindings,
         github=GitHub(settings),
         profiles=Profiles(db, vault, settings),
+        admin=Admin(db, settings, catalog, users, vault, bindings, social),
     )
 
 
@@ -113,5 +118,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(modules.router)
     app.include_router(social.router)
     app.include_router(binds.router)
+    app.include_router(admin.router)
     app.include_router(web.router)
     return app

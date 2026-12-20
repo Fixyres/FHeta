@@ -7,6 +7,7 @@ import { open, prepare } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
 import { Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 export function CollectionCard({ collection, owner = true }: { collection: Collection; owner?: boolean }) {
@@ -30,6 +31,7 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
         {by && (
           <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
             <span className="truncate">{by}</span>
+            {owner && collection.owner.admin && <AdminMark />}
             {banned && <BanMark />}
           </p>
         )}

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, stat
 from pydantic import BaseModel, Field
 
 from src import installs
+from src.admin import AdminError
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.routes.modules import ModuleId, _module
 from src.api.schemas import card
@@ -304,3 +305,23 @@ async def feed(
         offset,
     )
     return [card(m, svc.settings.public_url) for m in await svc.bindings.attach(rows)]
+
+
+@router.delete("/me/developer/modules/{module_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def drop_module(svc: ServicesDep, user: CurrentUser, module_id: ModuleId) -> None:
+    if user["via"] != "app":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "app only")
+    try:
+        await svc.admin.drop_own_module(user["uid"], user["tg_id"], module_id)
+    except AdminError as exc:
+        raise HTTPException(exc.status, exc.code) from None
+
+
+@router.delete("/me/developer/repo", status_code=status.HTTP_204_NO_CONTENT)
+async def drop_repo(svc: ServicesDep, user: CurrentUser) -> None:
+    if user["via"] != "app":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "app only")
+    try:
+        await svc.admin.drop_own_repo(user["uid"], user["tg_id"])
+    except AdminError as exc:
+        raise HTTPException(exc.status, exc.code) from None

@@ -12,7 +12,7 @@ from aiogram.types import TelegramObject, User
 
 from src.bot import loops
 from src.bot.context import Context
-from src.bot.handlers import admin, attach, bind, user
+from src.bot.handlers import attach, user
 from src.catalog.service import Catalog
 from src.config import get_settings
 from src.db import connect
@@ -56,7 +56,7 @@ async def run() -> None:
     )
     dispatcher = Dispatcher(ctx=ctx)
     dispatcher.update.outer_middleware(seen)
-    dispatcher.include_routers(admin.router, attach.router, bind.router, user.router)
+    dispatcher.include_routers(attach.router, user.router)
     tasks = loops.start(ctx, bot)
     try:
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())

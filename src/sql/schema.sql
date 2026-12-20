@@ -470,3 +470,54 @@ alter table notifications add constraint notifications_kind_check
 create index if not exists notifications_queue on notifications (created_at);
 
 insert into meta (key, value) values ('catalog', 0) on conflict do nothing;
+
+create table if not exists admin_log (
+    id bigint generated always as identity primary key,
+    actor bigint,
+    action text not null,
+    target text,
+    details jsonb not null default '{}',
+    notified boolean not null default false,
+    at timestamptz not null default now()
+);
+create index if not exists admin_log_feed on admin_log (id desc);
+create index if not exists admin_log_queue on admin_log (id) where not notified;
+
+create table if not exists admin_keys (
+    id bigint generated always as identity primary key,
+    admin_id bigint not null,
+    public_key text not null unique check (public_key ~ '^[A-Za-z0-9_-]{43}$'),
+    created_at timestamptz not null default now(),
+    revoked_at timestamptz
+);
+create unique index if not exists admin_keys_active on admin_keys (admin_id) where revoked_at is null;
+
+create table if not exists signatures (
+    id bigint generated always as identity primary key,
+    review_id bigint not null references moderation (id) on delete cascade,
+    admin_id bigint not null,
+    key_id bigint not null references admin_keys (id),
+    module_id text not null,
+    sha256 text not null,
+    verdict text not null check (verdict in ('accept', 'reject')),
+    reason text check (length(reason) <= 500),
+    payload text not null,
+    signature text not null,
+    at timestamptz not null default now(),
+    unique (review_id, admin_id)
+);
+create index if not exists signatures_by_revision on signatures (module_id, sha256) where verdict = 'accept';
+
+create table if not exists sign_requests (
+    review_id bigint not null references moderation (id) on delete cascade,
+    admin_id bigint not null,
+    requested_at timestamptz not null default now(),
+    delivered_at timestamptz,
+    primary key (review_id, admin_id)
+);
+
+create table if not exists legacy_revisions (
+    module_id text not null,
+    sha256 text not null,
+    primary key (module_id, sha256)
+);

@@ -9,6 +9,7 @@ import type { ModuleCard as Module } from "@/lib/types";
 import { Badge } from "@/ui/Badge";
 import { ModuleIcon } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 export function useByline(module: Module) {
@@ -39,6 +40,7 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
         {author && (
           <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
             <span className="truncate">{author}</span>
+            {module.owner?.admin && <AdminMark />}
             {module.owner?.banned && <BanMark />}
           </p>
         )}

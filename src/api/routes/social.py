@@ -159,6 +159,9 @@ async def edit_comment(svc: ServicesDep, user: CurrentUser, comment_id: CommentI
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_comment(svc: ServicesDep, user: CurrentUser, comment_id: CommentId) -> None:
     await _own_comment(svc, user, comment_id, True)
+    owner = await svc.social.comment_owner(comment_id)
+    if owner != user["uid"]:
+        await svc.admin.comment_deleted(user["tg_id"], comment_id, owner)
     await svc.social.delete_comment(comment_id)
 
 

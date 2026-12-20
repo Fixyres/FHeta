@@ -1,0 +1,251 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { FolderGit2, Package, ScrollText, ShieldCheck } from "lucide-react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Failure } from "@/blocks/Failure";
+import { useI18n } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { haptic } from "@/lib/telegram";
+import type { LogEntry } from "@/lib/types";
+import { useScroller } from "@/nav/layer";
+import type { AdminPane } from "@/nav/routes";
+import { Chip, type Target, useTarget } from "@/screens/admin/Link";
+import { who } from "@/screens/admin/Person";
+import { logOptions, summaryOptions, useLive } from "@/screens/admin/queries";
+import { NextPage } from "@/screens/feed/Feed";
+import { Button } from "@/ui/Button";
+import { EmptyState } from "@/ui/EmptyState";
+import { Group } from "@/ui/Group";
+import { Avatar } from "@/ui/Img";
+import { Pending } from "@/ui/Pending";
+import { Pressable } from "@/ui/Pressable";
+
+type Extra = { target: Target; label: string; kind: "user" | "module" | "repo" };
+
+function plan(entry: LogEntry, self: number | undefined, panes: boolean) {
+  const details = entry.details;
+  const person = details.user ?? details.owner ?? null;
+  const repoName = details.repo ?? (entry.action.includes("repo") ? entry.target : null);
+  const review: Target | null = details.review ? { kind: "review", id: details.review } : null;
+  const repo: Extra | null = repoName ? { target: { kind: "repo", repo: repoName }, label: repoName, kind: "repo" } : null;
+  const module: Extra | null =
+    details.module && /^[a-z2-7]{12}$/.test(details.module) ? { target: { kind: "module", id: details.module }, label: entry.target ?? details.module, kind: "module" } : null;
+  const collection: Target | null = details.collection && /^[a-z2-7]{10}$/.test(details.collection) ? { kind: "collection", id: details.collection } : null;
+  const whom: Extra | null = person && person.id !== self ? { target: { kind: "user", id: person.id }, label: who(person), kind: "user" } : null;
+  const actor: Target | null = entry.actor && entry.actor.id !== self ? { kind: "user", id: entry.actor.id } : null;
+  const result = (primary: Target | "binds" | null, extras: (Extra | null)[]) => ({ primary, extras: extras.filter((item): item is Extra => item !== null) });
+  switch (entry.action) {
+    case "review_accepted":
+    case "remove_rejected":
+      return result(review, [module, repo]);
+    case "review_new":
+    case "remove_new":
+    case "review_signed":
+    case "review_voted_reject":
+    case "review_rejected":
+    case "remove_accepted":
+    case "module_queued":
+      return result(review, [repo]);
+    case "module_deleted":
+    case "own_module_deleted":
+    case "own_repo_unlinked":
+    case "repo_added":
+    case "repo_disabled":
+    case "repo_unlinked":
+      return result(repo?.target ?? null, [whom]);
+    case "collection_deleted":
+      return result(whom?.target ?? null, []);
+    case "comment_deleted":
+      return result(module?.target ?? collection ?? whom?.target ?? null, [module || collection ? whom : null]);
+    case "user_banned":
+    case "user_unbanned":
+      return result(whom?.target ?? null, []);
+    case "bind_new":
+    case "bind_approved":
+    case "bind_rejected":
+      return panes ? result("binds", [whom, repo]) : result(whom?.target ?? null, [repo]);
+    case "key_registered":
+    case "key_revoked":
+      return result(actor, []);
+    default:
+      return result(review ?? whom?.target ?? null, [repo]);
+  }
+}
+
+type EntryProps = { entry: LogEntry; self?: number; onPane?: (pane: AdminPane) => void };
+
+const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
+  const { s, ago } = useI18n();
+  const details = entry.details;
+  const subject = details.user ?? details.owner;
+  const target = entry.target ?? details.fingerprint ?? "";
+  const sentence = s.admin.event(entry.action, who(entry.actor), target, subject ? who(subject) : target, Boolean(details.purge));
+  const { primary, extras } = plan(entry, self, Boolean(onPane));
+  const meta = [details.repo && details.repo !== target && !extras.some((extra) => extra.kind === "repo") && details.repo, ago(entry.at)].filter(Boolean).join(" · ");
+  const main = useTarget(primary === "binds" ? null : primary);
+  const author = useTarget(entry.actor && entry.actor.id !== self ? { kind: "user", id: entry.actor.id } : null);
+  const icons = { user: undefined, module: Package, repo: FolderGit2 };
+  return (
+    <div className="relative flex items-start gap-3 p-3">
+      {primary && (
+        <Pressable
+          flat
+          aria-label={sentence}
+          {...(primary === "binds"
+            ? {
+                onClick: () => {
+                  haptic("light");
+                  onPane?.("binds");
+                },
+              }
+            : main)}
+          className="absolute inset-0 transition-colors duration-150 active:bg-surface-2"
+        />
+      )}
+      {entry.actor ? (
+        <Pressable {...author} disabled={entry.actor.id === self} aria-label={who(entry.actor)} className="relative shrink-0 rounded-full disabled:opacity-100">
+          <Avatar src={entry.actor.photo} name={who(entry.actor)} size={32} />
+        </Pressable>
+      ) : (
+        <span aria-hidden className="relative grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-fg">
+          <ShieldCheck size={16} strokeWidth={2} />
+        </span>
+      )}
+      <div className="pointer-events-none relative min-w-0 flex-1">
+        <p className="text-subhead wrap-anywhere">{sentence}</p>
+        <p className="mt-0.5 truncate text-footnote text-fg-3 tabular-nums">{meta}</p>
+        {details.reason && (
+          <p className="mt-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere whitespace-pre-line">
+            <span className="font-medium text-fg">{s.admin.reason}</span> {details.reason}
+          </p>
+        )}
+        {details.body && <p className="mt-2 clamp-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere">{details.body}</p>}
+        {extras.length > 0 && (
+          <div className="mt-2 flex max-w-full flex-wrap gap-1.5">
+            {extras.map((extra) => (
+              <Chip
+                key={`${extra.kind}:${extra.label}`}
+                target={extra.target}
+                label={extra.label}
+                icon={icons[extra.kind]}
+                person={extra.kind === "user" ? { photo: null, name: extra.label } : undefined}
+                className="pointer-events-auto"
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+function Entries({ entries, active, self, onPane }: { entries: LogEntry[]; active: boolean; self?: number; onPane?: (pane: AdminPane) => void }) {
+  const scroller = useScroller();
+  const list = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const [margin, setMargin] = useState(0);
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const node = list.current;
+    if (!element || !node) return;
+    setRoot(element);
+    const measure = () => setMargin(node.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (element.firstElementChild) observer.observe(element.firstElementChild, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [scroller, active]);
+
+  const getItemKey = useCallback((index: number) => entries[index]!.id, [entries]);
+  const rows = useVirtualizer({
+    count: entries.length,
+    enabled: active,
+    getScrollElement: () => root,
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
+    getItemKey,
+    estimateSize: () => 72,
+    scrollMargin: margin,
+    overscan: 6,
+  });
+
+  return (
+    <Group ref={list} className="divide-y-0" style={{ height: rows.getTotalSize() }}>
+      {rows.getVirtualItems().map(({ key, index, start }) => (
+        <div
+          key={key}
+          ref={rows.measureElement}
+          data-index={index}
+          className={cn("absolute inset-x-0 top-0", index > 0 && "border-t border-hair")}
+          style={{ transform: `translateY(${start - margin}px)` }}
+        >
+          <Entry entry={entries[index]!} self={self} onPane={onPane} />
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+export function LogList({ actor, active, self, onPane, empty }: { actor: number | null; active: boolean; self?: number; onPane?: (pane: AdminPane) => void; empty: string }) {
+  const { s } = useI18n();
+  const live = useLive(10_000, active);
+  const log = useInfiniteQuery({ ...logOptions(actor), ...live, refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 2 ? false : live.refetchInterval) });
+  const pages = log.data?.pages;
+  const entries = useMemo(() => pages?.flat() ?? [], [pages]);
+  return (
+    <>
+      {log.isPending && <Pending />}
+      {log.isError && !log.isFetchNextPageError && <Failure error={log.error} onRetry={() => log.refetch()} />}
+      {log.data && !entries.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ScrollText} title={empty} />}
+      {entries.length > 0 && <Entries entries={entries} active={active} self={self} onPane={onPane} />}
+      {active && log.hasNextPage && !log.isFetching && !log.isFetchNextPageError && <NextPage key={log.data?.pages.length} load={log.fetchNextPage} />}
+      {log.isFetchingNextPage && <Pending className="min-h-16" />}
+      {log.isFetchNextPageError && (
+        <div className="flex justify-center py-3">
+          <Button size="sm" onClick={() => log.fetchNextPage()}>
+            {s.common.retry}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export const Log = memo(function Log({ active, onPane }: { active: boolean; onPane: (pane: AdminPane) => void }) {
+  const { s } = useI18n();
+  const [actor, setActor] = useState<number | null>(null);
+  const team = useQuery({ ...summaryOptions(), ...useLive(15_000, active) }).data?.team ?? [];
+  const chips = [{ id: null, label: s.admin.all, photo: null }, ...team.map((member) => ({ id: member.id, label: who(member), photo: member.photo }))];
+
+  return (
+    <>
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+        {chips.map((chip) => {
+          const selected = chip.id === actor;
+          return (
+            <Pressable
+              key={chip.id ?? "all"}
+              aria-pressed={selected}
+              onClick={() => {
+                if (selected) return;
+                haptic("select");
+                setActor(chip.id);
+              }}
+              className={cn(
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full text-meta font-medium transition-colors duration-200",
+                chip.id === null ? "px-3" : "pr-3 pl-1",
+                selected ? "bg-accent text-ink" : "bg-surface text-fg-2 surface-ring",
+              )}
+            >
+              {chip.id !== null && <Avatar src={chip.photo} name={chip.label} size={24} />}
+              <span className="max-w-32 truncate">{chip.label}</span>
+            </Pressable>
+          );
+        })}
+      </div>
+      <div className="mt-3">
+        <LogList actor={actor} active={active} onPane={onPane} empty={s.admin.noLog} />
+      </div>
+    </>
+  );
+});

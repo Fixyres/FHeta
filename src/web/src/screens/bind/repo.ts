@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { bindOptions } from "@/lib/queries";
 import type { BindRequest, MyBind } from "@/lib/types";
 
 const pattern = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([a-z0-9][a-z0-9-]{0,38})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:[/?#].*)?$/i;
@@ -11,7 +11,7 @@ export function normalizeRepo(value: string): string | null {
   return `${owner}/${name}`;
 }
 
-export const useMyBind = () => useQuery({ queryKey: ["bind"], queryFn: api.myBind, staleTime: 15_000 });
+export const useMyBind = () => useQuery(bindOptions());
 
 const after = (a: BindRequest, b: BindRequest) => a.created_at > b.created_at;
 

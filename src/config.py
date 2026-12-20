@@ -90,19 +90,19 @@ class Settings(BaseSettings):
 
     bot_token: SecretStr = Field(validation_alias=AliasChoices("FHETA_BOT_TOKEN", "BOT_TOKEN"))
     updates_channel: int = Field(validation_alias=AliasChoices("FHETA_UPDATES_CHANNEL", "CHANNEL_ID"))
-    admin_chat_id: int
     admin_ids: list[int]
+    ignored_repos: list[str] = Field(default_factory=lambda: ["Fixyres/FHeta"])
+    sign_threshold: int = 6
+    admin_log_interval: float = 2
     init_data_ttl: int = 86400
     events_interval: float = 3
     collections_interval: float = 3
     counters_interval: float = 3
-    moderation_interval: float = 10
     binds_interval: float = 5
     notifications_interval: float = 3
     edit_pause: float = 0.2
     notify_pause: float = 0.1
     post_pause: float = 1.5
-    moderation_pause: float = 3
     post_attempts: int = 5
     token_message_ttl: float = 5
     bind_per_hour: int = 1

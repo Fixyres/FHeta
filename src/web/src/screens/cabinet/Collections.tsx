@@ -5,8 +5,7 @@ import { CollectionCard } from "@/blocks/CollectionCard";
 import { CollectionSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import { api } from "@/lib/api";
-import { preload } from "@/lib/images";
+import { myCollectionsOptions } from "@/lib/queries";
 import { nav } from "@/nav/store";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -18,14 +17,7 @@ export function MyCollections() {
   const { s } = useI18n();
   const [creating, setCreating] = useState(false);
   const reveal = useReveal("cabinet-collections");
-  const list = useQuery({
-    queryKey: ["collections", "mine"],
-    queryFn: async () => {
-      const found = await api.myCollections();
-      await preload(found.slice(0, 6).map((item) => item.avatar));
-      return found;
-    },
-  });
+  const list = useQuery(myCollectionsOptions());
   const create = () => setCreating(true);
   return (
     <Section title={s.cabinet.yourCollections}>

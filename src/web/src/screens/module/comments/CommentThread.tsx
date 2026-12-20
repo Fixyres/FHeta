@@ -13,6 +13,7 @@ import type { Node } from "@/screens/module/comments/tree";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { VotePair } from "@/ui/VotePair";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 export const authorName = (comment: Comment) => comment.author?.name || (comment.author?.username ? `@${comment.author.username}` : "");
@@ -100,6 +101,7 @@ function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: 
               >
                 {authorName(comment)}
               </Profile>
+              {comment.author?.admin && <AdminMark className="self-center" />}
               {comment.author?.banned && <BanMark className="self-center" />}
               <span className="shrink-0 text-footnote text-fg-3 tabular-nums">
                 {ago(comment.created_at)}

@@ -6,6 +6,7 @@ import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
+import { ModuleModeration, RemoveButton } from "@/blocks/Moderation";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { duration } from "@/lib/motion";
@@ -80,7 +81,6 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
 
   const rating = useQuery(ratingOptions(id));
 
-
   const data = module.data;
   const score: Rating = rating.data ?? { likes: data?.likes ?? 0, dislikes: data?.dislikes ?? 0, my_vote: null };
 
@@ -136,6 +136,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
                   share("module", data.id, data.name);
                 }}
               />
+              <RemoveButton target={{ kind: "module", id: data.id, name: data.name, repo: data.owner?.repo ?? null }} />
             </div>
           </div>
         </>
@@ -167,6 +168,7 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
           <>
             {header}
             {stage >= 1 && <About module={data} />}
+            {stage >= 1 && <ModuleModeration id={id} />}
             {stage >= 2 && (
               <>
                 <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />

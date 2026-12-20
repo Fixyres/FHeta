@@ -43,6 +43,7 @@ def person(user: dict[str, Any] | None) -> dict[str, Any] | None:
         "photo": user["photo"],
         "joined_at": user["created_at"],
         "banned": user["banned"],
+        "admin": user["tg_id"] in get_settings().admin_ids,
         "banned_at": user["banned_at"],
         "ban_reason": user["ban_reason"],
     }
@@ -182,6 +183,7 @@ class Bindings:
                     "where status = 'approved' and (uid = %s or lower(repo) = lower(%s))",
                     (row["uid"], row["uid"], row["uid"], row["repo"]),
                 )
+            if approve and row["repo"].lower() not in {name.lower() for name in self.settings.ignored_repos}:
                 await conn.execute(
                     "insert into repos (name) values (%s) on conflict (name) do update set enabled = true "
                     "where not repos.enabled",
@@ -206,12 +208,17 @@ class Bindings:
         if not repos:
             return {}
         rows = await self.db.fetch(
-            "select b.repo, u.name, u.username, u.photo, u.banned_at is not null banned "
+            "select b.repo, b.uid, u.name, u.username, u.photo, u.banned_at is not null banned "
             "from repo_binds b join users u using (uid) "
             "where b.status = 'approved' and lower(b.repo) = any(%s)",
             list({repo.lower() for repo in repos}),
         )
-        return {r["repo"].lower(): {k: r[k] for k in ("name", "username", "photo", "repo", "banned")} for r in rows}
+        admins = {self.users.keys.user(tg) for tg in self.settings.admin_ids}
+        return {
+            r["repo"].lower(): {k: r[k] for k in ("name", "username", "photo", "repo", "banned")}
+            | {"admin": r["uid"] in admins}
+            for r in rows
+        }
 
     async def attach(self, modules: list[dict[str, Any]]) -> list[dict[str, Any]]:
         found = await self.owners([m["repo"] for m in modules])

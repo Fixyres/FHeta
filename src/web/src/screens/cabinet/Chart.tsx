@@ -4,9 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
+import { statsOptions } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
 import type { Metric, Period, Stats } from "@/lib/types";
 import { useReveal } from "@/ui/Reveal";
@@ -24,7 +24,7 @@ export const Chart = memo(function Chart({ repo }: { repo: string }) {
   const [height, setHeight] = useState(1);
   const area = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
-  const stats = useQuery({ queryKey: ["stats", repo, days], queryFn: () => api.stats(days), placeholderData: keepPreviousData });
+  const stats = useQuery({ ...statsOptions(repo, days), placeholderData: keepPreviousData });
   const failed = !stats.data && stats.isError;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);

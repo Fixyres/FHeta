@@ -34,6 +34,7 @@ async function watch(id: number, alive: () => boolean, first: boolean): Promise<
 function reason(detail: string | null | undefined, removing = false) {
   const { s } = i18n();
   if (detail === "timeout") return s.module.timeout;
+  if (detail === "unsigned") return s.module.unsigned;
   if (removing) return s.module.uninstallFailed;
   if (detail?.startsWith("requirements")) return s.module.needs(detail.split(":")[1]?.trim() ?? "");
   return s.module.failed;
@@ -115,7 +116,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
       void client.invalidateQueries({ queryKey: ["me"] });
     } else if (error instanceof ApiError && error.status === 409) {
       haptic("error");
-      setProblem(error.detail === "module needs heroku" ? s.module.notOnHikka : s.module.ataraxiaOnly);
+      setProblem(error.detail === "unsigned" ? s.module.unsigned : error.detail === "module needs heroku" ? s.module.notOnHikka : s.module.ataraxiaOnly);
       setPhase("failed");
       settle();
     } else haptic("error");
@@ -216,7 +217,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
         aria-busy={busy}
         aria-live="polite"
         onClick={start}
-        className={cn("transition-colors duration-200", phase === "blocked" && "h-auto min-h-11 whitespace-normal py-2.5")}
+        className={cn("transition-colors duration-200", (phase === "blocked" || phase === "failed") && "h-auto min-h-11 whitespace-normal py-2.5")}
       >
         <span className="grid overflow-hidden">
           <AnimatePresence initial={false}>
@@ -229,7 +230,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
               className="flex min-w-0 items-center justify-center gap-2 [grid-area:1/1]"
             >
               <Icon size={20} strokeWidth={1.75} aria-hidden className={cn("shrink-0", busy && "animate-spin")} />
-              <span className={phase === "blocked" ? "whitespace-normal text-left text-subhead leading-snug" : "truncate"}>{text}</span>
+              <span className={phase === "blocked" || phase === "failed" ? "whitespace-normal text-left text-subhead leading-snug" : "truncate"}>{text}</span>
             </motion.span>
           </AnimatePresence>
         </span>

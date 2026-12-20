@@ -3,6 +3,7 @@ import { History as Clock, Layers, MessageCircle, SearchX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { startTransition, useEffect, useState } from "react";
 import { CollectionSheet } from "@/blocks/CollectionSheet";
+import { CollectionModeration, RemoveButton } from "@/blocks/Moderation";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
@@ -70,6 +71,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
         ids={data?.modules.map((module) => module.id) ?? []}
         ready={Boolean(data)}
         onEdit={data?.mine ? () => edit("details") : undefined}
+        tools={!head.mine && <RemoveButton target={{ kind: "collection", id, name: head.name }} />}
       />
       <div className="mt-6">
         {query.isPending && <Pending />}
@@ -98,6 +100,7 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
             />
           ))}
       </div>
+      <CollectionModeration id={id} />
       {open ? (
         <>
           <Segmented

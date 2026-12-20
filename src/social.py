@@ -13,6 +13,7 @@ from src.catalog.models import platforms
 from src.config import Settings
 from src.db import Database
 from src.limits import consume_collection, reserve_comment
+from src.security import Keyring
 
 
 def avatar_url(base: str, cid: str, mime: str | None, etag: str | None) -> str | None:
@@ -40,7 +41,7 @@ def _avatar(data: bytes, settings: Settings) -> tuple[bytes, str] | None:
     return out.getvalue(), "image/jpeg"
 
 
-def _author(row: dict[str, Any]) -> dict[str, Any] | None:
+def _author(row: dict[str, Any], admins: set[bytes]) -> dict[str, Any] | None:
     if row.get("deleted"):
         return None
     return {
@@ -49,10 +50,11 @@ def _author(row: dict[str, Any]) -> dict[str, Any] | None:
         "photo": row["author_photo"],
         "repo": row["author_repo"],
         "banned": row["author_banned"],
+        "admin": row["uid"] in admins,
     }
 
 
-def _comment(row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
+def _comment(row: dict[str, Any], uid: bytes | None, admins: set[bytes]) -> dict[str, Any]:
     return {
         "id": row["id"],
         "parent_id": row["parent_id"],
@@ -63,7 +65,7 @@ def _comment(row: dict[str, Any], uid: bytes | None) -> dict[str, Any]:
         "dislikes": row["dislikes"],
         "my_vote": {1: "like", -1: "dislike"}.get(row.get("my_vote") or 0),
         "mine": uid is not None and row["uid"] == uid,
-        "author": _author(row),
+        "author": _author(row, admins),
         "created_at": row["created_at"],
         "edited_at": row["edited_at"],
     }
@@ -78,6 +80,8 @@ class Social:
         self.db = db
         self.settings = settings
         self.public_url = settings.public_url
+        keys = Keyring(settings.token_pepper.get_secret_value())
+        self.admins = {keys.user(tg) for tg in settings.admin_ids}
 
     async def _votes(self, uid: bytes | None, ids: list[int]) -> dict[int, int]:
         if uid is None or not ids:
@@ -118,12 +122,14 @@ class Social:
         votes = await self._votes(uid, [r["id"] for r in [*roots, *replies]])
         grouped: dict[int, list[dict[str, Any]]] = {}
         for reply in replies:
-            grouped.setdefault(reply["root_id"], []).append(_comment(reply | {"my_vote": votes.get(reply["id"])}, uid))
+            grouped.setdefault(reply["root_id"], []).append(
+                _comment(reply | {"my_vote": votes.get(reply["id"])}, uid, self.admins)
+            )
         return {
             "total": total,
             "more": len(found) > limit,
             "items": [
-                _comment(r | {"my_vote": votes.get(r["id"])}, uid) | {"replies": grouped.get(r["id"], [])}
+                _comment(r | {"my_vote": votes.get(r["id"])}, uid, self.admins) | {"replies": grouped.get(r["id"], [])}
                 for r in roots
             ],
         }
@@ -133,7 +139,7 @@ class Social:
         if not row:
             return None
         votes = await self._votes(uid, [comment_id])
-        return _comment(row | {"my_vote": votes.get(comment_id)}, uid) | {"replies": []}
+        return _comment(row | {"my_vote": votes.get(comment_id)}, uid, self.admins) | {"replies": []}
 
     async def add_comment(
         self, uid: bytes, body: str, parent_id: int | None, *, module: str | None = None, collection: str | None = None
@@ -301,6 +307,7 @@ class Social:
                 "photo": row["owner_photo"],
                 "repo": row["owner_repo"],
                 "banned": row["owner_banned"],
+                "admin": row["uid"] in self.admins,
             },
             "updated_at": row["updated_at"],
         }

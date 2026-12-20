@@ -47,7 +47,7 @@ function save(url: URL, name: string, text: () => string, type: string) {
 
 type Line = { kind: "context" | "added" | "removed" | "hunk"; old?: number | null; new?: number | null; html: string };
 
-const tints = {
+export const tints = {
   context: "",
   added: "[--tint:color-mix(in_srgb,var(--good)_14%,transparent)]",
   removed: "[--tint:color-mix(in_srgb,var(--bad)_14%,transparent)]",

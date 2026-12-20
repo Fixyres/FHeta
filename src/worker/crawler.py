@@ -183,7 +183,10 @@ class Crawler:
         return queued
 
     async def run_once(self) -> None:
-        for repo in await self.db.fetch("select * from repos where enabled order by name"):
+        ignored = [name.lower() for name in self.settings.ignored_repos]
+        for repo in await self.db.fetch(
+            "select * from repos where enabled and not lower(name) = any(%s) order by name", ignored
+        ):
             try:
                 queued = await self.crawl(repo)
             except httpx.HTTPError as exc:

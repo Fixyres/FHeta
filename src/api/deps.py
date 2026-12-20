@@ -80,3 +80,19 @@ async def current_user(user: Annotated[dict[str, Any] | None, Depends(optional_u
 
 OptionalUser = Annotated[dict[str, Any] | None, Depends(optional_user)]
 CurrentUser = Annotated[dict[str, Any], Depends(current_user)]
+
+
+async def admin_user(svc: ServicesDep, user: CurrentUser) -> dict[str, Any]:
+    if user["tg_id"] not in svc.settings.admin_ids:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "admins only")
+    return user
+
+
+async def admin_app(user: Annotated[dict[str, Any], Depends(admin_user)]) -> dict[str, Any]:
+    if user["via"] != "app":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "app only")
+    return user
+
+
+AdminUser = Annotated[dict[str, Any], Depends(admin_user)]
+AdminApp = Annotated[dict[str, Any], Depends(admin_app)]

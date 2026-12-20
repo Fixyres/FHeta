@@ -58,6 +58,7 @@ class Catalog:
         hint: str | None = None,
         at: datetime | None = None,
         announce: bool = True,
+        expected: str | None = None,
     ) -> dict[str, Any]:
         source = clean_source(source)
         parsed = parse_module(source)
@@ -66,6 +67,8 @@ class Catalog:
         now = at or datetime.now(UTC)
         mid = module_id(repo, path)
         sha = source_sha(source)
+        if expected is not None and sha != expected:
+            raise InvalidModule(f"{repo}/{path} does not match the signed revision")
         fields = parsed.model_dump()
         async with self.db.tx() as conn:
             await conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (mid,))

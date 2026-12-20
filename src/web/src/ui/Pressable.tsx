@@ -2,7 +2,7 @@ import { type ComponentProps, type KeyboardEvent, type PointerEvent, useRef } fr
 import { cn } from "@/lib/cn";
 import { duration, easing, press, prefersReduced } from "@/lib/motion";
 
-type Props = ComponentProps<"button">;
+type Props = ComponentProps<"button"> & { flat?: boolean };
 
 function usePress<T extends HTMLElement>(disabled?: boolean) {
   const running = useRef<Animation | null>(null);
@@ -42,8 +42,8 @@ function usePress<T extends HTMLElement>(disabled?: boolean) {
   return { start, key, release };
 }
 
-export function Pressable({ className, type = "button", disabled, onPointerDown, onPointerUp, onPointerCancel, onPointerLeave, onKeyDown, onKeyUp, onBlur, ...props }: Props) {
-  const { start, key, release } = usePress<HTMLButtonElement>(disabled);
+export function Pressable({ className, type = "button", disabled, flat, onPointerDown, onPointerUp, onPointerCancel, onPointerLeave, onKeyDown, onKeyUp, onBlur, ...props }: Props) {
+  const { start, key, release } = usePress<HTMLButtonElement>(disabled || flat);
   return (
     <button
       type={type}

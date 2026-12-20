@@ -1,13 +1,18 @@
-import { ChevronRight, Clock, FolderGit2, X } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Clock, FolderGit2, Link2Off, X } from "lucide-react";
+import { useState } from "react";
+import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { useI18n } from "@/i18n";
+import { api } from "@/lib/api";
 import { intent } from "@/lib/intent";
+import { problem } from "@/lib/problem";
 import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import type { MyBind } from "@/lib/types";
 import { nav } from "@/nav/store";
 import { declined } from "@/screens/bind/repo";
 import { Avatar } from "@/ui/Img";
-import { Pressable } from "@/ui/Pressable";
+import { Group, GroupRow } from "@/ui/Group";
 
 export function Profile({ repo, bind }: { repo: string | null | undefined; bind: MyBind | undefined }) {
   const { s } = useI18n();
@@ -17,12 +22,27 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
   const username = user ? user.username : me.data?.username;
   const change = bind?.binding ? bind.pending : null;
   const refused = bind?.binding && !bind.pending ? declined(bind) : null;
+  const client = useQueryClient();
+  const [unlinking, setUnlinking] = useState(false);
+  const [target, setTarget] = useState("");
+  const drop = useMutation({
+    mutationFn: api.dropRepo,
+    onSuccess: () => {
+      haptic("success");
+      setUnlinking(false);
+      client.setQueryData<MyBind>(["bind"], (old) => old && { ...old, binding: null });
+      void client.invalidateQueries({ queryKey: ["bind"] });
+      void client.invalidateQueries({ queryKey: ["me"] });
+      void client.invalidateQueries({ queryKey: ["developer"] });
+      void client.invalidateQueries({ queryKey: ["profile", target.toLowerCase()] });
+    },
+  });
   const open = () => {
     haptic("light");
     nav.push({ name: "bind" });
   };
   return (
-    <div className="rounded-2xl bg-surface surface-ring">
+    <Group>
       <div className="flex items-center gap-3 p-4">
         <Avatar src={me.data?.photo ?? user?.photo_url} name={name} size={56} />
         <div className="min-w-0 flex-1">
@@ -31,7 +51,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
         </div>
       </div>
       {repo && (
-        <Pressable onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="flex w-full items-center gap-3 border-t border-hair px-4 py-3 text-left">
+        <GroupRow onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
             <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
           </span>
@@ -46,10 +66,26 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
             )}
           </span>
           <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-        </Pressable>
+        </GroupRow>
+      )}
+      {repo && (
+        <GroupRow
+          onClick={() => {
+            haptic("light");
+            drop.reset();
+            setTarget(repo);
+            setUnlinking(true);
+          }}
+          className="px-4 py-3 text-bad"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2">
+            <Link2Off size={20} strokeWidth={1.75} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-body font-medium">{s.cabinet.unlink}</span>
+        </GroupRow>
       )}
       {repo === null && (
-        <Pressable onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="flex w-full items-center gap-3 border-t border-hair px-4 py-3 text-left">
+        <GroupRow onClick={open} {...intent(() => void nav.prepare({ name: "bind" }), 90, () => nav.discard({ name: "bind" }))} className="px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-surface-2 text-fg-2">
             <FolderGit2 size={20} strokeWidth={1.75} aria-hidden />
           </span>
@@ -65,8 +101,18 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
             )}
           </span>
           <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-        </Pressable>
+        </GroupRow>
       )}
-    </div>
+      <ConfirmSheet
+        open={unlinking}
+        onClose={() => setUnlinking(false)}
+        title={s.cabinet.unlinkTitle(target)}
+        text={s.cabinet.unlinkText}
+        action={s.cabinet.unlink}
+        busy={drop.isPending}
+        error={problem(drop.error, { not_bound: s.admin.notBound })}
+        onConfirm={() => drop.mutate()}
+      />
+    </Group>
   );
 }

@@ -7,9 +7,9 @@ from typing import Any
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramRetryAfter
 
-from src.bot.binds import post_binds
+from src.bot.binds import settle
 from src.bot.context import Context
-from src.bot.moderation import post_pending
+from src.bot.journal import drain_journal
 from src.bot.notify import drain_notifications
 from src.bot.render import (
     attached_keyboard,
@@ -187,8 +187,8 @@ def start(ctx: Context, bot: Bot) -> list[asyncio.Task]:
         asyncio.create_task(_every(settings.events_interval, "events", lambda: drain_events(ctx, bot))),
         asyncio.create_task(_every(settings.collections_interval, "collections", lambda: drain_collections(ctx, bot))),
         asyncio.create_task(_every(settings.counters_interval, "counters", lambda: refresh_counters(ctx, bot))),
-        asyncio.create_task(_every(settings.moderation_interval, "moderation", lambda: post_pending(ctx, bot))),
-        asyncio.create_task(_every(settings.binds_interval, "binds", lambda: post_binds(ctx, bot))),
+        asyncio.create_task(_every(settings.admin_log_interval, "journal", lambda: drain_journal(ctx, bot))),
+        asyncio.create_task(_every(settings.binds_interval, "binds", lambda: settle(ctx, bot))),
         asyncio.create_task(
             _every(settings.notifications_interval, "notifications", lambda: drain_notifications(ctx, bot))
         ),

@@ -1,0 +1,852 @@
+import base64
+import binascii
+import difflib
+import hashlib
+import json
+import re
+import time
+from typing import Any
+from urllib.parse import quote, unquote
+
+import httpx
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
+
+from src.catalog.models import clean_source, module_id, source_sha
+from src.catalog.parser import parse_module
+from src.catalog.service import Catalog, InvalidModule
+from src.config import Settings
+from src.db import Database
+from src.security import Vault
+from src.social import Social
+from src.users.bindings import Bindings, normalize_repo, person
+from src.users.service import Users
+
+
+class AdminError(Exception):
+    def __init__(self, code: str, status: int = 409) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+def fingerprint(public_key: str) -> str:
+    digest = base64.b32encode(hashlib.sha256(base64.urlsafe_b64decode(public_key + "=")).digest()).decode()
+    return "-".join(digest[i : i + 4] for i in range(0, 16, 4))
+
+
+def signed_bytes(payload: str) -> bytes:
+    return b"FHeta-sign-v1\n" + payload.encode()
+
+
+def _key(value: str) -> bytes | None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", value or ""):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(value + "=")
+    except (binascii.Error, ValueError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
+def valid_signature(public_key: str, payload: str, signature: str) -> bool:
+    raw = _key(public_key)
+    if raw is None or not re.fullmatch(r"[A-Za-z0-9_-]{86}", signature or ""):
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(raw).verify(
+            base64.urlsafe_b64decode(signature + "=="), signed_bytes(payload)
+        )
+    except (InvalidSignature, ValueError, binascii.Error):
+        return False
+    return True
+
+
+class Admin:
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        catalog: Catalog,
+        users: Users,
+        vault: Vault,
+        bindings: Bindings,
+        social: Social,
+    ) -> None:
+        self.db = db
+        self.settings = settings
+        self.catalog = catalog
+        self.users = users
+        self.vault = vault
+        self.bindings = bindings
+        self.social = social
+
+    def is_admin(self, tg_id: int) -> bool:
+        return tg_id in self.settings.admin_ids
+
+    def needed(self) -> int:
+        return min(self.settings.sign_threshold, len(self.settings.admin_ids))
+
+    def blocking(self) -> int:
+        return len(self.settings.admin_ids) - self.needed() + 1
+
+    async def who(self, tg_id: int | None) -> dict[str, Any] | None:
+        if tg_id is None:
+            return None
+        user = await self.users.get(tg_id)
+        return {
+            "id": tg_id,
+            "name": user["name"] if user else None,
+            "username": user["username"] if user else None,
+            "photo": user["photo"] if user else None,
+        }
+
+    async def log(
+        self,
+        actor: int | None,
+        action: str,
+        target: str | None = None,
+        details: dict[str, Any] | None = None,
+        conn: AsyncConnection | None = None,
+    ) -> None:
+        query = "insert into admin_log (actor, action, target, details) values (%s, %s, %s, %s)"
+        values = (actor, action, target, Jsonb(details or {}))
+        if conn is not None:
+            await conn.execute(query, values)
+        else:
+            await self.db.execute(query, *values)
+
+    async def feed(self, before: int | None, limit: int, actor: int | None, action: str | None) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "select * from admin_log where (%s::bigint is null or id < %s) and (%s::bigint is null or actor = %s) "
+            "and (%s::text is null or action = %s) order by id desc limit %s",
+            before,
+            before,
+            actor,
+            actor,
+            action,
+            action,
+            limit,
+        )
+        people = {tg: await self.who(tg) for tg in {row["actor"] for row in rows if row["actor"]}}
+        return [
+            {
+                "id": row["id"],
+                "at": row["at"],
+                "action": row["action"],
+                "target": row["target"],
+                "details": row["details"],
+                "actor": people.get(row["actor"]) if row["actor"] else None,
+            }
+            for row in rows
+        ]
+
+    async def keys(self) -> dict[int, dict[str, Any]]:
+        rows = await self.db.fetch("select * from admin_keys where revoked_at is null")
+        return {row["admin_id"]: row for row in rows if row["admin_id"] in self.settings.admin_ids}
+
+    async def team(self) -> list[dict[str, Any]]:
+        keys = await self.keys()
+        return [
+            (await self.who(tg))
+            | {
+                "key": keys[tg]["public_key"] if tg in keys else None,
+                "fingerprint": fingerprint(keys[tg]["public_key"]) if tg in keys else None,
+                "key_at": keys[tg]["created_at"] if tg in keys else None,
+            }
+            for tg in self.settings.admin_ids
+        ]
+
+    async def summary(self) -> dict[str, Any]:
+        row = await self.db.fetchrow(
+            "select (select count(*) from modules where not removed) modules, "
+            "(select count(*) from users where token_hash is not null) users, "
+            "(select count(*) from users where banned_at is not null) banned, "
+            "(select count(*) from moderation where status = 'pending') reviews, "
+            "(select count(*) from repo_binds where status = 'pending') binds, "
+            "(select count(*) from repos where enabled) repos, "
+            "(select count(*) from userbots) userbots, "
+            "(select count(*) from installs where status = 'installed') installs, "
+            "(select count(*) from installs where status = 'installed' and created_at > now() - interval '30 days') "
+            "installs_30d, "
+            "(select count(*) from votes) votes, "
+            "(select count(*) from comments where not deleted) comments, "
+            "(select count(*) from collections) collections"
+        )
+        return row | {"needed": self.needed(), "blocking": self.blocking(), "team": await self.team()}
+
+    async def register_key(self, admin_id: int, public_key: str) -> dict[str, Any]:
+        if _key(public_key) is None:
+            raise AdminError("invalid_key", 422)
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "select * from admin_keys where admin_id = %s and revoked_at is null for update", (admin_id,)
+            )
+            current = await cursor.fetchone()
+            if current:
+                if current["public_key"] == public_key:
+                    return current
+                raise AdminError("key_exists")
+            cursor = await conn.execute(
+                "insert into admin_keys (admin_id, public_key) values (%s, %s) on conflict do nothing returning *",
+                (admin_id, public_key),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                raise AdminError("key_taken")
+            await self.log(
+                admin_id, "key_registered", fingerprint(public_key), {"fingerprint": fingerprint(public_key)}, conn
+            )
+            return row
+
+    async def reset_key(self, admin_id: int) -> bool:
+        async with self.db.tx() as conn:
+            cursor = await conn.execute(
+                "update admin_keys set revoked_at = now() where admin_id = %s and revoked_at is null returning *",
+                (admin_id,),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return False
+            await self.log(
+                admin_id,
+                "key_revoked",
+                fingerprint(row["public_key"]),
+                {"fingerprint": fingerprint(row["public_key"])},
+                conn,
+            )
+            return True
+
+    def _source(self, item: dict[str, Any]) -> str | None:
+        if item["source"] is None:
+            return None
+        return self.vault.open(item["source"], f"mod:{item['repo']}/{item['path']}:{item['sha256']}")
+
+    async def link(self, item: dict[str, Any]) -> str:
+        if item.get("url"):
+            return item["url"]
+        branch = await self.db.fetchval("select branch from repos where name = %s", item["repo"])
+        return f"{self.settings.github_url}/{item['repo']}/blob/{branch or 'HEAD'}/{quote(item['path'])}"
+
+    async def owners(self, item: dict[str, Any]) -> set[int]:
+        uids = {item["submitter"]} if item.get("submitter") else set()
+        row = await self.db.fetchrow(
+            "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", item["repo"]
+        )
+        if row:
+            uids.add(row["uid"])
+        return {tg for tg in self.settings.admin_ids if self.users.keys.user(tg) in uids}
+
+    async def _votes(self, ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        rows = await self.db.fetch(
+            "select review_id, admin_id, verdict, reason, at from signatures where review_id = any(%s) order by at",
+            ids,
+        )
+        result: dict[int, list[dict[str, Any]]] = {}
+        for row in rows:
+            result.setdefault(row["review_id"], []).append(row)
+        return result
+
+    async def _review(self, item: dict[str, Any], votes: list[dict[str, Any]], me: int) -> dict[str, Any]:
+        mid = module_id(item["repo"], item["path"])
+        current = await self.catalog.get(mid, include_removed=True)
+        voters = {tg: await self.who(tg) for tg in {v["admin_id"] for v in votes} | {item["decided_by"]} if tg}
+        return {
+            "id": item["id"],
+            "kind": item["kind"],
+            "status": item["status"],
+            "module_id": mid,
+            "repo": item["repo"],
+            "path": item["path"],
+            "name": item["name"] or (current or {}).get("name") or item["path"].rsplit("/", 1)[-1],
+            "author": item["author"] or (current or {}).get("author"),
+            "sha256": item["sha256"],
+            "url": await self.link(item),
+            "official": item["official"],
+            "reason": item["reason"],
+            "current": current["revision"] if current and not current["removed"] else None,
+            "created_at": item["created_at"],
+            "decided_at": item["decided_at"],
+            "decided_by": voters.get(item["decided_by"]),
+            "signed": item["kind"] != "remove",
+            "needed": self.needed(),
+            "blocking": self.blocking(),
+            "accepts": sum(1 for v in votes if v["verdict"] == "accept"),
+            "rejects": sum(1 for v in votes if v["verdict"] == "reject"),
+            "mine": next((v["verdict"] for v in votes if v["admin_id"] == me), None),
+            "own": me in await self.owners(item),
+            "votes": [
+                {"admin": voters.get(v["admin_id"]), "verdict": v["verdict"], "reason": v["reason"], "at": v["at"]}
+                for v in votes
+            ],
+        }
+
+    async def reviews(self, status: str, me: int, limit: int, offset: int) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "select * from moderation where kind <> 'submission' and "
+            "(case when %s = 'pending' then status in ('pending', 'deciding') else status in ('accepted', 'rejected') "
+            "end) order by case when %s = 'pending' then created_at end, decided_at desc nulls last, id desc "
+            "limit %s offset %s",
+            status,
+            status,
+            limit,
+            offset,
+        )
+        votes = await self._votes([row["id"] for row in rows])
+        return [await self._review(row, votes.get(row["id"], []), me) for row in rows]
+
+    async def item(self, review_id: int) -> dict[str, Any]:
+        item = await self.db.fetchrow("select * from moderation where id = %s", review_id)
+        if not item:
+            raise AdminError("review_not_found", 404)
+        return item
+
+    async def review(self, review_id: int, me: int) -> dict[str, Any]:
+        item = await self.item(review_id)
+        votes = await self._votes([review_id])
+        return await self._review(item, votes.get(review_id, []), me)
+
+    async def candidate(self, review_id: int) -> tuple[dict[str, Any], str]:
+        item = await self.item(review_id)
+        source = self._source(item)
+        if source is None:
+            raise AdminError("no_source", 404)
+        return item, source
+
+    async def diff(self, review_id: int) -> dict[str, Any]:
+        item = await self.item(review_id)
+        mid = module_id(item["repo"], item["path"])
+        name = item["path"].rsplit("/", 1)[-1]
+        if item["kind"] == "remove":
+            current = await self.db.fetchrow(
+                "select r.* from revisions r join modules m on m.id = r.module_id and m.revision = r.sha256 "
+                "where m.id = %s",
+                mid,
+            )
+            target = None
+        elif item["status"] in ("pending", "deciding"):
+            current = await self.catalog.source(mid)
+            target = {"sha256": item["sha256"], "source": self._source(item)}
+        else:
+            target = await self.catalog.source(mid, item["sha256"]) if item["status"] == "accepted" else None
+            current = await self.catalog.previous_revision(mid, item["sha256"]) if target else None
+        if item["kind"] != "remove" and (target is None or target["source"] is None):
+            return {
+                "available": False,
+                "from_revision": None,
+                "to_revision": None,
+                "added": 0,
+                "removed": 0,
+                "lines": [],
+                "truncated": False,
+            }
+        lines = list(
+            difflib.unified_diff(
+                current["source"].splitlines() if current else [],
+                target["source"].splitlines() if target else [],
+                f"a/{name}@{current['sha256'][:10]}" if current else "/dev/null",
+                f"b/{name}@{target['sha256'][:10]}" if target else "/dev/null",
+                lineterm="",
+            )
+        )
+        return {
+            "available": True,
+            "from_revision": current["sha256"] if current else None,
+            "to_revision": target["sha256"] if target else None,
+            "added": sum(1 for line in lines if line.startswith("+") and not line.startswith("+++")),
+            "removed": sum(1 for line in lines if line.startswith("-") and not line.startswith("---")),
+            "lines": lines[:20000],
+            "truncated": len(lines) > 20000,
+        }
+
+    async def request_sign(self, review_id: int, admin_id: int) -> None:
+        item = await self.item(review_id)
+        if item["kind"] == "remove" or item["status"] != "pending":
+            raise AdminError("not_signable")
+        if admin_id in await self.owners(item):
+            raise AdminError("own_module", 403)
+        if admin_id not in await self.keys():
+            raise AdminError("no_key")
+        await self.db.execute(
+            "insert into sign_requests (review_id, admin_id) values (%s, %s) on conflict (review_id, admin_id) "
+            "do update set requested_at = now(), delivered_at = null",
+            review_id,
+            admin_id,
+        )
+
+    async def sign_inbox(self, admin_id: int) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "update sign_requests r set delivered_at = now() from moderation m where r.admin_id = %s "
+            "and r.delivered_at is null and r.requested_at > now() - interval '15 minutes' and m.id = r.review_id "
+            "and m.status = 'pending' and m.kind <> 'remove' returning m.*",
+            admin_id,
+        )
+        votes = await self._votes([row["id"] for row in rows])
+        return [await self._card(row, votes.get(row["id"], []), admin_id) for row in rows]
+
+    async def _card(self, item: dict[str, Any], votes: list[dict[str, Any]], me: int) -> dict[str, Any]:
+        review = await self._review(item, votes, me)
+        parsed = parse_module(bytes(item["source"]).decode(errors="replace")) if item["source"] else None
+        current = await self.catalog.get(review["module_id"], include_removed=True)
+        bind = await self.db.fetchrow(
+            "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", item["repo"]
+        )
+        return review | {
+            "version": parsed.version if parsed else None,
+            "previous": current["version"] if current and not current["removed"] else None,
+            "description": parsed.description if parsed else {},
+            "banner": (parsed.banner if parsed else None) or (current or {}).get("banner"),
+            "developer": person(await self.users.by_uid(bind["uid"])) if bind else None,
+        }
+
+    def _payload(self, item: dict[str, Any], payload: str) -> dict[str, Any]:
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            raise AdminError("invalid_payload", 422) from None
+        if (
+            not isinstance(data, dict)
+            or set(data) != {"v", "review", "module", "sha256", "verdict", "at"}
+            or data["v"] != 1
+            or data["review"] != item["id"]
+            or data["module"] != module_id(item["repo"], item["path"])
+            or data["sha256"] != item["sha256"]
+            or data["verdict"] not in ("accept", "reject")
+            or not isinstance(data["at"], int)
+            or abs(time.time() - data["at"]) > 900
+        ):
+            raise AdminError("invalid_payload", 422)
+        return data
+
+    async def sign(self, review_id: int, admin_id: int, payload: str, signature: str, reason: str | None) -> dict:
+        keys = await self.keys()
+        key = keys.get(admin_id)
+        if not key:
+            raise AdminError("no_key")
+        item = await self.item(review_id)
+        if item["kind"] == "remove" or item["source"] is None:
+            raise AdminError("not_signable")
+        if admin_id in await self.owners(item):
+            raise AdminError("own_module", 403)
+        data = self._payload(item, payload)
+        if not valid_signature(key["public_key"], payload, signature):
+            raise AdminError("bad_signature", 422)
+        reason = (reason or "").strip()[:500] or None
+        if data["verdict"] == "reject" and not reason:
+            raise AdminError("reason_required", 422)
+        async with self.db.tx() as conn:
+            cursor = await conn.execute("select status from moderation where id = %s for update", (review_id,))
+            if (await cursor.fetchone())["status"] != "pending":
+                raise AdminError("already_decided")
+            cursor = await conn.execute(
+                "insert into signatures (review_id, admin_id, key_id, module_id, sha256, verdict, reason, payload, "
+                "signature) values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (review_id, admin_id) do nothing "
+                "returning id",
+                (
+                    review_id,
+                    admin_id,
+                    key["id"],
+                    data["module"],
+                    data["sha256"],
+                    data["verdict"],
+                    reason,
+                    payload,
+                    signature,
+                ),
+            )
+            if not await cursor.fetchone():
+                raise AdminError("already_signed")
+            await self.log(
+                admin_id,
+                "review_signed" if data["verdict"] == "accept" else "review_voted_reject",
+                item["name"] or item["path"],
+                {"review": review_id, "module": data["module"], "repo": item["repo"], "reason": reason},
+                conn,
+            )
+        await self.settle(review_id)
+        return await self.review(review_id, admin_id)
+
+    async def settle(self, review_id: int) -> None:
+        keys = await self.keys()
+        rows = await self.db.fetch("select admin_id, key_id, verdict from signatures where review_id = %s", review_id)
+        item = await self.item(review_id)
+        own = await self.owners(item)
+        live = [
+            r
+            for r in rows
+            if r["admin_id"] in keys and keys[r["admin_id"]]["id"] == r["key_id"] and r["admin_id"] not in own
+        ]
+        accepts = sum(1 for r in live if r["verdict"] == "accept")
+        rejects = sum(1 for r in live if r["verdict"] == "reject")
+        if accepts < self.needed() and rejects < self.blocking():
+            return
+        item = await self.db.fetchrow(
+            "update moderation set status = 'deciding' where id = %s and status = 'pending' returning *", review_id
+        )
+        if not item:
+            return
+        status = "rejected"
+        if accepts >= self.needed():
+            try:
+                await self.catalog.apply_revision(
+                    item["repo"], item["path"], self._source(item), official=item["official"], expected=item["sha256"]
+                )
+                status = "accepted"
+            except InvalidModule:
+                status = "rejected"
+        reasons = await self.db.fetch(
+            "select reason from signatures where review_id = %s and verdict = 'reject' and reason is not null "
+            "order by at",
+            review_id,
+        )
+        await self._close(item, status, None, "; ".join(r["reason"] for r in reasons) or None)
+
+    async def _close(self, item: dict[str, Any], status: str, admin_id: int | None, reason: str | None) -> None:
+        await self.db.execute(
+            "update moderation set status = %s, decided_by = %s, decided_at = now(), reason = %s, source = null "
+            "where id = %s",
+            status,
+            admin_id,
+            reason,
+            item["id"],
+        )
+        if status == "rejected":
+            await self.db.execute("insert into rejected (sha256) values (%s) on conflict do nothing", item["sha256"])
+        if item["kind"] != "remove":
+            await self.db.execute(
+                "insert into notifications (uid, kind, review_id) select uid, %s, %s from repo_binds "
+                "where lower(repo) = lower(%s) and status = 'approved'",
+                f"module_{status}",
+                item["id"],
+                item["repo"],
+            )
+        await self.log(
+            admin_id,
+            f"{'remove' if item['kind'] == 'remove' else 'review'}_{status}",
+            item["name"] or item["path"],
+            {
+                "review": item["id"],
+                "module": module_id(item["repo"], item["path"]),
+                "repo": item["repo"],
+                "kind": item["kind"],
+                "reason": reason,
+            },
+        )
+
+    async def decide_remove(self, review_id: int, admin_id: int, accept: bool, reason: str | None) -> dict:
+        if admin_id in await self.owners(await self.item(review_id)):
+            raise AdminError("own_module", 403)
+        item = await self.db.fetchrow(
+            "update moderation set status = 'deciding' where id = %s and status = 'pending' and kind = 'remove' "
+            "returning *",
+            review_id,
+        )
+        if not item:
+            raise AdminError("already_decided")
+        status = "rejected"
+        if accept:
+            await self.catalog.remove(module_id(item["repo"], item["path"]))
+            status = "accepted"
+        await self._close(item, status, admin_id, (reason or "").strip()[:500] or None)
+        return await self.review(review_id, admin_id)
+
+    async def queue_module(self, admin_id: int, url: str) -> dict[str, Any]:
+        match = re.fullmatch(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/blob/([^/]+)/(.+)", url.strip())
+        if not match:
+            raise AdminError("invalid_link", 422)
+        repo, branch, path = match.group(1), match.group(2), unquote(match.group(3))
+        if repo.lower() in {name.lower() for name in self.settings.ignored_repos}:
+            raise AdminError("repo_ignored", 422)
+        async with httpx.AsyncClient(timeout=self.settings.github_timeout, follow_redirects=True) as client:
+            response = await client.get(f"{self.settings.github_raw_url}/{repo}/{branch}/{quote(path)}")
+        if response.status_code != 200 or len(response.content) > self.settings.module_max_bytes:
+            raise AdminError("not_found", 404)
+        source = clean_source(response.text)
+        parsed = parse_module(source)
+        if parsed is None:
+            raise AdminError("not_a_module", 422)
+        sha = source_sha(source)
+        mid = module_id(repo, path)
+        current = await self.catalog.get(mid)
+        if current and current["revision"] == sha:
+            raise AdminError("already_current")
+        official = bool(await self.db.fetchval("select official from repos where name = %s", repo))
+        row = await self.db.fetchrow(
+            "insert into moderation (kind, repo, path, sha256, source, official, url, name, author) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing returning *",
+            "update" if current else "new",
+            repo,
+            path,
+            sha,
+            self.vault.seal(source, f"mod:{repo}/{path}:{sha}"),
+            official,
+            f"{self.settings.github_url}/{repo}/blob/{quote(branch)}/{quote(path)}",
+            parsed.name,
+            parsed.author,
+        )
+        if not row:
+            raise AdminError("already_queued")
+        await self.db.execute("delete from rejected where sha256 = %s", sha)
+        await self.log(admin_id, "module_queued", parsed.name, {"review": row["id"], "module": mid, "repo": repo})
+        return await self.review(row["id"], admin_id)
+
+    async def delete_module(self, admin_id: int, mid: str) -> None:
+        module = await self.catalog.get(mid)
+        if not module or not await self.catalog.remove(mid):
+            raise AdminError("module_not_found", 404)
+        await self.log(admin_id, "module_deleted", module["name"], {"module": mid, "repo": module["repo"]})
+
+    async def delete_collection(self, admin_id: int, cid: str) -> None:
+        found = await self.db.fetchrow("select name, uid from collections where id = %s", cid)
+        if not found or not await self.social.delete_collection(cid):
+            raise AdminError("collection_not_found", 404)
+        owner = person(await self.users.by_uid(found["uid"]))
+        await self.log(admin_id, "collection_deleted", found["name"], {"collection": cid, "owner": self._brief(owner)})
+
+    @staticmethod
+    def _brief(user: dict[str, Any] | None) -> dict[str, Any] | None:
+        return {k: user[k] for k in ("id", "name", "username")} if user else None
+
+    async def comment_deleted(self, admin_id: int, comment_id: int, owner: bytes) -> None:
+        row = await self.db.fetchrow("select module_id, collection_id, body from comments where id = %s", comment_id)
+        await self.log(
+            admin_id,
+            "comment_deleted",
+            str(comment_id),
+            {
+                "comment": comment_id,
+                "module": row["module_id"] if row else None,
+                "collection": row["collection_id"] if row else None,
+                "body": (row["body"] if row else "")[:300],
+                "owner": self._brief(person(await self.users.by_uid(owner))),
+            },
+        )
+
+    async def user(self, tg_id: int) -> dict[str, Any]:
+        user = await self.users.get(tg_id)
+        if not user:
+            return {"id": tg_id, "known": False, "banned": False}
+        binding = await self.bindings.binding(user["uid"])
+        counts = await self.db.fetchrow(
+            "select (select count(*) from comments where uid = %s and not deleted) comments, "
+            "(select count(*) from collections where uid = %s) collections, "
+            "(select count(*) from votes where uid = %s) votes",
+            user["uid"],
+            user["uid"],
+            user["uid"],
+        )
+        return (
+            person(user)
+            | counts
+            | {"known": True, "repo": binding["repo"] if binding else None, "admin": self.is_admin(tg_id)}
+        )
+
+    async def find_user(self, query: str) -> dict[str, Any]:
+        value = query.strip().removeprefix("@")
+        if value.isdigit():
+            return await self.user(int(value))
+        row = await self.db.fetchrow("select * from users where lower(username) = lower(%s) limit 1", value)
+        if not row:
+            raise AdminError("user_not_found", 404)
+        return await self.user(self.users.decode(row)["tg_id"])
+
+    async def bans(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "select * from users where banned_at is not null order by banned_at desc limit %s offset %s", limit, offset
+        )
+        return [person(self.users.decode(row)) for row in rows]
+
+    async def ban(self, admin_id: int, tg_id: int, reason: str | None, purge: bool) -> dict[str, Any]:
+        if self.is_admin(tg_id):
+            raise AdminError("cannot_ban_admin")
+        reason = (reason or "").strip()[:500] or None
+        if not await self.users.ban(tg_id, reason, purge=purge):
+            raise AdminError("already_banned")
+        target = await self.user(tg_id)
+        await self.log(
+            admin_id,
+            "user_banned",
+            target.get("name") or target.get("username") or str(tg_id),
+            {"user": self._brief(target) | {"id": tg_id}, "reason": reason, "purge": purge},
+        )
+        return target
+
+    async def unban(self, admin_id: int, tg_id: int) -> dict[str, Any]:
+        if not await self.users.unban(tg_id):
+            raise AdminError("not_banned")
+        target = await self.user(tg_id)
+        await self.log(
+            admin_id,
+            "user_unbanned",
+            target.get("name") or target.get("username") or str(tg_id),
+            {"user": self._brief(target) | {"id": tg_id}},
+        )
+        return target
+
+    async def repos(self) -> list[dict[str, Any]]:
+        return await self.db.fetch(
+            "select r.name, r.enabled, r.official, r.branch, r.files, r.crawled_at, "
+            "(select count(*) from modules m where m.repo = r.name and not m.removed) modules, "
+            "exists (select 1 from repo_binds b where b.status = 'approved' and lower(b.repo) = lower(r.name)) bound "
+            "from repos r order by r.enabled desc, lower(r.name)"
+        )
+
+    async def add_repo(self, admin_id: int, value: str) -> None:
+        repo = normalize_repo(value)
+        if not repo:
+            raise AdminError("invalid_repo", 422)
+        async with httpx.AsyncClient(timeout=self.settings.github_timeout) as client:
+            response = await client.get(
+                f"{self.settings.github_api_url}/repos/{repo}",
+                headers={"Authorization": f"Bearer {self.settings.github_token.get_secret_value()}"},
+            )
+        if response.status_code != 200:
+            raise AdminError("repo_not_found", 404)
+        repo = response.json().get("full_name") or repo
+        if repo.lower() in {name.lower() for name in self.settings.ignored_repos}:
+            raise AdminError("repo_ignored", 422)
+        added = await self.db.execute(
+            "insert into repos (name) values (%s) on conflict (name) do update set enabled = true "
+            "where not repos.enabled",
+            repo,
+        )
+        if not added:
+            raise AdminError("repo_exists")
+        await self.log(admin_id, "repo_added", repo, {"repo": repo})
+
+    async def disable_repo(self, admin_id: int, repo: str) -> None:
+        if not await self.db.execute("update repos set enabled = false where name = %s and enabled", repo):
+            raise AdminError("repo_not_found", 404)
+        await self.log(admin_id, "repo_disabled", repo, {"repo": repo})
+
+    async def unlink_repo(self, admin_id: int, repo: str) -> None:
+        owner = await self.db.fetchrow(
+            "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", repo
+        )
+        if not owner or not await self.bindings.unlink(repo):
+            raise AdminError("not_bound", 404)
+        await self.log(
+            admin_id,
+            "repo_unlinked",
+            repo,
+            {"repo": repo, "owner": self._brief(person(await self.users.by_uid(owner["uid"])))},
+        )
+
+    async def binds(self, status: str, me: int, limit: int, offset: int) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "select id from repo_binds where (case when %s = 'pending' then status = 'pending' "
+            "else status <> 'pending' end) order by case when %s = 'pending' then created_at end, "
+            "coalesce(decided_at, ended_at, created_at) desc limit %s offset %s",
+            status,
+            status,
+            limit,
+            offset,
+        )
+        return [
+            review | {"own": bool(review["user"]) and review["user"]["id"] == me}
+            for review in [await self.bindings.review(row["id"]) for row in rows]
+        ]
+
+    async def decide_bind(self, admin_id: int, bind_id: int, approve: bool, reason: str | None) -> dict[str, Any]:
+        owner = await self.db.fetchval("select uid from repo_binds where id = %s", bind_id)
+        if owner == self.users.keys.user(admin_id):
+            raise AdminError("own_bind", 403)
+        decided = await self.bindings.decide(bind_id, approve, admin_id)
+        if not decided:
+            raise AdminError("already_decided")
+        review = await self.bindings.review(bind_id)
+        await self.log(
+            admin_id,
+            "bind_approved" if approve else "bind_rejected",
+            review["repo"],
+            {
+                "bind": bind_id,
+                "repo": review["repo"],
+                "user": self._brief(review["user"]),
+                "reason": (reason or "").strip()[:500] or None,
+            },
+        )
+        return review
+
+    async def drop_own_module(self, uid: bytes, tg_id: int, mid: str) -> None:
+        binding = await self.bindings.binding(uid)
+        module = await self.catalog.get(mid)
+        if not binding or not module or module["repo"].lower() != binding["repo"].lower():
+            raise AdminError("module_not_found", 404)
+        if not await self.catalog.remove(mid):
+            raise AdminError("module_not_found", 404)
+        await self.db.execute("insert into rejected (sha256) values (%s) on conflict do nothing", module["revision"])
+        await self.log(
+            tg_id, "own_module_deleted", module["name"], {"module": mid, "repo": module["repo"], "developer": True}
+        )
+
+    async def drop_own_repo(self, uid: bytes, tg_id: int) -> None:
+        binding = await self.bindings.binding(uid)
+        if not binding or not await self.bindings.unlink(binding["repo"]):
+            raise AdminError("not_bound", 404)
+        await self.log(tg_id, "own_repo_unlinked", binding["repo"], {"repo": binding["repo"], "developer": True})
+
+    async def voters(self, mid: str) -> dict[str, Any]:
+        if not await self.catalog.get(mid, include_removed=True):
+            raise AdminError("module_not_found", 404)
+        found = await self.users.voters(mid)
+        counts = await self.db.fetchrow(
+            "select (select count(distinct uid) from installs where module_id = %s and status = 'installed') installs, "
+            "(select count(distinct uid) from installs where module_id = %s and status = 'installed' "
+            "and created_at > now() - interval '30 days') installs_30d, "
+            "(select coalesce(sum(views), 0) from module_views where module_id = %s "
+            "and day > current_date - 30) views_30d, "
+            "(select count(*) from comments where module_id = %s and not deleted) comments, "
+            "(select count(distinct uid) from user_modules where module_id = %s) installed_now",
+            mid,
+            mid,
+            mid,
+            mid,
+            mid,
+        )
+        return counts | {
+            "likes": [await self.who(tg) for tg in found[1]],
+            "dislikes": [await self.who(tg) for tg in found[-1]],
+        }
+
+    async def collection_voters(self, cid: str) -> dict[str, Any]:
+        found = await self.db.fetchrow("select uid, name from collections where id = %s", cid)
+        if not found:
+            raise AdminError("collection_not_found", 404)
+        rows = await self.db.fetch(
+            "select v.value, u.* from collection_votes v join users u using (uid) where v.collection_id = %s "
+            "order by v.at",
+            cid,
+        )
+        people = [(row["value"], self.users.decode(row)) for row in rows]
+        counts = await self.db.fetchrow(
+            "select (select count(distinct uid) from installs where collection_id = %s and status = 'installed') "
+            "installs, (select count(*) from comments where collection_id = %s and not deleted) comments",
+            cid,
+            cid,
+        )
+        return counts | {
+            "owner": self._brief(person(await self.users.by_uid(found["uid"]))),
+            "likes": [await self.who(user["tg_id"]) for value, user in people if value == 1],
+            "dislikes": [await self.who(user["tg_id"]) for value, user in people if value == -1],
+        }
+
+    async def revision_signatures(self, mid: str, sha: str) -> list[dict[str, Any]]:
+        rows = await self.db.fetch(
+            "select s.admin_id, k.public_key, s.payload, s.signature from signatures s "
+            "join moderation m on m.id = s.review_id and m.status = 'accepted' "
+            "join admin_keys k on k.id = s.key_id "
+            "where s.module_id = %s and s.sha256 = %s and s.verdict = 'accept' order by s.at",
+            mid,
+            sha,
+        )
+        return [
+            {"admin": r["admin_id"], "key": r["public_key"], "payload": r["payload"], "signature": r["signature"]}
+            for r in rows
+        ]
+
+    async def legacy(self) -> str:
+        rows = await self.db.fetch("select module_id, sha256 from legacy_revisions order by module_id, sha256")
+        return "".join(f"{r['module_id']}:{r['sha256']}\n" for r in rows)

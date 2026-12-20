@@ -3,6 +3,7 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
+from src.admin import Admin
 from src.catalog.service import Catalog
 from src.config import Settings
 from src.db import Database
@@ -77,4 +78,5 @@ class Services:
     bindings: Bindings
     github: GitHub
     profiles: Profiles
+    admin: Admin
     tasks: list[asyncio.Task] = field(default_factory=list)

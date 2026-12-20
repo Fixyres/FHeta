@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 Via = Literal["app", "bot", "module"]
 Action = Literal["install", "uninstall"]
-Result = Literal["success", "overwrite", "error", "requirements"]
+Result = Literal["success", "overwrite", "error", "requirements", "unsigned"]
 
 
 async def userbots(db: Database, uid: bytes) -> list[dict[str, Any]]:

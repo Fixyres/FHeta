@@ -4,8 +4,7 @@ import { ClipboardCheck, Download, PackageOpen } from "lucide-react";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
-import { api } from "@/lib/api";
-import { preload } from "@/lib/images";
+import { developerOptions } from "@/lib/queries";
 import { Chart } from "@/screens/cabinet/Chart";
 import { ReviewCard } from "@/screens/cabinet/Reviews";
 import { EmptyState } from "@/ui/EmptyState";
@@ -16,14 +15,7 @@ import { Section } from "@/ui/Section";
 export function Dashboard({ repo, collections }: { repo: string; collections: ReactNode }) {
   const { s, num } = useI18n();
   const reveal = useReveal("cabinet-modules");
-  const developer = useQuery({
-    queryKey: ["developer", repo],
-    queryFn: async () => {
-      const data = await api.developer();
-      await preload(data.modules.slice(0, 8).map((module) => module.icon));
-      return data;
-    },
-  });
+  const developer = useQuery(developerOptions(repo));
   const data = useDeferredValue(developer.data, undefined);
   return (
     <div className="mt-6 flex flex-col gap-6">

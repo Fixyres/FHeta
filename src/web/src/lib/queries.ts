@@ -6,7 +6,7 @@ import { preload } from "@/lib/images";
 import { crawl } from "@/lib/crawl";
 import { intent } from "@/lib/intent";
 import { nav } from "@/nav/store";
-import type { Collection, CommentTarget, Me, ModuleCard, Platform, Sort } from "@/lib/types";
+import type { Collection, CommentTarget, Me, ModuleCard, Period, Platform, Sort } from "@/lib/types";
 
 const remembered = localStorage.getItem("fheta.platform");
 const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" || remembered === "hikka" ? remembered : null;
@@ -156,6 +156,38 @@ export const profileOptions = (repo: string) =>
       return found;
     },
   });
+
+export const developerOptions = (repo: string) =>
+  queryOptions({
+    queryKey: ["developer", repo],
+    queryFn: async () => {
+      const data = await api.developer();
+      await preload(data.modules.slice(0, 8).map((module) => module.icon));
+      return data;
+    },
+  });
+
+export const statsOptions = (repo: string, days: Period) => queryOptions({ queryKey: ["stats", repo, days], queryFn: () => api.stats(days) });
+
+export const myCollectionsOptions = () =>
+  queryOptions({
+    queryKey: ["collections", "mine"],
+    queryFn: async () => {
+      const found = await api.myCollections();
+      await preload(found.slice(0, 6).map((item) => item.avatar));
+      return found;
+    },
+  });
+
+export const bindOptions = () => queryOptions({ queryKey: ["bind"], queryFn: api.myBind, staleTime: 15_000 });
+
+export function warmCabinet(client: QueryClient, repo: string | null) {
+  void client.prefetchQuery(myCollectionsOptions());
+  void client.prefetchQuery(bindOptions());
+  if (!repo) return;
+  void client.prefetchQuery(developerOptions(repo));
+  void client.prefetchQuery(statsOptions(repo, "30"));
+}
 
 export function developerIntent(client: QueryClient, repo: string | null | undefined) {
   if (!repo) return {};

@@ -22,6 +22,3 @@ class Context:
 
     def app_link(self, start: str) -> str:
         return f"{self.settings.telegram_url}/{self.username}?startapp={start}"
-
-    def is_admin(self, user_id: int) -> bool:
-        return user_id in self.settings.admin_ids

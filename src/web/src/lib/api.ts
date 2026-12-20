@@ -2,10 +2,15 @@ import { type Ban, setBan } from "@/lib/banned";
 import { exchange, type Reply } from "@/lib/exchange";
 import { tg } from "@/lib/telegram";
 import type {
+  Account,
+  AdminBind,
+  AdminRepo,
+  AdminReview,
   BindRequest,
   Collection,
   CollectionDetail,
   CollectionEvent,
+  CollectionStats,
   CommentPage,
   CommentTarget,
   Comment,
@@ -14,18 +19,23 @@ import type {
   Diff,
   HighlightedSource,
   InstallStatus,
+  LogEntry,
   Me,
   MyBind,
   ModuleCard,
   ModuleDetail,
+  ModuleStats,
   Period,
   Platform,
   Rating,
+  ReviewDiff,
   Revision,
   SearchResult,
   Sort,
   Stats,
+  Summary,
   Thread,
+  UserInfo,
   Vote,
 } from "@/lib/types";
 
@@ -110,6 +120,8 @@ async function request<T>(path: string, { method = "GET", body, query }: Options
   return reply.body as T;
 }
 
+const repoPath = (repo: string) => repo.split("/").map(encodeURIComponent).join("/");
+
 const vote = (path: string, value: Vote | null) =>
   request<Rating>(path, value ? { method: "PUT", body: { vote: value } } : { method: "DELETE" });
 
@@ -138,7 +150,7 @@ export const api = {
   installStatus: (id: number) => request<InstallStatus>(`/me/installs/${id}`),
   developer: () => request<Developer>("/me/developer"),
   stats: (days: Period) => request<Stats>(`/me/developer/stats?days=${days}`),
-  profile: (repo: string) => request<DeveloperProfile>(`/developers/${repo.split("/").map(encodeURIComponent).join("/")}`),
+  profile: (repo: string) => request<DeveloperProfile>(`/developers/${repoPath(repo)}`),
   share: (body: { kind: "module" | "collection"; id: string; lang: string }) => request<{ id: string }>("/share", { method: "POST", body }),
   myBind: () => request<MyBind>("/me/bind"),
   bind: (repo: string) => request<BindRequest>("/me/bind", { method: "POST", body: { repo } }),
@@ -155,4 +167,32 @@ export const api = {
   collect: (id: string, module: string, add: boolean) =>
     request<null>(`/collections/${id}/modules/${module}`, { method: add ? "PUT" : "DELETE" }),
   rateCollection: (id: string, value: Vote | null) => vote(`/collections/${id}/rating`, value),
+  dropModule: (id: string) => request<null>(`/me/developer/modules/${id}`, { method: "DELETE" }),
+  dropRepo: () => request<null>("/me/developer/repo", { method: "DELETE" }),
+};
+
+export const admin = {
+  summary: () => request<Summary>("/admin/summary"),
+  log: (query: { before?: number; actor?: number; limit: number }) => request<LogEntry[]>("/admin/log", { query }),
+  reviews: (state: "pending" | "decided") => request<AdminReview[]>("/admin/reviews", { query: { state, limit: 50 } }),
+  review: (id: number) => request<AdminReview>(`/admin/reviews/${id}`),
+  diff: (id: number) => request<ReviewDiff>(`/admin/reviews/${id}/diff`),
+  signRequest: (id: number) => request<null>(`/admin/reviews/${id}/sign-request`, { method: "POST" }),
+  decide: (id: number, body: { accept: boolean; reason?: string }) => request<AdminReview>(`/admin/reviews/${id}/decision`, { method: "POST", body }),
+  revokeKey: () => request<null>("/admin/key", { method: "DELETE" }),
+  binds: (state: "pending" | "decided") => request<AdminBind[]>("/admin/binds", { query: { state } }),
+  decideBind: (id: number, body: { approve: boolean; reason?: string }) => request<AdminBind>(`/admin/binds/${id}`, { method: "POST", body }),
+  user: (query: string) => request<UserInfo>("/admin/users", { query: { query } }),
+  bans: () => request<Account[]>("/admin/bans", { query: { limit: 100 } }),
+  ban: (id: number, body: { reason?: string; purge: boolean }) => request<UserInfo>(`/admin/users/${id}/ban`, { method: "PUT", body }),
+  unban: (id: number) => request<UserInfo>(`/admin/users/${id}/ban`, { method: "DELETE" }),
+  repos: () => request<AdminRepo[]>("/admin/repos"),
+  addRepo: (repo: string) => request<null>("/admin/repos", { method: "POST", body: { repo } }),
+  disableRepo: (repo: string) => request<null>(`/admin/repos/${repoPath(repo)}`, { method: "DELETE" }),
+  unlinkRepo: (repo: string) => request<null>(`/admin/repos/${repoPath(repo)}/binding`, { method: "DELETE" }),
+  queue: (url: string) => request<AdminReview>("/admin/modules", { method: "POST", body: { url } }),
+  deleteModule: (id: string) => request<null>(`/admin/modules/${id}`, { method: "DELETE" }),
+  moduleStats: (id: string) => request<ModuleStats>(`/admin/modules/${id}/voters`),
+  deleteCollection: (id: string) => request<null>(`/admin/collections/${id}`, { method: "DELETE" }),
+  collectionStats: (id: string) => request<CollectionStats>(`/admin/collections/${id}/voters`),
 };

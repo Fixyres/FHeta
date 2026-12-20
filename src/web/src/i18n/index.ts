@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { type Lang, langs } from "@/i18n/define";
+import { admin } from "@/i18n/strings/admin";
 import { banned } from "@/i18n/strings/banned";
 import { bind } from "@/i18n/strings/bind";
 import { cabinet } from "@/i18n/strings/cabinet";
@@ -13,7 +14,7 @@ import { profile } from "@/i18n/strings/profile";
 import { telegramUser } from "@/lib/telegram";
 import type { Localized } from "@/lib/types";
 
-const groups = { banned, common, feed, module, comments, collections, connect, cabinet, bind, profile };
+const groups = { banned, common, feed, module, comments, collections, connect, cabinet, bind, profile, admin };
 
 type Strings = { [G in keyof typeof groups]: (typeof groups)[G]["en"] };
 

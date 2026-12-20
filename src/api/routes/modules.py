@@ -209,3 +209,31 @@ async def ratings(svc: ServicesDep, userbot: Platform = "heroku") -> list[dict]:
         "select id, name, author, likes, dislikes from modules where not removed and platform = any(%s) order by id",
         platforms(userbot),
     )
+
+
+@router.get("/modules/{module_id}/signatures")
+async def signatures(
+    svc: ServicesDep, module_id: ModuleId, revision: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")]
+) -> dict:
+    return {
+        "needed": svc.admin.needed(),
+        "signatures": await svc.admin.revision_signatures(module_id, revision),
+    }
+
+
+@router.get("/signatures/legacy", response_class=PlainTextResponse)
+async def legacy(svc: ServicesDep) -> PlainTextResponse:
+    return PlainTextResponse(
+        await svc.admin.legacy(),
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@router.get("/signatures/keys")
+async def keys(svc: ServicesDep) -> list[dict]:
+    return [
+        {"admin": member["id"], "key": member["key"], "fingerprint": member["fingerprint"]}
+        for member in await svc.admin.team()
+        if member["key"]
+    ]

@@ -153,7 +153,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
   );
 }
 
-function NextPage({ load }: { load: () => void }) {
+export function NextPage({ load }: { load: () => void }) {
   const sentinel = useRef<HTMLDivElement>(null);
   const near = useInView(sentinel, { root: useScroller(), margin: "0px 0px 2400px 0px", once: true });
   useEffect(() => {

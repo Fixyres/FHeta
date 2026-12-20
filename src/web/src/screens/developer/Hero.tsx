@@ -6,6 +6,7 @@ import type { ModuleCard } from "@/lib/types";
 import { Button } from "@/ui/Button";
 import { Glass } from "@/ui/Glass";
 import { Avatar } from "@/ui/Img";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 export type Author = NonNullable<ModuleCard["owner"]>;
@@ -26,7 +27,12 @@ export function Hero({ author }: { author: Author }) {
           <Avatar src={author.photo} name={name} size={72} />
           <div className="min-w-0 flex-1">
             <h1 className="clamp-2 text-title font-semibold tracking-tight wrap-anywhere">{name}</h1>
-            {author.banned && <BanMark className="mt-1" />}
+            {(author.admin || author.banned) && (
+              <div className="mt-1 flex gap-1.5">
+                {author.admin && <AdminMark />}
+                {author.banned && <BanMark />}
+              </div>
+            )}
             {author.name && author.username && <p className="truncate text-subhead leading-8 font-medium text-fg-2">@{author.username}</p>}
           </div>
         </Glass>

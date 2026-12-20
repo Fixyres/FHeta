@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { useContext, useSyncExternalStore } from "react";
+import { ForegroundContext, LayerContext } from "@/nav/layer";
 import type { Route, Tab } from "@/nav/routes";
 import { fromStart } from "@/nav/start";
 import { startParam } from "@/lib/telegram";
@@ -9,7 +10,7 @@ type State = { tab: Tab; stacks: Record<Tab, Entry[]>; seen: Tab[] };
 
 let key = 0;
 const start = fromStart(startParam());
-const stacks: Record<Tab, Entry[]> = { modules: [], cabinet: [] };
+const stacks: Record<Tab, Entry[]> = { modules: [], cabinet: [], admin: [] };
 if (start.route) stacks[start.tab] = [{ key: ++key, route: start.route }];
 let state: State = { tab: start.tab, stacks, seen: [start.tab] };
 const listeners = new Set<() => void>();
@@ -26,6 +27,13 @@ function subscribe(listener: () => void) {
 }
 
 export const useNav = () => useSyncExternalStore(subscribe, () => state);
+
+export function useShown() {
+  const { tab, root } = useContext(LayerContext);
+  const foreground = useContext(ForegroundContext);
+  const top = useSyncExternalStore(subscribe, () => state.tab === tab && (!root || state.stacks[tab].length === 0));
+  return foreground && top;
+}
 
 type Preview = { tab: Tab; entry: Entry } | null;
 
@@ -141,8 +149,8 @@ export const nav = {
       scrollers.get(tab)?.scrollTo({ top: 0, behavior: "smooth" });
     }
   },
-  warm() {
-    const missing = (["modules", "cabinet"] as const).filter((tab) => !state.seen.includes(tab));
+  warm(admin: boolean) {
+    const missing = (["modules", "cabinet", "admin"] as const).filter((tab) => (admin || tab !== "admin") && !state.seen.includes(tab));
     if (missing.length) set({ ...state, seen: [...state.seen, ...missing] });
   },
   scroller(tab: Tab, node: HTMLElement | null) {

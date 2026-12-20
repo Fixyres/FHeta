@@ -14,6 +14,7 @@ class Owner(BaseModel):
     photo: str | None
     repo: str
     banned: bool
+    admin: bool = False
 
 
 class Coauthor(BaseModel):

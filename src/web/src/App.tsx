@@ -1,18 +1,19 @@
-import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient, useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { MotionConfig } from "motion/react";
-import { startTransition, useEffect } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useBan } from "@/lib/banned";
 import { tween } from "@/lib/motion";
 import { idle } from "@/lib/idle";
 import { persister } from "@/lib/persist";
-import { useMe } from "@/lib/queries";
+import { useMe, warmCabinet } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
 import { useBackButton } from "@/nav/back";
 import { Navigator } from "@/nav/Navigator";
 import { nav } from "@/nav/store";
 import { TabBar } from "@/nav/TabBar";
+import { warmAdmin } from "@/screens/admin/queries";
 import { Banned } from "@/screens/banned/Banned";
 
 declare const __BUILD__: string;
@@ -37,7 +38,7 @@ const client = new QueryClient({
 
 const saved = persister(`fheta.cache.${telegramUser()?.id ?? 0}`);
 
-const heavy = new Set(["source", "diff", "search", "bind-review", "binds"]);
+const heavy = new Set(["source", "diff", "search", "bind-review", "binds", "admin"]);
 
 function Background() {
   useBackButton();
@@ -46,12 +47,30 @@ function Background() {
 }
 
 function Shell() {
-  useEffect(() => idle(() => startTransition(() => nav.warm()), 1500), []);
+  const client = useQueryClient();
+  const flag = useMe((me) => me.admin);
+  const repo = useMe((me) => me.repo).data;
+  const [late, setLate] = useState(false);
+  const admin = flag.data;
+  const known = admin !== undefined || flag.isError || late;
+  useEffect(() => {
+    if (known) return;
+    const timer = setTimeout(() => setLate(true), 2500);
+    return () => clearTimeout(timer);
+  }, [known]);
+  useEffect(() => {
+    if (!known) return;
+    return idle(() => {
+      startTransition(() => nav.warm(Boolean(admin)));
+      warmCabinet(client, repo ?? null);
+      if (admin) warmAdmin(client);
+    }, 1500);
+  }, [client, known, admin, repo]);
   return (
     <>
       <Background />
-      <Navigator />
-      <TabBar />
+      {known && <Navigator />}
+      {known && <TabBar />}
     </>
   );
 }

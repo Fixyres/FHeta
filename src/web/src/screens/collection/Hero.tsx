@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Layers, Lock, Pencil, Share } from "lucide-react";
+import type { ReactNode } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { InstallButton } from "@/blocks/InstallButton";
 import { useI18n } from "@/i18n";
@@ -17,6 +18,7 @@ import { Glass } from "@/ui/Glass";
 import { Avatar, Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { VotePair } from "@/ui/VotePair";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 function Rate({ collection, ready }: { collection: Collection; ready: boolean }) {
@@ -64,6 +66,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
     <>
       <Avatar src={owner.photo} name={by} size={24} />
       <span className="min-w-0 truncate">{by}</span>
+      {owner.admin && <AdminMark />}
       {owner.banned && <BanMark />}
     </>
   );
@@ -85,7 +88,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
   );
 }
 
-export function Hero({ collection, ids, ready, onEdit }: { collection: Collection; ids: string[]; ready: boolean; onEdit?: () => void }) {
+export function Hero({ collection, ids, ready, onEdit, tools }: { collection: Collection; ids: string[]; ready: boolean; onEdit?: () => void; tools?: ReactNode }) {
   const { s, lang } = useI18n();
   const about = collection.descriptions[lang] || collection.description;
   return (
@@ -134,6 +137,7 @@ export function Hero({ collection, ids, ready, onEdit }: { collection: Collectio
                 }}
               />
             )}
+            {tools}
           </div>
         </div>
       </div>

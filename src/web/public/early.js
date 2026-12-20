@@ -31,7 +31,15 @@
   const start = (app.initDataUnsafe && app.initDataUnsafe.start_param) || "";
   const module = (/^(?:module|diff)_([a-z2-7]{12})(?:_\d+)?$/.exec(start) || [])[1];
   const collection = (/^collection_([a-z2-7]{10})(?:_\d+)?$/.exec(start) || [])[1];
+  const review = (/^admin_review_(\d+)$/.exec(start) || [])[1];
   get("/me");
+  if (review) {
+    get("/admin/reviews/" + review);
+    get("/admin/reviews/" + review + "/diff");
+  } else if (/^admin(?:_binds|_log)?$/.test(start)) {
+    get("/admin/summary");
+    get("/admin/reviews?state=pending&limit=50");
+  }
   if (module) {
     get("/modules/" + module, (found) =>
       warm([found.icon, found.banner, found.owner && found.owner.photo].concat((found.coauthors || []).map((item) => item && item.photo))),

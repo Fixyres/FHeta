@@ -13,6 +13,7 @@ import { Badge } from "@/ui/Badge";
 import { Glass } from "@/ui/Glass";
 import { Avatar, Img, ModuleIcon } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
+import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
 export type Shown = ModuleCard & { updated_at?: string };
@@ -32,7 +33,7 @@ function useBanner(src: string | null) {
 
 const shape = (size: [number, number] | null) => (size ? Math.min(3, Math.max(4 / 3, size[0] / size[1])) : 2);
 
-function Author({ name, photo, repo, username, banned }: { name: string; photo: string | null; repo: string | null; username?: string; banned?: boolean }) {
+function Author({ name, photo, repo, username, banned, admin }: { name: string; photo: string | null; repo: string | null; username?: string; banned?: boolean; admin?: boolean }) {
   const client = useQueryClient();
   return (
     <Pressable
@@ -46,6 +47,7 @@ function Author({ name, photo, repo, username, banned }: { name: string; photo: 
     >
       <Avatar src={photo} name={name} size={24} />
       <span className="min-w-0 truncate">{name}</span>
+      {admin && <AdminMark />}
       {banned && <BanMark />}
     </Pressable>
   );
@@ -57,7 +59,7 @@ function Byline({ module }: { module: Shown }) {
     return module.author ? <p className="truncate text-subhead leading-8 font-medium text-fg-2">{module.author}</p> : null;
   return (
     <div className="-ml-1 flex max-w-full min-w-0 flex-wrap self-start text-subhead font-medium text-fg-2">
-      {owner && <Author name={owner.name || (owner.username ? `@${owner.username}` : owner.repo)} photo={owner.photo} repo={owner.repo} banned={owner.banned} />}
+      {owner && <Author name={owner.name || (owner.username ? `@${owner.username}` : owner.repo)} photo={owner.photo} repo={owner.repo} banned={owner.banned} admin={owner.admin} />}
       {module.coauthors.map((item) => (
         <Author key={item.username} name={item.name || `@${item.username}`} photo={item.photo} repo={item.repo} username={item.username} />
       ))}

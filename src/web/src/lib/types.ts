@@ -7,7 +7,7 @@ export type Sort = "popular" | "new" | "updated";
 export type Kind = "modules" | "all" | "collections";
 export type Localized = Record<string, string>;
 
-type Person = { name: string | null; username: string | null; photo: string | null; banned: boolean };
+type Person = { name: string | null; username: string | null; photo: string | null; banned: boolean; admin?: boolean };
 
 export type Me = {
   name: string;
@@ -164,3 +164,122 @@ export type BindRequest = {
 };
 
 export type MyBind = { binding: BindRequest | null; pending: BindRequest | null; latest: BindRequest | null };
+
+export type Who = { id: number; name: string | null; username: string | null; photo: string | null };
+
+type Member = Who & { key: string | null; fingerprint: string | null; key_at: string | null };
+
+export type Summary = {
+  modules: number;
+  users: number;
+  banned: number;
+  reviews: number;
+  binds: number;
+  repos: number;
+  userbots: number;
+  installs: number;
+  installs_30d: number;
+  votes: number;
+  comments: number;
+  collections: number;
+  needed: number;
+  blocking: number;
+  team: Member[];
+};
+
+type LogAction =
+  | "review_new"
+  | "remove_new"
+  | "review_signed"
+  | "review_voted_reject"
+  | "review_accepted"
+  | "review_rejected"
+  | "remove_accepted"
+  | "remove_rejected"
+  | "module_queued"
+  | "module_deleted"
+  | "own_module_deleted"
+  | "own_repo_unlinked"
+  | "collection_deleted"
+  | "comment_deleted"
+  | "user_banned"
+  | "user_unbanned"
+  | "repo_added"
+  | "repo_disabled"
+  | "repo_unlinked"
+  | "bind_new"
+  | "bind_approved"
+  | "bind_rejected"
+  | "key_registered"
+  | "key_revoked";
+
+type Brief = Pick<Who, "id" | "name" | "username">;
+
+export type LogEntry = {
+  id: number;
+  at: string;
+  action: LogAction;
+  target: string | null;
+  details: {
+    review?: number;
+    module?: string | null;
+    collection?: string | null;
+    repo?: string;
+    reason?: string | null;
+    user?: Brief | null;
+    owner?: Brief | null;
+    purge?: boolean;
+    fingerprint?: string;
+    body?: string;
+  };
+  actor: Who | null;
+};
+
+type Verdict = "accept" | "reject";
+
+export type AdminReview = {
+  id: number;
+  kind: "new" | "update" | "remove";
+  status: Review["status"];
+  module_id: string;
+  repo: string;
+  path: string;
+  name: string | null;
+  author: string | null;
+  sha256: string;
+  url: string;
+  official: boolean;
+  reason: string | null;
+  current: string | null;
+  created_at: string;
+  decided_at: string | null;
+  decided_by: Who | null;
+  signed: boolean;
+  needed: number;
+  blocking: number;
+  accepts: number;
+  rejects: number;
+  mine: Verdict | null;
+  own: boolean;
+  votes: { admin: Who; verdict: Verdict; reason: string | null; at: string }[];
+};
+
+export type ReviewDiff = { available: boolean; from_revision: string | null; to_revision: string | null; added: number; removed: number; lines: string[]; truncated: boolean };
+
+export type Account = Who & { joined_at: string | null; banned: boolean; banned_at: string | null; ban_reason: string | null };
+
+export type AdminBind = BindRequest & {
+  own: boolean;
+  decided_by: { id: number; name: string | null } | null;
+  user: Account;
+  binding: BindRequest | null;
+  target: { repo: string; url: string; owner: (Account & { since: string | null }) | null; rivals: { id: number; repo: string; status: BindStatus; created_at: string; user: Account }[] };
+};
+
+export type UserInfo = (Account & { known: true; comments: number; collections: number; votes: number; repo: string | null; admin: boolean }) | { id: number; known: false; banned: false };
+
+export type AdminRepo = { name: string; enabled: boolean; official: boolean; branch: string | null; files: number | null; crawled_at: string | null; modules: number; bound: boolean };
+
+export type ModuleStats = { installs: number; installs_30d: number; views_30d: number; comments: number; installed_now: number; likes: Who[]; dislikes: Who[] };
+
+export type CollectionStats = { installs: number; comments: number; owner: Brief | null; likes: Who[]; dislikes: Who[] };

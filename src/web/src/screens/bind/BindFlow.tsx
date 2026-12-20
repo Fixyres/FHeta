@@ -52,6 +52,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
     invalid_repo: s.bind.invalid,
     repo_not_found: s.bind.notFound,
     repo_already_yours: s.bind.yours,
+    repo_ignored: s.admin.repoIgnored,
   };
   const error = send.error instanceof ApiError && send.error.detail ? known[send.error.detail] : undefined;
   const change = (next: string) => {
