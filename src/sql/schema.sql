@@ -409,7 +409,7 @@ create table if not exists repo_binds (
     uid bytea not null references users (uid) on delete cascade,
     repo text not null check (repo ~ '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$'),
     status text not null default 'pending'
-        check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked')),
+        check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked', 'shared')),
     decided_by bigint,
     decided_at timestamptz,
     ended_at timestamptz,
@@ -420,13 +420,29 @@ create table if not exists repo_binds (
 );
 alter table repo_binds drop constraint if exists repo_binds_status_check;
 alter table repo_binds add constraint repo_binds_status_check
-    check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked'));
+    check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked', 'shared'));
 create unique index if not exists repo_binds_owner on repo_binds (lower(repo)) where status = 'approved';
 create unique index if not exists repo_binds_current on repo_binds (uid) where status = 'approved';
 create unique index if not exists repo_binds_pending on repo_binds (uid) where status = 'pending';
 create index if not exists repo_binds_by_user on repo_binds (uid, created_at desc);
 create index if not exists repo_binds_by_repo on repo_binds (lower(repo), created_at desc);
 create index if not exists repo_binds_queue on repo_binds (created_at) where not settled;
+
+alter table repo_binds add column if not exists owner_bind_id bigint references repo_binds(id) on delete cascade;
+create unique index if not exists repo_binds_shared on repo_binds (uid, lower(repo)) where status = 'shared';
+create index if not exists repo_binds_team on repo_binds (owner_bind_id) where status = 'shared';
+
+create or replace function close_repo_team() returns trigger language plpgsql as $$
+begin
+    update repo_binds set status = 'unlinked', ended_at = now()
+    where owner_bind_id = old.id and status = 'shared';
+    return new;
+end;
+$$;
+
+create or replace trigger close_repo_team after update of status on repo_binds
+    for each row when (old.status = 'approved' and new.status <> 'approved')
+    execute function close_repo_team();
 
 drop view if exists collection_view;
 create view collection_view as

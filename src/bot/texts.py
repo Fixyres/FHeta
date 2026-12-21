@@ -161,6 +161,16 @@ _T: dict[str, dict[str, str]] = {
         "uz": "✘ Bu modul Hikka'da ishlamaydi!",
         "kz": "✘ Бұл модуль Hikka-да жұмыс істемейді!",
     },
+    "bind_shared": {
+        "ua": "Вас додано як співавтора {repo}. Статистика й перевірки доступні в кабінеті.",
+        "ru": "Тебя добавили в соавторы {repo}. Статистика и проверки доступны в кабинете.",
+        "en": "You are now a coauthor of {repo}. Stats and reviews are in your dashboard.",
+        "de": "Du bist jetzt Mitautor von {repo}. Statistiken und Prüfungen findest du im Dashboard.",
+        "fr": "Tu es maintenant coauteur de {repo}. Les statistiques et les avis sont dans ton espace.",
+        "jp": "{repo} の共同制作者に追加されました。統計と審査はダッシュボードで確認できます。",
+        "uz": "Siz {repo} hammualifi sifatida qoʻshildingiz. Statistika va tekshiruvlar kabinetda.",
+        "kz": "Сіз {repo} бірлескен авторы ретінде қосылдыңыз. Статистика мен тексерулер кабинетте.",
+    },
     "bind_approved": {
         "ua": "Репозиторій {repo} тепер прив'язаний до вашого акаунта FHeta!",
         "ru": "Репозиторий {repo} теперь привязан к вашему аккаунту FHeta!",
@@ -510,6 +520,16 @@ _T: dict[str, dict[str, str]] = {
         "jp": "{whom} がリポジトリ {repo} の紐付けを申請しました",
         "uz": "{whom} {repo} reposini biriktirmoqchi",
         "kz": "{whom} {repo} репосын бекіткісі келеді",
+    },
+    "log_bind_shared": {
+        "ru": "{who} добавил {whom} в соавторы {repo}",
+        "ua": "{who} додав {whom} до співавторів {repo}",
+        "en": "{who} added {whom} as a coauthor of {repo}",
+        "de": "{who} hat {whom} als Mitautor von {repo} hinzugefügt",
+        "fr": "{who} a ajouté {whom} comme coauteur de {repo}",
+        "jp": "{who} が {whom} を {repo} の共同制作者に追加しました",
+        "uz": "{who} {whom} ni {repo} hammualifi sifatida qoʻshdi",
+        "kz": "{who} {whom} пайдаланушысын {repo} бірлескен авторы ретінде қосты",
     },
     "log_bind_approved": {
         "ua": "{who} закріпив {repo} за {whom}",

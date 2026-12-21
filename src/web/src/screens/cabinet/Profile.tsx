@@ -15,7 +15,7 @@ import { declined } from "@/screens/bind/repo";
 import { Avatar } from "@/ui/Img";
 import { Group, GroupRow } from "@/ui/Group";
 
-export function Profile({ repo, bind }: { repo: string | null | undefined; bind: MyBind | undefined }) {
+export function Profile({ repo, bind, viewingShared }: { viewingShared: boolean; repo: string | null | undefined; bind: MyBind | undefined }) {
   const { s } = useI18n();
   const me = useMe();
   const user = telegramUser();
@@ -31,7 +31,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
     onSuccess: () => {
       haptic("success");
       setUnlinking(false);
-      client.setQueryData<MyBind>(["bind"], (old) => old && { ...old, binding: null });
+      client.setQueryData<MyBind>(["bind"], (old) => old && { ...old, binding: null, team: old.team?.filter((m) => !m.owned) });
       void client.invalidateQueries({ queryKey: ["bind"] });
       void client.invalidateQueries({ queryKey: ["me"] });
       void client.invalidateQueries({ queryKey: ["developer"] });
@@ -70,7 +70,7 @@ export function Profile({ repo, bind }: { repo: string | null | undefined; bind:
           <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
         </GroupRow>
       )}
-      {repo && (
+      {repo && !viewingShared && (
         <GroupRow
           onClick={() => {
             haptic("light");

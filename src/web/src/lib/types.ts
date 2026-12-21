@@ -161,7 +161,7 @@ type Bucket = Record<Metric, number> & { day: string };
 
 export type Stats = { unit: "day" | "week" | "month"; current: Bucket[] };
 
-type BindStatus = "pending" | "approved" | "rejected" | "cancelled" | "replaced" | "revoked";
+type BindStatus = "shared" | "unlinked" | "pending" | "approved" | "rejected" | "cancelled" | "replaced" | "revoked";
 
 export type BindRequest = {
   id: number;
@@ -173,7 +173,9 @@ export type BindRequest = {
   ended_at: string | null;
 };
 
-export type MyBind = { binding: BindRequest | null; pending: BindRequest | null; latest: BindRequest | null };
+export type RepoMember = { id: number; repo: string; owned: boolean; uid: string; name: string | null; username: string | null; photo: string | null };
+
+export type MyBind = { team?: RepoMember[]; binding: BindRequest | null; pending: BindRequest | null; latest: BindRequest | null };
 
 export type Who = { id: number; name: string | null; username: string | null; photo: string | null };
 
@@ -224,6 +226,7 @@ export type LogEntry = {
   action: LogAction;
   target: string | null;
   details: {
+    coauthor?: boolean;
     review?: number;
     module?: string | null;
     collection?: string | null;
@@ -262,6 +265,7 @@ export type AdminReview = Pick<ModuleCard, "owner" | "coauthors"> & {
   blocking: number;
   accepts: number;
   rejects: number;
+  votes: { admin: Who; verdict: Verdict; reason: string | null; at: string }[];
   mine: Verdict | null;
   own: boolean;
 };
@@ -277,7 +281,7 @@ export type AdminBind = BindRequest & {
   decided_by: { id: number; name: string | null; username: string | null; photo: string | null } | null;
   user: Account;
   binding: BindRequest | null;
-  target: { repo: string; url: string; owner: (Account & { since: string | null }) | null; rivals: { id: number; repo: string; status: BindStatus; created_at: string; user: Account }[] };
+  target: { repo: string; url: string; owner: (Account & { bind_id: number; since: string | null }) | null; rivals: { id: number; repo: string; status: BindStatus; created_at: string; user: Account }[] };
 };
 
 export type UserInfo = (Account & { known: true; key: string; comments: number; collections: number; votes: number; repo: string | null; admin: boolean }) | { id: number; known: false; banned: false };

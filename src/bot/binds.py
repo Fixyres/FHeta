@@ -29,19 +29,19 @@ async def _send(bot: Bot, chat_id: int, text: str) -> None:
 async def settle(ctx: Context, bot: Bot) -> None:
     for row in await ctx.bindings.claim():
         status = row["status"]
-        if status not in ("approved", "rejected", "revoked"):
+        if status not in ("approved", "shared", "rejected", "revoked"):
             continue
         user = await ctx.users.by_uid(row["uid"])
         repo = f'<a href="{ctx.settings.github_url}/{escape(row["repo"])}">{escape(row["repo"])}</a>'
         message = t("bind_" + status, user["lang"]).replace("{repo}", repo)
-        if status == "approved":
+        if status in ("approved", "shared"):
             text = f"<b>{emoji(6019175208240289774, '✅')} {message}</b>"
         elif status == "rejected":
             text = f"<b>{emoji(5807692706507399432, '❌')} {message}</b>"
         else:
             text = f"<b>{emoji(5807492110059838726, '🔄')} {message}</b>"
-        reason = await ctx.bindings.reason(row["id"]) if status in ("approved", "rejected") else None
+        reason = await ctx.bindings.reason(row["id"]) if status in ("approved", "shared", "rejected") else None
         if reason:
-            label = t("log_note" if status == "approved" else "log_reason", user["lang"])
+            label = t("log_note" if status in ("approved", "shared") else "log_reason", user["lang"])
             text += f"\n\n{emoji(6021773809483258483, '📤')} <b>{label}:</b> <code>{escape(reason)}</code>"
         await _send(bot, user["tg_id"], text)

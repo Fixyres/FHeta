@@ -175,13 +175,13 @@ export const developerOptions = (repo: string) =>
   queryOptions({
     queryKey: ["developer", repo],
     queryFn: async () => {
-      const data = await api.developer();
+      const data = await api.developer(repo);
       await preload(data.modules.slice(0, 8).map((module) => module.icon));
       return data;
     },
   });
 
-export const statsOptions = (repo: string, days: Period) => queryOptions({ queryKey: ["stats", repo, days], queryFn: () => api.stats(days) });
+export const statsOptions = (repo: string, days: Period) => queryOptions({ queryKey: ["stats", repo, days], queryFn: () => api.stats(repo, days) });
 
 export const myCollectionsOptions = () =>
   queryOptions({

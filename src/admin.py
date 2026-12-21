@@ -22,7 +22,7 @@ from src.config import Settings
 from src.db import Database
 from src.security import Vault
 from src.social import Social
-from src.users.bindings import Bindings, normalize_repo, person
+from src.users.bindings import BindError, Bindings, normalize_repo, person
 from src.users.service import Users
 
 
@@ -226,11 +226,11 @@ class Admin:
 
     async def owners(self, item: dict[str, Any]) -> set[int]:
         uids = {item["submitter"]} if item.get("submitter") else set()
-        row = await self.db.fetchrow(
-            "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", item["repo"]
+        rows = await self.db.fetch(
+            "select uid from repo_binds where status in ('approved', 'shared') and lower(repo) = lower(%s)",
+            item["repo"],
         )
-        if row:
-            uids.add(row["uid"])
+        uids.update(row["uid"] for row in rows)
         return {tg for tg in self.settings.admin_ids if self.users.keys.user(tg) in uids}
 
     async def _votes(self, ids: list[int]) -> dict[int, list[dict[str, Any]]]:
@@ -800,11 +800,23 @@ class Admin:
             for review in [await self.bindings.review(row["id"]) for row in rows]
         ]
 
-    async def decide_bind(self, admin_id: int, bind_id: int, approve: bool, reason: str | None) -> dict[str, Any]:
+    async def decide_bind(
+        self,
+        admin_id: int,
+        bind_id: int,
+        approve: bool,
+        reason: str | None,
+        *,
+        coauthor: bool = False,
+        owner_id: int | None = None,
+    ) -> dict[str, Any]:
         owner = await self.db.fetchval("select uid from repo_binds where id = %s", bind_id)
         if owner == self.users.keys.user(admin_id):
             raise AdminError("own_bind", 403)
-        decided = await self.bindings.decide(bind_id, approve, admin_id)
+        try:
+            decided = await self.bindings.decide(bind_id, approve, admin_id, coauthor=coauthor, owner_id=owner_id)
+        except BindError as exc:
+            raise AdminError(exc.code, 409) from None
         if not decided:
             raise AdminError("already_decided")
         review = await self.bindings.review(bind_id)
@@ -814,6 +826,7 @@ class Admin:
             review["repo"],
             {
                 "bind": bind_id,
+                "coauthor": decided["status"] == "shared",
                 "repo": review["repo"],
                 "user": self._brief(review["user"]),
                 "reason": (reason or "").strip()[:500] or None,
@@ -835,7 +848,7 @@ class Admin:
 
     async def drop_own_repo(self, uid: bytes, tg_id: int) -> None:
         binding = await self.bindings.binding(uid)
-        if not binding or not await self.bindings.unlink(binding["repo"]):
+        if not binding or not await self.bindings.unlink(binding["repo"], owner_uid=uid):
             raise AdminError("not_bound", 404)
         await self.log(tg_id, "own_repo_unlinked", binding["repo"], {"repo": binding["repo"], "developer": True})
 
@@ -853,10 +866,7 @@ class Admin:
             mid,
             sha,
         )
-        return [
-            {"key": r["public_key"], "payload": r["payload"], "signature": r["signature"]}
-            for r in rows
-        ]
+        return [{"key": r["public_key"], "payload": r["payload"], "signature": r["signature"]} for r in rows]
 
     async def unsigned_revisions(self, admin_id: int, limit: int) -> list[dict[str, Any]]:
         key = (await self.keys()).get(admin_id)

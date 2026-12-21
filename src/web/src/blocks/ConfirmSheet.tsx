@@ -31,7 +31,7 @@ export function ConfirmSheet({ open, onClose, title, text, action, busy, error, 
         <Button variant="danger" block busy={busy} onClick={onConfirm}>
           {action}
         </Button>
-        <Button variant="ghost" block onClick={onClose}>
+        <Button variant="secondary" block onClick={onClose}>
           {s.common.cancel}
         </Button>
       </div>

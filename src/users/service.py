@@ -203,7 +203,7 @@ class Users:
         await conn.execute("delete from collections where uid = %s", (uid,))
         cursor = await conn.execute(
             "update repo_binds set status = case status when 'approved' then 'unlinked' else 'cancelled' end, "
-            "ended_at = now() where uid = %s and status in ('approved', 'pending') returning repo, status",
+            "ended_at = now() where uid = %s and status in ('approved', 'pending', 'shared') returning repo, status",
             (uid,),
         )
         repos = [r["repo"].lower() for r in await cursor.fetchall() if r["status"] == "unlinked"]

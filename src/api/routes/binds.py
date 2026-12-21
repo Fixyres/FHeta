@@ -40,3 +40,11 @@ async def request_bind(svc: ServicesDep, user: CurrentUser, body: BindBody) -> d
 async def cancel_bind(svc: ServicesDep, user: CurrentUser) -> None:
     if not await svc.bindings.cancel(user["uid"]):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "bind_not_found")
+
+
+@router.delete("/me/bind/team/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member(svc: ServicesDep, user: CurrentUser, member_id: int) -> None:
+    if user["via"] != "app":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "app only")
+    if not await svc.bindings.remove_member(user["uid"], member_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "bind_not_found")

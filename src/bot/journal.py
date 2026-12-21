@@ -106,7 +106,8 @@ def _render(
     }
     if entry["action"] in lines:
         icon, fallback, start = lines[entry["action"]]
-        text = t(f"log_{entry['action']}", lang).format(**values)
+        message = "log_bind_shared" if d.get("coauthor") else f"log_{entry['action']}"
+        text = t(message, lang).format(**values)
     else:
         icon, fallback, start = 6019094432790354513, "ℹ️", "admin_log"
         text = f"{who} {escape(entry['action'])} {escape(entry['target'] or '')}"

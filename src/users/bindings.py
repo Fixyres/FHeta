@@ -115,6 +115,28 @@ class Bindings:
     async def binding(self, uid: bytes) -> dict[str, Any] | None:
         return await self.db.fetchrow("select * from repo_binds where uid = %s and status = 'approved'", uid)
 
+    async def dashboard(self, uid: bytes, repo: str | None) -> dict[str, Any] | None:
+        if not repo:
+            return await self.binding(uid)
+        return await self.db.fetchrow(
+            "select repo from repo_binds where uid = %s and lower(repo) = lower(%s) "
+            "and status in ('approved', 'shared')",
+            uid,
+            repo,
+        )
+
+    async def remove_member(self, uid: bytes, member_id: int) -> bool:
+        return bool(
+            await self.db.execute(
+                "update repo_binds m set status = 'unlinked', ended_at = now() "
+                "where m.id = %s and m.status = 'shared' and (m.uid = %s or exists ("
+                "select 1 from repo_binds b where b.id = m.owner_bind_id and b.status = 'approved' and b.uid = %s))",
+                member_id,
+                uid,
+                uid,
+            )
+        )
+
     async def mine(self, uid: bytes) -> dict[str, Any]:
         rows = await self.db.fetch(
             "(select * from repo_binds where uid = %s and status in ('approved', 'pending')) union all "
@@ -126,7 +148,18 @@ class Bindings:
         by_status = {"approved": None, "pending": None, "latest": None}
         for row in rows:
             by_status[row["status"] if row["status"] in ("approved", "pending") else "latest"] = row
+        team = await self.db.fetch(
+            "select m.id, b.repo, b.uid = %s as owned, u.name, u.username, u.photo, u.uid "
+            "from repo_binds m join repo_binds b on b.id = m.owner_bind_id "
+            "join users u on u.uid = case when b.uid = %s then m.uid else b.uid end "
+            "where m.status = 'shared' and b.status = 'approved' and (m.uid = %s or b.uid = %s) order by m.id",
+            uid,
+            uid,
+            uid,
+            uid,
+        )
         return {
+            "team": [dict(row, uid=row["uid"].hex()) for row in team],
             "binding": request_view(by_status["approved"]),
             "pending": request_view(by_status["pending"]),
             "latest": request_view(by_status["latest"]),
@@ -143,12 +176,12 @@ class Bindings:
         async with self.db.tx() as conn:
             await conn.execute("select uid from users where uid = %s for update", (uid,))
             cursor = await conn.execute(
-                "select * from repo_binds where uid = %s and status in ('pending', 'approved')", (uid,)
+                "select * from repo_binds where uid = %s and status in ('pending', 'approved', 'shared')", (uid,)
             )
             for row in await cursor.fetchall():
                 if row["repo"].lower() != repo.lower():
                     continue
-                if row["status"] == "approved":
+                if row["status"] in ("approved", "shared"):
                     raise BindError("repo_already_yours")
                 return request_view(row)
             cursor = await conn.execute(
@@ -173,7 +206,9 @@ class Bindings:
             )
         )
 
-    async def decide(self, bind_id: int, approve: bool, admin_id: int) -> dict[str, Any] | None:
+    async def decide(
+        self, bind_id: int, approve: bool, admin_id: int, *, coauthor: bool = False, owner_id: int | None = None
+    ) -> dict[str, Any] | None:
         async with self.db.tx() as conn:
             cursor = await conn.execute(
                 "select * from repo_binds where id = %s and status = 'pending' for update", (bind_id,)
@@ -183,6 +218,23 @@ class Bindings:
                 return None
             if approve:
                 await conn.execute("select pg_advisory_xact_lock(hashtext(lower(%s)))", (row["repo"],))
+                cursor = await conn.execute(
+                    "select id, uid, repo from repo_binds where lower(repo) = lower(%s) "
+                    "and status = 'approved' for update",
+                    (row["repo"],),
+                )
+                owner = await cursor.fetchone()
+                if (owner["id"] if owner else None) != owner_id or (owner and owner["uid"] == row["uid"]):
+                    raise BindError("owner_changed")
+                if coauthor:
+                    if not owner:
+                        raise BindError("owner_changed")
+                    cursor = await conn.execute(
+                        "update repo_binds set status = 'shared', repo = %s, "
+                        "owner_bind_id = %s, decided_by = %s, decided_at = now() where id = %s returning *",
+                        (owner["repo"], owner_id, admin_id, bind_id),
+                    )
+                    return await cursor.fetchone()
                 await conn.execute(
                     "update repo_binds set status = case when uid = %s then 'replaced' else 'revoked' end, "
                     "settled = settled and uid = %s, ended_at = now() "
@@ -201,12 +253,14 @@ class Bindings:
             )
             return await cursor.fetchone()
 
-    async def unlink(self, repo: str) -> bool:
+    async def unlink(self, repo: str, *, owner_uid: bytes | None = None) -> bool:
         return bool(
             await self.db.execute(
                 "update repo_binds set status = 'unlinked', ended_at = now() "
-                "where status = 'approved' and lower(repo) = lower(%s)",
+                "where status = 'approved' and lower(repo) = lower(%s) and (%s::bytea is null or uid = %s)",
                 repo,
+                owner_uid,
+                owner_uid,
             )
         )
 
@@ -226,9 +280,7 @@ class Bindings:
             for r in rows
         }
 
-    async def attach(
-        self, modules: list[dict[str, Any]], *, include_handles: bool = False
-    ) -> list[dict[str, Any]]:
+    async def attach(self, modules: list[dict[str, Any]], *, include_handles: bool = False) -> list[dict[str, Any]]:
         found = await self.owners([m["repo"] for m in modules])
         owners = [found.get(m["repo"].lower()) for m in modules]
         authors = [m.get("author") if re.search(r"@|t\.me/", m.get("author") or "") else None for m in modules]
@@ -274,7 +326,7 @@ class Bindings:
             return None
         repo = row["repo"]
         owner = await self.db.fetchrow(
-            "select uid, decided_at from repo_binds where status = 'approved' and lower(repo) = lower(%s)", repo
+            "select id, uid, decided_at from repo_binds where status = 'approved' and lower(repo) = lower(%s)", repo
         )
         binding = await self.binding(row["uid"])
         rivals = await self.db.fetch(
@@ -298,7 +350,8 @@ class Bindings:
             "target": {
                 "repo": repo,
                 "url": repo_url(repo),
-                "owner": person(await self.users.by_uid(owner["uid"])) | {"since": owner["decided_at"]}
+                "owner": person(await self.users.by_uid(owner["uid"]))
+                | {"since": owner["decided_at"], "bind_id": owner["id"]}
                 if owner
                 else None,
                 "rivals": [request_view(r) | {"user": person(await self.users.by_uid(r["uid"]))} for r in rivals],

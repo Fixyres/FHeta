@@ -82,7 +82,7 @@ const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
   const target = entry.target ?? details.fingerprint ?? "";
   const sentence = s.admin.event(entry.action, who(entry.actor), target, subject ? who(subject) : target, Boolean(details.purge));
   const { primary, extras } = plan(entry, self, Boolean(onPane));
-  const meta = [details.repo && details.repo !== target && !extras.some((extra) => extra.kind === "repo") && details.repo, ago(entry.at)].filter(Boolean).join(" · ");
+  const meta = [details.coauthor && s.bind.coauthor, details.repo && details.repo !== target && !extras.some((extra) => extra.kind === "repo") && details.repo, ago(entry.at)].filter(Boolean).join(" · ");
   const main = useTarget(primary === "binds" ? null : primary);
   const author = useTarget(entry.actor && entry.actor.id !== self ? { kind: "user", id: entry.actor.id } : null);
   const icons = { user: undefined, module: Package, repo: FolderGit2 };

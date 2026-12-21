@@ -232,7 +232,8 @@ async def binds(
 
 
 class BindDecision(BaseModel):
-    approve: bool
+    approve: bool | Literal["coauthor"]
+    owner_id: Annotated[int | None, Field(ge=1)] = None
     reason: Annotated[str | None, Field(max_length=500)] = None
 
 
@@ -241,7 +242,14 @@ async def decide_bind(
     svc: ServicesDep, user: AdminApp, bind_id: Annotated[int, Path(ge=1)], body: BindDecision
 ) -> dict:
     try:
-        return await svc.admin.decide_bind(user["tg_id"], bind_id, body.approve, body.reason)
+        return await svc.admin.decide_bind(
+            user["tg_id"],
+            bind_id,
+            bool(body.approve),
+            body.reason,
+            coauthor=body.approve == "coauthor",
+            owner_id=body.owner_id,
+        )
     except AdminError as exc:
         raise _fail(exc) from None
 

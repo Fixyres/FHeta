@@ -16,7 +16,7 @@ import { Screen } from "@/nav/Screen";
 import { type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link";
 import { diffOptions, refresh, reviewOptions, useLive } from "@/screens/admin/queries";
 import { reviewName, tone, useKind } from "@/screens/admin/Reviews";
-import { Tally } from "@/screens/admin/Tally";
+import { ReviewTally } from "@/screens/admin/Tally";
 import { type Line, Meta, plain, save, short, Table } from "@/screens/module/Code";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
@@ -226,21 +226,16 @@ export function ReviewScreen({ id }: { id: number }) {
   return (
     <Screen>
       <div className="rounded-2xl bg-surface p-4 surface-ring">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge>{kind(data.kind)}</Badge>
-          {data.status !== "pending" && <Badge tone={tone(data.status)}>{s.admin.status(data.status)}</Badge>}
-          {data.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge>{kind(data.kind)}</Badge>
+            {data.status !== "pending" && <Badge tone={tone(data.status)}>{s.admin.status(data.status)}</Badge>}
+            {data.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
+          </div>
+          <time dateTime={data.created_at} className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.created_at)}</time>
         </div>
-        <div className="mt-3 flex items-baseline gap-3">
-          <h1 className="min-w-0 flex-1 text-title font-semibold tracking-tight wrap-anywhere">{reviewName(data)}</h1>
-          <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.created_at)}</span>
-        </div>
+        <h1 className="mt-3 text-title font-semibold tracking-tight wrap-anywhere">{reviewName(data)}</h1>
         <Byline module={data} />
-        {data.current && (
-          <p className="mt-2 text-footnote text-fg-3">
-            {s.admin.live} <span className="font-mono">{data.current.slice(0, 10)}</span> → <span className="font-mono">{data.sha256.slice(0, 10)}</span>
-          </p>
-        )}
       </div>
 
       <Group className="mt-3">
@@ -249,11 +244,7 @@ export function ReviewScreen({ id }: { id: number }) {
         <Place icon={FileCode} label={data.path} mono url={data.url} />
       </Group>
 
-      {data.signed && (
-        <div className="mt-3 rounded-2xl bg-surface p-4 surface-ring">
-          <Tally review={data} labels={{ accepts: s.admin.signatures, rejects: s.admin.rejections }} />
-        </div>
-      )}
+      {data.signed && <ReviewTally key={id} review={data} />}
 
       {(data.decided_by || data.reason) && (
         <div className="mt-3 rounded-2xl bg-surface p-4 text-subhead surface-ring">

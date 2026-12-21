@@ -38,7 +38,7 @@ const client = new QueryClient({
 
 const saved = persister(`fheta.cache.${telegramUser()?.id ?? 0}`);
 
-const heavy = new Set(["source", "diff", "search", "bind-review", "binds", "admin"]);
+const heavy = new Set(["source", "diff", "search", "bind-review", "binds", "admin", "bind", "developer", "stats"]);
 
 function Background() {
   useBackButton();

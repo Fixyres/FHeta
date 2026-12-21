@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useShown } from "@/nav/store";
 import { bindOptions } from "@/lib/queries";
 import type { BindRequest, MyBind } from "@/lib/types";
 
@@ -11,7 +12,10 @@ export function normalizeRepo(value: string): string | null {
   return `${owner}/${name}`;
 }
 
-export const useMyBind = () => useQuery(bindOptions());
+export function useMyBind() {
+  const shown = useShown();
+  return useQuery({ ...bindOptions(), refetchInterval: shown ? 20_000 : false, refetchOnWindowFocus: shown });
+}
 
 const after = (a: BindRequest, b: BindRequest) => a.created_at > b.created_at;
 

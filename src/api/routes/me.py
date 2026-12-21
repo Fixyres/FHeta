@@ -224,9 +224,11 @@ async def view(svc: ServicesDep, request: Request, user: OptionalUser, module_id
 
 
 @router.get("/me/developer", response_model=DeveloperDashboard)
-async def developer(svc: ServicesDep, user: CurrentUser) -> dict:
-    binding = await svc.bindings.binding(user["uid"])
+async def developer(svc: ServicesDep, user: CurrentUser, repo: str | None = None) -> dict:
+    binding = await svc.bindings.dashboard(user["uid"], repo)
     if not binding:
+        if repo:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "repo not bound")
         return {"repo": None, "modules": [], "reviews": []}
     found = await svc.social.developer(binding["repo"])
     return {
@@ -240,8 +242,10 @@ async def developer(svc: ServicesDep, user: CurrentUser) -> dict:
 
 
 @router.get("/me/developer/stats")
-async def developer_stats(svc: ServicesDep, user: CurrentUser, days: Literal["7", "30", "90", "365"] = "30") -> dict:
-    binding = await svc.bindings.binding(user["uid"])
+async def developer_stats(
+    svc: ServicesDep, user: CurrentUser, days: Literal["7", "30", "90", "365"] = "30", repo: str | None = None
+) -> dict:
+    binding = await svc.bindings.dashboard(user["uid"], repo)
     if not binding:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "repo not bound")
     unit, count = {"7": ("day", 7), "30": ("day", 30), "90": ("week", 13), "365": ("month", 12)}[days]
