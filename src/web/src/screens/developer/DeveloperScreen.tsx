@@ -6,8 +6,8 @@ import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
-import { crawlModules, profileOptions, useMe } from "@/lib/queries";
-import type { CollectionDetail, ModuleCard as Module } from "@/lib/types";
+import { crawlModules, personOptions, profileOptions, useMe } from "@/lib/queries";
+import type { CollectionDetail, DeveloperProfile, ModuleCard as Module } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
 import { bindsOptions } from "@/screens/admin/queries";
 import { ProfileBan } from "@/screens/admin/Ban";
@@ -29,21 +29,53 @@ function cached(client: QueryClient, repo: string): Author | undefined {
 
 function Ban({ author }: { author: Author }) {
   const allowed = useMe((me) => me.admin).data;
-  const repo = author.repo.toLowerCase();
+  const repo = author.repo?.toLowerCase();
   const bound = useQuery({
     ...bindsOptions("decided"),
-    enabled: Boolean(allowed),
+    enabled: Boolean(allowed && repo && !author.key),
     select: (list) => list.find((bind) => bind.status === "approved" && bind.repo.toLowerCase() === repo)?.user.id,
   }).data;
-  const query = bound ? String(bound) : author.username;
+  const query = author.key || (bound ? String(bound) : author.username);
   return allowed && query ? <ProfileBan query={query} /> : null;
 }
 
-export function DeveloperScreen({ repo }: { repo: string }) {
+export function Works({ data }: { data: DeveloperProfile }) {
+  const { s } = useI18n();
+  return (
+    <>
+      {data.repo && (
+        <Section title={s.common.modules} className="mt-6">
+          {data.modules.length ? (
+            <div className="grid grid-cols-1 gap-2">
+              {data.modules.map((module) => (
+                <ModuleCard key={module.id} module={module} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={Package} title={s.profile.empty} />
+          )}
+        </Section>
+      )}
+      {data.collections.length > 0 && (
+        <Section title={s.common.collections} className="mt-6">
+          <div className="grid grid-cols-1 gap-2">
+            {data.collections.map((collection) => (
+              <CollectionCard key={collection.id} collection={collection} owner={false} />
+            ))}
+          </div>
+        </Section>
+      )}
+    </>
+  );
+}
+
+export function DeveloperScreen({ repo, person }: { repo?: string; person?: string }) {
   const { s } = useI18n();
   const client = useQueryClient();
-  const [early] = useState(() => cached(client, repo));
-  const query = useQuery(profileOptions(repo));
+  const [early] = useState(() => (repo ? cached(client, repo) : undefined));
+  const byRepo = useQuery({ ...profileOptions(repo ?? ""), enabled: Boolean(repo) });
+  const byKey = useQuery({ ...personOptions(person ?? ""), enabled: Boolean(person) });
+  const query = repo ? byRepo : byKey;
   const data = query.data;
   const head = data ?? early;
   useEffect(() => {
@@ -60,29 +92,9 @@ export function DeveloperScreen({ repo }: { repo: string }) {
     <Screen>
       <Hero author={head} />
       <Ban author={head} />
-      <Section title={s.common.modules} className="mt-6">
-        {query.isPending && <Pending />}
-        {query.isError && <Failure error={query.error} onRetry={() => query.refetch()} />}
-        {data &&
-          (data.modules.length ? (
-            <div className="grid grid-cols-1 gap-2">
-              {data.modules.map((module) => (
-                <ModuleCard key={module.id} module={module} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState icon={Package} title={s.profile.empty} />
-          ))}
-      </Section>
-      {data && data.collections.length > 0 && (
-        <Section title={s.common.collections} className="mt-6">
-          <div className="grid grid-cols-1 gap-2">
-            {data.collections.map((collection) => (
-              <CollectionCard key={collection.id} collection={collection} owner={false} />
-            ))}
-          </div>
-        </Section>
-      )}
+      {query.isPending && <Pending className="mt-6" />}
+      {query.isError && <Failure error={query.error} onRetry={() => query.refetch()} />}
+      {data && <Works data={data} />}
     </Screen>
   );
 }

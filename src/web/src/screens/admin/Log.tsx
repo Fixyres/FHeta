@@ -1,14 +1,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderGit2, Package, ScrollText, ShieldCheck } from "lucide-react";
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { calmIn, idle } from "@/lib/idle";
 import { haptic } from "@/lib/telegram";
 import type { LogEntry } from "@/lib/types";
-import { useScroller } from "@/nav/layer";
 import type { AdminPane } from "@/nav/routes";
 import { Chip, type Target, useTarget } from "@/screens/admin/Link";
 import { who } from "@/screens/admin/Person";
@@ -143,52 +141,11 @@ const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
 });
 
 const Entries = memo(function Entries({ entries, self, onPane }: { entries: LogEntry[]; self?: number; onPane?: (pane: AdminPane) => void }) {
-  const scroller = useScroller();
-  const list = useRef<HTMLDivElement>(null);
-  const [root, setRoot] = useState<HTMLElement | null>(null);
-  const [margin, setMargin] = useState(0);
-
-  useLayoutEffect(() => {
-    const element = scroller.current;
-    const node = list.current;
-    if (!element || !node) return;
-    setRoot(element);
-    const measure = () => setMargin(node.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (element.firstElementChild) observer.observe(element.firstElementChild, { box: "border-box" });
-    return () => observer.disconnect();
-  }, [scroller]);
-
-  const getItemKey = useCallback((index: number) => entries[index]!.id, [entries]);
-  const estimateSize = useCallback(
-    (index: number) => {
-      const entry = entries[index]!;
-      return 72 + (entry.details.reason ? 44 : 0) + (entry.details.body ? 44 : 0) + (plan(entry, self, Boolean(onPane)).extras.length ? 36 : 0);
-    },
-    [entries, self, onPane],
-  );
-  const rows = useVirtualizer({
-    count: entries.length,
-    getScrollElement: () => root,
-    initialRect: { width: window.innerWidth, height: window.innerHeight },
-    getItemKey,
-    estimateSize,
-    scrollMargin: margin,
-    overscan: 3,
-  });
-
   return (
-    <Group ref={list} className="divide-y-0" style={{ height: rows.getTotalSize() }}>
-      {rows.getVirtualItems().map(({ key, index, start }) => (
-        <div
-          key={key}
-          ref={rows.measureElement}
-          data-index={index}
-          className={cn("absolute inset-x-0 top-0", index > 0 && "border-t border-hair")}
-          style={{ transform: `translateY(${start - margin}px)` }}
-        >
-          <Entry entry={entries[index]!} self={self} onPane={onPane} />
+    <Group>
+      {entries.map((entry) => (
+        <div key={entry.id} className="[contain-intrinsic-size:auto_96px] [content-visibility:auto]">
+          <Entry entry={entry} self={self} onPane={onPane} />
         </div>
       ))}
     </Group>

@@ -41,7 +41,6 @@ def person(user: dict[str, Any] | None) -> dict[str, Any] | None:
         "name": user["name"],
         "username": user["username"],
         "photo": user["photo"],
-        "joined_at": user["created_at"],
         "banned": user["banned"],
         "admin": user["tg_id"] in get_settings().admin_ids,
         "banned_at": user["banned_at"],
@@ -216,7 +215,7 @@ class Bindings:
         admins = {self.users.keys.user(tg) for tg in self.settings.admin_ids}
         return {
             r["repo"].lower(): {k: r[k] for k in ("name", "username", "photo", "repo", "banned")}
-            | {"admin": r["uid"] in admins}
+            | {"admin": r["uid"] in admins, "key": r["uid"].hex()}
             for r in rows
         }
 
@@ -279,7 +278,12 @@ class Bindings:
         )
         judge = await self.users.get(row["decided_by"]) if row["decided_by"] else None
         return request_view(row) | {
-            "decided_by": {"id": row["decided_by"], "name": judge["name"] if judge else None}
+            "decided_by": {
+                "id": row["decided_by"],
+                "name": judge["name"] if judge else None,
+                "username": judge["username"] if judge else None,
+                "photo": judge["photo"] if judge else None,
+            }
             if row["decided_by"]
             else None,
             "user": person(await self.users.by_uid(row["uid"])),

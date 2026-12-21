@@ -636,20 +636,28 @@ class Admin:
         return (
             person(user)
             | counts
-            | {"known": True, "repo": binding["repo"] if binding else None, "admin": self.is_admin(tg_id)}
+            | {
+                "known": True,
+                "key": user["uid"].hex(),
+                "repo": binding["repo"] if binding else None,
+                "admin": self.is_admin(tg_id),
+            }
         )
 
     async def find_user(self, query: str) -> dict[str, Any]:
         value = query.strip().removeprefix("@")
         if value.isdigit():
             return await self.user(int(value))
-        row = await self.db.fetchrow(
-            "select u.* from repo_binds b join users u on u.uid = b.uid "
-            "where b.status = 'approved' and lower(b.repo) = lower(%s) limit 1"
-            if "/" in value
-            else "select * from users where lower(username) = lower(%s) limit 1",
-            value,
-        )
+        if re.fullmatch(r"[0-9a-f]{64}", value):
+            row = await self.db.fetchrow("select * from users where uid = %s", bytes.fromhex(value))
+        else:
+            row = await self.db.fetchrow(
+                "select u.* from repo_binds b join users u on u.uid = b.uid "
+                "where b.status = 'approved' and lower(b.repo) = lower(%s) limit 1"
+                if "/" in value
+                else "select * from users where lower(username) = lower(%s) limit 1",
+                value,
+            )
         if not row:
             raise AdminError("user_not_found", 404)
         return await self.user(self.users.decode(row)["tg_id"])

@@ -228,7 +228,7 @@ export function ReviewScreen({ id }: { id: number }) {
       <div className="rounded-2xl bg-surface p-4 surface-ring">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge>{kind(data.kind)}</Badge>
-          <Badge tone={tone(data.status)}>{s.admin.status(data.status)}</Badge>
+          {data.status !== "pending" && <Badge tone={tone(data.status)}>{s.admin.status(data.status)}</Badge>}
           {data.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
         </div>
         <div className="mt-3 flex items-baseline gap-3">

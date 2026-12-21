@@ -6,7 +6,7 @@ import { BanMark } from "@/ui/BanMark";
 import { Avatar } from "@/ui/Img";
 
 export const who = (person: { id: number; name: string | null; username?: string | null } | null | undefined) =>
-  person ? person.name || (person.username ? `@${person.username}` : String(person.id)) : "FHeta";
+  person ? (person.name && /[\p{L}\p{N}]/u.test(person.name) ? person.name : person.username ? `@${person.username}` : String(person.id)) : "FHeta";
 
 export function Person({ person, banned, admin, trailing }: { person: Who; banned?: boolean; admin?: boolean; trailing?: ReactNode }) {
   const { s } = useI18n();

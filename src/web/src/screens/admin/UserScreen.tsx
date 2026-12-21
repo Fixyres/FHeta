@@ -7,10 +7,11 @@ import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
-import { useMe } from "@/lib/queries";
+import { personOptions, useMe } from "@/lib/queries";
 import { haptic, telegramUser, tg } from "@/lib/telegram";
 import type { UserInfo } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
+import { Works } from "@/screens/developer/DeveloperScreen";
 import { Banning } from "@/screens/admin/Ban";
 import { useTarget } from "@/screens/admin/Link";
 import { LogList } from "@/screens/admin/Log";
@@ -126,7 +127,7 @@ function Key({ id }: { id: number }) {
 }
 
 function Stats({ user }: { user: Known }) {
-  const { s, num, lang } = useI18n();
+  const { s, num } = useI18n();
   const items = [
     { label: s.admin.comments, value: user.comments },
     { label: s.admin.collections, value: user.collections },
@@ -142,10 +143,15 @@ function Stats({ user }: { user: Known }) {
           </div>
         ))}
       </div>
-      {user.joined_at && <p className="px-4 py-3 text-meta text-fg-2">{s.admin.joined(new Date(user.joined_at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" }))}</p>}
       {user.admin && <Key id={user.id} />}
     </Group>
   );
+}
+
+function Profile({ person }: { person: string }) {
+  const profile = useQuery(personOptions(person));
+  if (profile.isError) return <Failure error={profile.error} onRetry={() => profile.refetch()} />;
+  return profile.data ? <Works data={profile.data} /> : null;
 }
 
 export function UserScreen({ id }: { id: number }) {
@@ -186,6 +192,7 @@ export function UserScreen({ id }: { id: number }) {
       {known && !staff && telegramUser()?.id !== known.id && (
         <Banning ref={banned} user={known} />
       )}
+      {known && <Profile person={known.key} />}
       {staff && (
         <Section title={s.admin.actions} className="mt-6">
           <LogList actor={id} active self={id} empty={s.admin.noActions} />

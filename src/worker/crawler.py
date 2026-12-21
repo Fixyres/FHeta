@@ -64,12 +64,16 @@ class Crawler:
     async def close(self) -> None:
         await self.http.aclose()
 
-    async def _branch(self, repo: str) -> str | None:
+    async def _branch(self, repo: str) -> tuple[str, str] | None:
         response = await self.http.get(f"{self.settings.github_api_url}/repos/{repo}")
         if response.status_code != 200:
             log.warning("%s: HTTP %s", repo, response.status_code)
             return None
-        return response.json().get("default_branch")
+        data = response.json()
+        target = data.get("full_name") or repo
+        if not data.get("default_branch") or not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", target):
+            return None
+        return target, data["default_branch"]
 
     async def _download(self, repo: str, branch: str) -> bytes | None:
         url = f"{self.settings.github_codeload_url}/{repo}/zip/refs/heads/{quote(branch)}"
@@ -118,10 +122,11 @@ class Crawler:
         name = repo["name"]
         if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", name):
             return 0
-        branch = await self._branch(name)
-        if not branch:
+        found = await self._branch(name)
+        if not found:
             return 0
-        blob = await self._download(name, branch)
+        target, branch = found
+        blob = await self._download(target, branch)
         if blob is None:
             return 0
         try:

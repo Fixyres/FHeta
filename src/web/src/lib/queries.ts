@@ -167,6 +167,16 @@ export const profileOptions = (repo: string) =>
     },
   });
 
+export const personOptions = (key: string) =>
+  queryOptions({
+    queryKey: ["profile", "person", key],
+    queryFn: async () => {
+      const found = await api.person(key);
+      await preload([found.photo, ...found.modules.slice(0, 8).map((item) => item.icon), ...found.collections.slice(0, 4).map((item) => item.avatar)]);
+      return found;
+    },
+  });
+
 export const developerOptions = (repo: string) =>
   queryOptions({
     queryKey: ["developer", repo],

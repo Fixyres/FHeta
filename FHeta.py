@@ -1234,7 +1234,7 @@ class FHeta(loader.Module):
             version = f" (<code>v{escape(review['version'])}</code>)"
         text = (
             f"{self.ui.emoji('module')} <b>{self.name(review)}</b> <b>{self.strings['author']}</b> "
-            f"{', '.join(authors) or '???'}{version}"
+            f"<b>{', '.join(authors) or '???'}</b>{version}"
         )
         description = self.ui.text(review.get("description"))
         if description:
@@ -1247,7 +1247,7 @@ class FHeta(loader.Module):
 
     def name(self, review: dict[str, Any]) -> str:
         return self.href(
-            f"https://t.me/FHeta_app?startapp=module_{review['module_id']}",
+            review.get("url") or f"https://t.me/FHeta_app?startapp=module_{review['module_id']}",
             utils.escape_html(review.get("name") or review["path"]),
         )
 

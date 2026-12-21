@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { usePrerender } from "@/nav/prerender";
 import { intent } from "@/lib/intent";
-import { beginOpening, open, prepare, profileOptions, useMe, warmCollection, warmModule } from "@/lib/queries";
+import { beginOpening, open, personOptions, prepare, profileOptions, useMe, warmCollection, warmModule } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { Who } from "@/lib/types";
 import type { Route } from "@/nav/routes";
@@ -51,6 +51,7 @@ async function fill(client: QueryClient, route: Route) {
     if (review) await client.prefetchQuery(diffOptions(route.id, review.status === "accepted" || review.status === "rejected"));
   }
   if (route.name === "developer") await client.prefetchQuery(profileOptions(route.repo));
+  if (route.name === "person") await client.prefetchQuery(personOptions(route.key));
 }
 
 async function warm(client: QueryClient, route: Route) {
@@ -72,7 +73,7 @@ async function go(client: QueryClient, target: Target) {
   if (current() && nav.prepared(route)) nav.push(route);
 }
 
-async function resolveProfile(client: QueryClient, query: string | null, repo: string | null): Promise<Route | null> {
+async function resolveProfile(client: QueryClient, query: string | null, repo: string | null, key: string | null): Promise<Route | null> {
   if (query) {
     const user = await client.ensureQueryData(userOptions(query)).catch(() => null);
     if (user?.known) {
@@ -80,7 +81,8 @@ async function resolveProfile(client: QueryClient, query: string | null, repo: s
       return { name: "adminUser", id: user.id };
     }
   }
-  return repo ? { name: "developer", repo } : null;
+  if (repo) return { name: "developer", repo };
+  return key ? { name: "person", key } : null;
 }
 
 export function useBound(repo: string | null) {
@@ -123,12 +125,12 @@ export function useTarget(target: Target | null, before?: () => void) {
   };
 }
 
-export function useProfile(repo: string | null | undefined, username: string | null | undefined) {
+export function useProfile(repo: string | null | undefined, username: string | null | undefined, key?: string | null) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
-  const query = admin ? repo ?? username ?? null : null;
-  const ref = usePrerender(query || repo ? JSON.stringify([query, repo]) : "", async () => {
-    const route = await resolveProfile(client, query, repo ?? null);
+  const query = admin ? repo ?? key ?? username ?? null : null;
+  const ref = usePrerender(query || repo || key ? JSON.stringify([query, repo, key]) : "", async () => {
+    const route = await resolveProfile(client, query, repo ?? null, key ?? null);
     if (route) await fill(client, route);
     return route;
   });
@@ -137,14 +139,20 @@ export function useProfile(repo: string | null | undefined, username: string | n
     ...intent(() => {
       if (query) void client.prefetchQuery(userOptions(query));
       else if (repo) void client.prefetchQuery(profileOptions(repo));
+      else if (key) void client.prefetchQuery(personOptions(key));
     }),
     onClick: async () => {
       haptic("light");
       const current = beginOpening();
-      const route = await resolveProfile(client, query, repo ?? null);
+      const route = await resolveProfile(client, query, repo ?? null, key ?? null);
       if (!current()) return;
       if (route?.name === "adminUser") return go(client, { kind: "user", id: route.id });
       if (repo) return go(client, { kind: "repo", repo, bound: true });
+      if (route?.name === "person") {
+        await Promise.race([warm(client, route), new Promise((resolve) => setTimeout(resolve, 1500))]);
+        if (current() && nav.prepared(route)) nav.push(route);
+        return;
+      }
       if (username) tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${username}`);
     },
   };

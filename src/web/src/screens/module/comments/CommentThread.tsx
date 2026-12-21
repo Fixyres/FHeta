@@ -28,8 +28,9 @@ export type Shared = {
 function Profile({ comment, label, className, children }: { comment: Comment; label?: string; className: string; children: ReactNode }) {
   const repo = comment.author?.repo;
   const username = comment.author?.username;
-  const link = useProfile(repo, username);
-  if (!repo && !username) return <span className={className}>{children}</span>;
+  const key = comment.author?.key;
+  const link = useProfile(repo, username, key);
+  if (!repo && !username && !key) return <span className={className}>{children}</span>;
   return (
     <Pressable
       {...link}

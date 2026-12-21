@@ -15,6 +15,7 @@ class Owner(BaseModel):
     repo: str
     banned: bool
     admin: bool = False
+    key: str | None = None
 
 
 class Coauthor(BaseModel):
@@ -84,11 +85,13 @@ class FoundCollection(PublicCollection):
 
 
 class DeveloperProfile(BaseModel):
+    key: str
     name: str | None
     username: str | None
     photo: str | None
     banned: bool
-    repo: str
+    admin: bool
+    repo: str | None
     modules: list[ModuleCard]
     collections: list[PublicCollection]
 

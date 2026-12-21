@@ -57,7 +57,7 @@ function Rate({ collection, ready }: { collection: Collection; ready: boolean })
 }
 
 function Owner({ owner }: { owner: Collection["owner"] }) {
-  const link = useProfile(owner.repo, owner.username);
+  const link = useProfile(owner.repo, owner.username, owner.key);
   const by = owner.name || (owner.username ? `@${owner.username}` : owner.repo);
   if (!by) return null;
   const { repo, username } = owner;
@@ -69,7 +69,7 @@ function Owner({ owner }: { owner: Collection["owner"] }) {
       {owner.banned && <BanMark />}
     </>
   );
-  if (!repo && !username) return <p className="flex h-8 min-w-0 items-center gap-2 text-subhead font-medium text-fg-2">{face}</p>;
+  if (!repo && !username && !owner.key) return <p className="flex h-8 min-w-0 items-center gap-2 text-subhead font-medium text-fg-2">{face}</p>;
   return (
     <div className="-ml-1 flex min-w-0 text-subhead font-medium text-fg-2">
       <Pressable

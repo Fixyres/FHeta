@@ -9,7 +9,7 @@ import { Avatar } from "@/ui/Img";
 import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
-export type Author = NonNullable<ModuleCard["owner"]>;
+export type Author = Omit<NonNullable<ModuleCard["owner"]>, "repo"> & { repo: string | null };
 
 export function Hero({ author }: { author: Author }) {
   const { s } = useI18n();
@@ -42,9 +42,11 @@ export function Hero({ author }: { author: Author }) {
               {s.profile.message}
             </Button>
           )}
-          <Button icon={ArrowUpRight} onClick={() => open(`${import.meta.env.VITE_GITHUB_URL}/${author.repo}`, false)} className="flex-1">
-            {s.profile.repo}
-          </Button>
+          {author.repo && (
+            <Button icon={ArrowUpRight} onClick={() => open(`${import.meta.env.VITE_GITHUB_URL}/${author.repo}`, false)} className="flex-1">
+              {s.profile.repo}
+            </Button>
+          )}
         </div>
       </div>
     </>

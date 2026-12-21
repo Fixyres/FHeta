@@ -37,6 +37,7 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-body font-semibold">{reviewName(review)}</span>
           {review.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
+          <span className="ml-auto shrink-0 pl-2 text-meta text-fg-3 tabular-nums">{ago(review.decided_at ?? review.created_at)}</span>
         </div>
         {byline && (
           <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
@@ -46,9 +47,8 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
         )}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <Badge>{kind(review.kind)}</Badge>
-          <Badge tone={tone(review.status)}>{s.admin.status(review.status)}</Badge>
+          {review.status !== "pending" && <Badge tone={tone(review.status)}>{s.admin.status(review.status)}</Badge>}
           {review.mine && <Badge tone={review.mine === "accept" ? "good" : "bad"}>{review.mine === "accept" ? s.admin.youSigned : s.admin.youRejected}</Badge>}
-          <span className="ml-auto shrink-0 text-meta text-fg-3 tabular-nums">{ago(review.decided_at ?? review.created_at)}</span>
         </div>
         {review.signed && (
           <div className="mt-2 flex items-center gap-3">

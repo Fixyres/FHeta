@@ -29,7 +29,8 @@ def _render(
     def person(value: dict[str, Any] | None) -> str:
         if not value:
             return "FHeta"
-        label = value.get("name") or (f"@{value['username']}" if value.get("username") else str(value["id"]))
+        label = value.get("name") if any(char.isalnum() for char in value.get("name") or "") else None
+        label = label or (f"@{value['username']}" if value.get("username") else str(value["id"]))
         return _link(app(f"admin_user_{int(value['id'])}"), name(label))
 
     who = person(actor or ({"id": entry["actor"]} if entry["actor"] else None))

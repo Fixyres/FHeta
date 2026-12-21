@@ -7,7 +7,7 @@ export type Sort = "popular" | "new" | "updated";
 export type Kind = "modules" | "all" | "collections";
 export type Localized = Record<string, string>;
 
-type Person = { name: string | null; username: string | null; photo: string | null; banned: boolean; admin?: boolean };
+type Person = { name: string | null; username: string | null; photo: string | null; banned: boolean; admin?: boolean; key?: string | null };
 
 export type Me = {
   name: string;
@@ -113,7 +113,7 @@ export type CollectionEvent = {
   at: string;
 };
 
-export type DeveloperProfile = Person & { repo: string; modules: ModuleCard[]; collections: Collection[] };
+export type DeveloperProfile = Person & { key: string; admin: boolean; repo: string | null; modules: ModuleCard[]; collections: Collection[] };
 
 type FoundCollection = Collection & { modules: { id: string; name: string; author: string | null }[] };
 
@@ -260,17 +260,17 @@ export type ReviewDiff =
   | { available: false; name: string }
   | ({ available: true; name: string } & ({ from_revision: string; to_revision: string; hunks: Diff["hunks"] } | { revision: string; lines: string[] }));
 
-export type Account = Who & { joined_at: string | null; banned: boolean; banned_at: string | null; ban_reason: string | null };
+export type Account = Who & { banned: boolean; banned_at: string | null; ban_reason: string | null };
 
 export type AdminBind = BindRequest & {
   own: boolean;
-  decided_by: { id: number; name: string | null } | null;
+  decided_by: { id: number; name: string | null; username: string | null; photo: string | null } | null;
   user: Account;
   binding: BindRequest | null;
   target: { repo: string; url: string; owner: (Account & { since: string | null }) | null; rivals: { id: number; repo: string; status: BindStatus; created_at: string; user: Account }[] };
 };
 
-export type UserInfo = (Account & { known: true; comments: number; collections: number; votes: number; repo: string | null; admin: boolean }) | { id: number; known: false; banned: false };
+export type UserInfo = (Account & { known: true; key: string; comments: number; collections: number; votes: number; repo: string | null; admin: boolean }) | { id: number; known: false; banned: false };
 
 export type AdminRepo = { name: string; enabled: boolean; official: boolean; branch: string | null; files: number | null; crawled_at: string | null; modules: number; bound: boolean };
 

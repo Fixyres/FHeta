@@ -150,6 +150,7 @@ export const api = {
   developer: () => request<Developer>("/me/developer"),
   stats: (days: Period) => request<Stats>(`/me/developer/stats?days=${days}`),
   profile: (repo: string) => request<DeveloperProfile>(`/developers/${repoPath(repo)}`),
+  person: (key: string) => request<DeveloperProfile>(`/people/${key}`),
   share: (body: { kind: "module" | "collection"; id: string; lang: string }) => request<{ id: string }>("/share", { method: "POST", body }),
   myBind: () => request<MyBind>("/me/bind"),
   bind: (repo: string) => request<BindRequest>("/me/bind", { method: "POST", body: { repo } }),

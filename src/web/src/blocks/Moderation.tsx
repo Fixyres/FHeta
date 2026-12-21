@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { memo, startTransition, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
@@ -10,7 +10,6 @@ import { useMe } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
 import type { Who } from "@/lib/types";
 import { nav } from "@/nav/store";
-import { idle } from "@/lib/idle";
 import { PersonLink } from "@/screens/admin/Link";
 import { who } from "@/screens/admin/Person";
 import { collectionStatsOptions, moduleStatsOptions, refresh, useLive } from "@/screens/admin/queries";
@@ -68,14 +67,9 @@ export function RemoveButton({ target }: { target: Target }) {
 }
 
 const People = memo(function People({ people, onLeave }: { people: Who[]; onLeave: () => void }) {
-  const [count, setCount] = useState(12);
-  useEffect(() => {
-    if (count >= people.length) return;
-    return idle(() => startTransition(() => setCount((value) => value + 12)), 300);
-  }, [count, people.length]);
   return (
     <div className="grid grid-cols-1 gap-2">
-      {people.slice(0, count).map((person) => (
+      {people.map((person) => (
         <div key={person.id} className="rounded-xl bg-surface p-3 surface-ring [contain-intrinsic-size:auto_66px] [content-visibility:auto]">
           <PersonLink inset person={person} before={onLeave} />
         </div>

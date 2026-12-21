@@ -128,6 +128,9 @@ export function Sheet({ open: wanted, onClose, heavy, ...props }: Props) {
   closing.current = shown && !open;
   const later = useRef(() => {});
   useEffect(() => () => later.current(), []);
+  useEffect(() => {
+    if (open) later.current();
+  }, [open]);
   const finish = useCallback(() => {
     if (!closing.current) return;
     closing.current = false;

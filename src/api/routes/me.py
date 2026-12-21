@@ -9,6 +9,7 @@ from src.admin import AdminError
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.routes.modules import ModuleId, _module
 from src.api.schemas import DeveloperDashboard, DeveloperProfile, ModuleCard, card
+from src.api.services import Services
 from src.catalog.models import Platform, platforms
 
 router = APIRouter(prefix="/v1", tags=["me"])
@@ -247,6 +248,30 @@ async def developer_stats(svc: ServicesDep, user: CurrentUser, days: Literal["7"
     return await svc.social.stats(binding["repo"], unit, count)
 
 
+async def _profile(svc: Services, user: dict[str, Any] | None, person: dict[str, Any], repo: str | None) -> dict:
+    modules = (
+        await svc.db.fetch(
+            "select * from modules where not removed and lower(repo) = lower(%s) "
+            "order by likes - dislikes desc, likes desc, name",
+            repo,
+        )
+        if repo
+        else []
+    )
+    collections = await svc.social.collections(user["uid"] if user else None, owner=person["uid"])
+    return {
+        "key": person["uid"].hex(),
+        "name": person["name"],
+        "username": person["username"],
+        "photo": person["photo"],
+        "repo": repo,
+        "banned": person["banned"],
+        "admin": person["tg_id"] in svc.settings.admin_ids,
+        "modules": [card(m, svc.settings.public_url) for m in await svc.bindings.attach(modules)],
+        "collections": [c for c in collections if c["public"] and c["size"]],
+    }
+
+
 @router.get("/developers/{login}/{name}", response_model=DeveloperProfile)
 async def developer_profile(
     svc: ServicesDep,
@@ -261,21 +286,18 @@ async def developer_profile(
     person = binding and await svc.users.by_uid(binding["uid"])
     if not person:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "developer not found")
-    modules = await svc.db.fetch(
-        "select * from modules where not removed and lower(repo) = lower(%s) "
-        "order by likes - dislikes desc, likes desc, name",
-        binding["repo"],
-    )
-    collections = await svc.social.collections(user["uid"] if user else None, owner=binding["uid"])
-    return {
-        "name": person["name"],
-        "username": person["username"],
-        "photo": person["photo"],
-        "repo": binding["repo"],
-        "banned": person["banned"],
-        "modules": [card(m, svc.settings.public_url) for m in await svc.bindings.attach(modules)],
-        "collections": [c for c in collections if c["public"] and c["size"]],
-    }
+    return await _profile(svc, user, person, binding["repo"])
+
+
+@router.get("/people/{key}", response_model=DeveloperProfile)
+async def person_profile(
+    svc: ServicesDep, user: OptionalUser, key: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
+) -> dict:
+    person = await svc.users.by_uid(bytes.fromhex(key))
+    if not person:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "user not found")
+    binding = await svc.bindings.binding(person["uid"])
+    return await _profile(svc, user, person, binding["repo"] if binding else None)
 
 
 Sort = Literal["popular", "new", "updated"]

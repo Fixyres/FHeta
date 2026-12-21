@@ -106,7 +106,7 @@ const Card = memo(function Card({ bind }: { bind: AdminBind }) {
           {bind.decided_by && (
             <span className="flex min-w-0 items-center gap-1.5 text-meta text-fg-2">
               <span className="shrink-0">{s.admin.decidedBy}</span>
-              <UserChip person={{ ...bind.decided_by, username: null }} className="min-w-0 shrink" />
+              <UserChip person={bind.decided_by} className="min-w-0 shrink" />
             </span>
           )}
           {bind.decided_at && <span className="ml-auto shrink-0 text-meta text-fg-3 tabular-nums">{ago(bind.decided_at)}</span>}

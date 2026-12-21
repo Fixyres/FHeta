@@ -10,6 +10,7 @@ export type Route =
   | { name: "module"; id: string; tab?: ModuleTab; card?: ModuleCard }
   | { name: "collection"; id: string; card?: Collection }
   | { name: "developer"; repo: string }
+  | { name: "person"; key: string }
   | { name: "bind" }
   | { name: "review"; id: number }
   | { name: "adminUser"; id: number };

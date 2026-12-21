@@ -2,7 +2,6 @@ import difflib
 from functools import lru_cache
 from html import escape
 
-from pygments.formatters import HtmlFormatter
 from pygments.lexers import PythonLexer
 from pygments.token import STANDARD_TYPES, _TokenType
 
@@ -18,12 +17,47 @@ def _css(ttype: _TokenType) -> str:
     return STANDARD_TYPES[ttype]
 
 
+def _calls(tokens: list[tuple[str, str]], index: int) -> bool:
+    for _, value in tokens[index + 1 : index + 4]:
+        if value.strip():
+            return value.startswith("(")
+    return False
+
+
+def _tokens(text: str) -> list[tuple[str, str]]:
+    tokens = [
+        (_css(ttype), value)
+        for ttype, value in PythonLexer(stripnl=False, stripall=False, ensurenl=False).get_tokens(text)
+    ]
+    marked: list[tuple[str, str]] = []
+    origin = importing = False
+    depth = 0
+    for index, (css, value) in enumerate(tokens):
+        if css == "kn" and value == "from":
+            origin, importing = True, False
+        elif css == "kn" and value == "import":
+            importing, depth = origin, 0
+        elif importing and value == "(":
+            depth += 1
+        elif importing and value == ")":
+            depth -= 1
+        elif "\n" in value and depth <= 0:
+            origin = importing = False
+        if css == "nn" or (css == "o" and value == "."):
+            css = "n"
+        elif css == "n" and importing:
+            css = "ni"
+        elif css in ("n", "nb", "bp") and _calls(tokens, index):
+            css = "nf"
+        marked.append((css, value))
+    return marked
+
+
 @lru_cache(maxsize=256)
 def highlighted(source: str) -> tuple[str, ...]:
     text = "\n".join(_lines(source))
     rows: list[list[str]] = [[]]
-    for ttype, value in PythonLexer(stripnl=False, stripall=False, ensurenl=False).get_tokens(text):
-        css = _css(ttype)
+    for css, value in _tokens(text):
         for n, part in enumerate(value.split("\n")):
             if n:
                 rows.append([])
@@ -60,6 +94,31 @@ def diff_view(old: str, new: str) -> list[dict]:
 
 @lru_cache(maxsize=1)
 def token_css() -> str:
-    light = HtmlFormatter(style="friendly").get_token_style_defs('[data-theme="light"] .code')
-    dark = HtmlFormatter(style="github-dark").get_token_style_defs('[data-theme="dark"] .code')
-    return "\n".join(light + dark) + "\n"
+    groups = {
+        "keyword": ("k", "kd", "kn", "kr", "kt", "ow", "o", "sa"),
+        "constant": (
+            "kc", "kp", "m", "mb", "mf", "mh", "mi", "mo", "il", "no",
+            "se", "sh", "sr", "dl", "py", "nv", "vc", "vg", "vi", "vm",
+        ),
+        "string": ("s", "s1", "s2", "sb", "sc", "sd", "si", "sx", "ss", "l", "ld"),
+        "comment": ("c", "c1", "ch", "cm", "cp", "cpf", "cs"),
+        "function": ("nf", "fm", "nd"),
+        "entity": ("nc", "ne", "ni", "nl"),
+        "text": ("n", "na", "nb", "bp", "nn", "nx", "p", "pm", "x", "esc", "g", "w", "err"),
+    }
+    themes = {
+        "light": {
+            "keyword": "#cf222e", "constant": "#0550ae", "string": "#0a3069", "comment": "#59636e",
+            "function": "#6639ba", "entity": "#953800", "text": "#1f2328",
+        },
+        "dark": {
+            "keyword": "#ff7b72", "constant": "#79c0ff", "string": "#a5d6ff", "comment": "#9198a1",
+            "function": "#d2a8ff", "entity": "#ffa657", "text": "#f0f6fc",
+        },
+    }
+    return "".join(
+        f'[data-theme="{theme}"] .code :is({", ".join("." + name for name in names)})'
+        f" {{ color: {colors[group]}; font-style: normal; font-weight: normal }}\n"
+        for theme, colors in themes.items()
+        for group, names in groups.items()
+    )

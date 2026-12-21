@@ -37,6 +37,8 @@ export const RouteView = memo(function RouteView({ route }: { route: Route }) {
       return <CollectionScreen id={route.id} card={route.card} />;
     case "developer":
       return <DeveloperScreen repo={route.repo} />;
+    case "person":
+      return <DeveloperScreen person={route.key} />;
     case "bind":
       return <BindScreen />;
     case "review":

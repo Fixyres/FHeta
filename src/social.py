@@ -51,6 +51,7 @@ def _author(row: dict[str, Any], admins: set[bytes]) -> dict[str, Any] | None:
         "repo": row["author_repo"],
         "banned": row["author_banned"],
         "admin": row["uid"] in admins,
+        "key": row["uid"].hex(),
     }
 
 
@@ -308,6 +309,7 @@ class Social:
                 "repo": row["owner_repo"],
                 "banned": row["owner_banned"],
                 "admin": row["uid"] in self.admins,
+                "key": row["uid"].hex(),
             },
             "updated_at": row["updated_at"],
         }
