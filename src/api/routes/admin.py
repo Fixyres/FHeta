@@ -94,14 +94,19 @@ async def download_diff(
         diff = await svc.admin.diff(review_id, full=True)
     except AdminError as exc:
         raise _fail(exc) from None
-    if not diff["available"] or not diff["lines"]:
+    if not diff["available"] or not diff["text"]:
         raise HTTPException(404, "no_diff")
+    filename = (
+        diff["name"]
+        if "revision" in diff
+        else f"{diff['name'].removesuffix('.py')}-{diff['from_revision'][:10]}-{diff['to_revision'][:10]}.diff"
+    )
     return PlainTextResponse(
-        "\n".join(diff["lines"]) + "\n",
+        diff["text"],
         media_type="application/octet-stream",
         headers={
             "Cache-Control": "private, no-store",
-            "Content-Disposition": f'attachment; filename="review-{review_id}.diff"',
+            "Content-Disposition": f'attachment; filename="{filename}"',
             "Access-Control-Allow-Origin": "https://web.telegram.org",
         },
     )

@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from src.api.render import diff_view, highlighted
 from src.catalog.models import clean_source, module_id, source_sha
 from src.catalog.parser import parse_module
 from src.catalog.service import Catalog, InvalidModule
@@ -328,32 +329,32 @@ class Admin:
             target = await self.catalog.source(mid, item["sha256"]) if item["status"] == "accepted" else None
             current = await self.catalog.previous_revision(mid, item["sha256"]) if target else None
         if item["kind"] != "remove" and (target is None or target["source"] is None):
+            return {"available": False, "name": name}
+        if current and target:
             return {
-                "available": False,
-                "from_revision": None,
-                "to_revision": None,
-                "added": 0,
-                "removed": 0,
-                "lines": [],
-                "truncated": False,
+                "available": True,
+                "name": name,
+                "from_revision": current["sha256"],
+                "to_revision": target["sha256"],
+                "hunks": diff_view(current["source"], target["source"]),
+                "text": "".join(
+                    difflib.unified_diff(
+                        current["source"].splitlines(keepends=True),
+                        target["source"].splitlines(keepends=True),
+                        f"a/{name}@{current['sha256'][:10]}",
+                        f"b/{name}@{target['sha256'][:10]}",
+                    )
+                )
+                if full
+                else None,
             }
-        lines = list(
-            difflib.unified_diff(
-                current["source"].splitlines() if current else [],
-                target["source"].splitlines() if target else [],
-                f"a/{name}@{current['sha256'][:10]}" if current else "/dev/null",
-                f"b/{name}@{target['sha256'][:10]}" if target else "/dev/null",
-                lineterm="",
-            )
-        )
+        shown = target or current
         return {
             "available": True,
-            "from_revision": current["sha256"] if current else None,
-            "to_revision": target["sha256"] if target else None,
-            "added": sum(line.startswith("+") for line in lines[2:]),
-            "removed": sum(line.startswith("-") for line in lines[2:]),
-            "lines": lines if full else lines[:20000],
-            "truncated": not full and len(lines) > 20000,
+            "name": name,
+            "revision": shown["sha256"],
+            "lines": highlighted(shown["source"]),
+            "text": shown["source"] if full else None,
         }
 
     async def request_sign(self, review_id: int, admin_id: int) -> None:

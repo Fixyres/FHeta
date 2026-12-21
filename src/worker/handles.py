@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import html
 import logging
 import re
@@ -64,6 +65,25 @@ class Handles:
             return None
         return classify(username, response.text)
 
+    async def keep(self, username: str, url: str) -> str:
+        try:
+            response = await self.http.get(url)
+        except httpx.HTTPError as exc:
+            log.info("handle photo %s: %r", username, exc)
+            return url
+        data = response.content
+        if response.status_code != 200 or not data or len(data) > self.settings.avatar_max_bytes:
+            return url
+        etag = hashlib.sha256(data).hexdigest()[:16]
+        await self.db.execute(
+            "insert into handle_photos (username, etag, data) values (%s, %s, %s) "
+            "on conflict (username) do update set etag = excluded.etag, data = excluded.data",
+            username,
+            etag,
+            data,
+        )
+        return f"{self.settings.public_url}/v1/photos/{etag}.jpg"
+
     async def run_once(self) -> None:
         if time.monotonic() < self.paused:
             return
@@ -91,6 +111,8 @@ class Handles:
                 )
                 self.paused = time.monotonic() + self.settings.handles_pause
                 break
+            if found["photo"]:
+                found["photo"] = await self.keep(row["username"], found["photo"])
             await self.db.execute(
                 "insert into telegram_handles (username, kind, name, photo, checked_at) "
                 "values (%s, %s, %s, %s, now()) on conflict (username) do update set kind = excluded.kind, "

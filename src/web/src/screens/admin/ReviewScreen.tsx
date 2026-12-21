@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUpRight, BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
-import { memo, useMemo, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
 import { Failure } from "@/blocks/Failure";
@@ -10,7 +9,6 @@ import { ApiError, admin } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { problem } from "@/lib/problem";
-import { highlightDiff } from "@/lib/python";
 import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminReview } from "@/lib/types";
@@ -19,7 +17,7 @@ import { type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link
 import { diffOptions, refresh, reviewOptions, useLive } from "@/screens/admin/queries";
 import { reviewName, tone, useKind } from "@/screens/admin/Reviews";
 import { Tally } from "@/screens/admin/Tally";
-import { save, tints } from "@/screens/module/Code";
+import { type Line, Meta, plain, save, short, Table } from "@/screens/module/Code";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -28,68 +26,19 @@ import { TextArea } from "@/ui/Field";
 import { Pending } from "@/ui/Pending";
 import { Byline } from "@/screens/module/Hero";
 
-function numbered(lines: string[]) {
-  let old = 0;
-  let next = 0;
-  return lines.map((line, index) => {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-    if (hunk) {
-      old = Number(hunk[1]);
-      next = Number(hunk[2]);
-    }
-    if (index < 2 || hunk) return null;
-    const kind = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "context";
-    const number = kind === "removed" ? old : next;
-    if (kind !== "added") old++;
-    if (kind !== "removed") next++;
-    return { kind, number } as const;
-  });
+function Frame({ children }: { children: ReactNode }) {
+  return <div className="no-scrollbar relative max-h-[min(60svh,36rem)] overflow-y-auto overscroll-contain rounded-lg">{children}</div>;
 }
 
-const Table = memo(function Table({ lines }: { lines: string[] }) {
-  const rowHeight = 20;
-  const frame = useRef<HTMLDivElement>(null);
-  const numbers = useMemo(() => numbered(lines), [lines]);
-  const width = useMemo(() => `${String(numbers.reduce((max, row) => Math.max(max, row?.number ?? 0), 0)).length}ch`, [numbers]);
-  const paint = useMemo(() => lines.length <= 3000 ? highlightDiff(lines) : null, [lines]);
-  const rows = useVirtualizer({
-    count: lines.length,
-    getScrollElement: () => frame.current,
-    initialRect: { width: window.innerWidth, height: 400 },
-    estimateSize: () => rowHeight,
-    overscan: 10,
-  });
-  const visible = rows.getVirtualItems();
-  const html = paint?.((visible.at(-1)?.index ?? 0) + 1);
-  return (
-    <div ref={frame} className="code selectable max-h-[min(52svh,32rem)] overflow-auto rounded-lg bg-surface font-mono text-footnote leading-5 surface-ring [overflow-anchor:none]">
-      <div className="w-max min-w-full" style={{ height: rows.getTotalSize(), paddingTop: visible[0]?.start ?? 0 }}>
-        {visible.map(({ index }) => {
-          const row = numbers[index];
-          if (!row) return <div key={index} className="h-5 bg-surface-2 px-2 whitespace-pre text-fg-3">{lines[index]}</div>;
-          return (
-            <div key={index} className={cn(tints[row.kind], "flex h-5 bg-(--tint) pr-2 whitespace-pre text-fg")}>
-              <span style={{ width }} className="ml-1 shrink-0 text-right text-fg-3 tabular-nums select-none">{row.number}</span>
-              <span className={cn("w-4 text-center select-none", row.kind === "added" ? "text-good" : "text-bad")}>{lines[index]?.[0]}</span>
-              {html ? <span dangerouslySetInnerHTML={{ __html: html[index] || " " }} /> : <span>{lines[index]?.slice(1)}</span>}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-});
-
-function Changes({ id, name, settled }: { id: number; name: string; settled: boolean }) {
+function Changes({ id, settled }: { id: number; settled: boolean }) {
   const { s } = useI18n();
   const diff = useQuery(diffOptions(id, settled));
   const download = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (name: string) => {
       const { ticket } = await admin.download(id);
       const url = new URL(`${import.meta.env.VITE_API_BASE}/admin/download.diff`, location.origin);
       url.searchParams.set("ticket", ticket);
-      const file = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || `review-${id}`;
-      save(`${file}.diff`, url);
+      save(name, url);
     },
   });
   if (diff.isPending) return <Pending className="min-h-40" />;
@@ -97,23 +46,37 @@ function Changes({ id, name, settled }: { id: number; name: string; settled: boo
     if (diff.error instanceof ApiError && diff.error.status === 404) return <EmptyState icon={FileCode} title={s.admin.noChanges} className="min-h-40" />;
     return <Failure error={diff.error} onRetry={() => diff.refetch()} />;
   }
-  const { available, lines, added, removed, truncated } = diff.data;
-  if (available === false) return <EmptyState icon={FileX} title={s.admin.noDiff} hint={s.admin.noDiffHint} className="min-h-40 rounded-2xl bg-surface surface-ring" />;
-  if (!lines.length) return <EmptyState icon={GitCompare} title={s.admin.noChanges} className="min-h-40" />;
-  const text = () => `${lines.join("\n")}\n`;
+  const data = diff.data;
+  if (!data.available) return <EmptyState icon={FileX} title={s.admin.noDiff} hint={s.admin.noDiffHint} className="min-h-40 rounded-2xl bg-surface surface-ring" />;
+  const error = download.isError && <p role="alert" className="mb-2 text-meta text-bad">{problem(download.error)}</p>;
+  if ("revision" in data) {
+    const text = () => `${plain(data.lines.join("\n"))}\n`;
+    return (
+      <>
+        <Meta left={short(data.revision)}>
+          <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyCode} onClick={() => void copy(text()).then(() => haptic("success"))} />
+          <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={() => download.mutate(data.name)} />
+        </Meta>
+        {error}
+        <Frame><Table key={data.revision} lines={data.lines} columns={1} /></Frame>
+      </>
+    );
+  }
+  const lines = data.hunks.flatMap((hunk): Line[] => [{ kind: "hunk", html: hunk.header }, ...hunk.lines]);
+  const text = () => `${lines.map((line) => (line.kind === "hunk" ? line.html : `${{ context: " ", added: "+", removed: "-" }[line.kind]}${plain(line.html)}`)).join("\n")}\n`;
+  const name = `${short(data.from_revision)}-${short(data.to_revision)}.diff`;
   return (
     <>
-      <div className="mb-2 flex items-center gap-3 px-1 text-meta tabular-nums">
-        <span className="text-good">+{added}</span>
-        <span className="text-bad">−{removed}</span>
-        <span className="min-w-0 flex-1 truncate text-fg-3">{truncated && s.admin.truncated}</span>
-        <div className="-my-1.5 -mr-2 flex shrink-0">
-          <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyDiff} onClick={() => void copy(text()).then(() => haptic("success"))} />
-          <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} busy={download.isPending} onClick={() => download.mutate()} />
-        </div>
-      </div>
-      {download.isError && <p role="alert" className="mb-2 text-meta text-bad">{problem(download.error)}</p>}
-      <Table lines={lines} />
+      <Meta left={`${short(data.from_revision)} → ${short(data.to_revision)}`}>
+        {lines.length > 0 && (
+          <>
+            <Button variant="ghost" size="sm" icon={Copy} aria-label={s.module.copyDiff} onClick={() => void copy(text()).then(() => haptic("success"))} />
+            <Button variant="ghost" size="sm" icon={Download} aria-label={s.module.download} onClick={() => download.mutate(name)} />
+          </>
+        )}
+      </Meta>
+      {error}
+      {lines.length ? <Frame><Table key={name} lines={lines} columns={2} /></Frame> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
     </>
   );
 }
@@ -267,9 +230,11 @@ export function ReviewScreen({ id }: { id: number }) {
           <Badge>{kind(data.kind)}</Badge>
           <Badge tone={tone(data.status)}>{s.admin.status(data.status)}</Badge>
           {data.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
-          <span className="ml-auto shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.created_at)}</span>
         </div>
-        <h1 className="mt-3 text-title font-semibold tracking-tight wrap-anywhere">{reviewName(data)}</h1>
+        <div className="mt-3 flex items-baseline gap-3">
+          <h1 className="min-w-0 flex-1 text-title font-semibold tracking-tight wrap-anywhere">{reviewName(data)}</h1>
+          <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.created_at)}</span>
+        </div>
         <Byline module={data} />
         {data.current && (
           <p className="mt-2 text-footnote text-fg-3">
@@ -301,7 +266,7 @@ export function ReviewScreen({ id }: { id: number }) {
           )}
           {data.reason && (
             <div className={cn("rounded-sm bg-surface-2 px-3 py-2 text-fg-2 wrap-anywhere whitespace-pre-line", data.decided_by && "mt-3")}>
-              <span className="font-semibold text-fg">{data.status === "accepted" ? s.admin.note : s.admin.reason}:</span> {data.reason}
+              <span className="font-semibold text-fg">{data.status === "accepted" ? s.admin.note : s.admin.reason}:</span> <span className="font-mono text-meta">{data.reason}</span>
             </div>
           )}
         </div>
@@ -328,7 +293,7 @@ export function ReviewScreen({ id }: { id: number }) {
       )}
 
       <div className="mt-5">
-        <Changes id={id} name={reviewName(data)} settled={data.status === "accepted" || data.status === "rejected"} />
+        <Changes id={id} settled={data.status === "accepted" || data.status === "rejected"} />
       </div>
     </Screen>
   );

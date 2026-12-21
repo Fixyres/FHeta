@@ -256,7 +256,9 @@ export type AdminReview = Pick<ModuleCard, "owner" | "coauthors"> & {
   own: boolean;
 };
 
-export type ReviewDiff = { available: boolean; from_revision: string | null; to_revision: string | null; added: number; removed: number; lines: string[]; truncated: boolean };
+export type ReviewDiff =
+  | { available: false; name: string }
+  | ({ available: true; name: string } & ({ from_revision: string; to_revision: string; hunks: Diff["hunks"] } | { revision: string; lines: string[] }));
 
 export type Account = Who & { joined_at: string | null; banned: boolean; banned_at: string | null; ban_reason: string | null };
 

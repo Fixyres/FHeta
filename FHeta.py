@@ -1480,7 +1480,7 @@ class FHeta(loader.Module):
         )
         text = f"{icon} <b>{self.strings['sign_signed' if verdict == 'accept' else 'sign_rejected'].format(name=self.name(review))}</b>"
         if reason:
-            text += f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours' if verdict == 'accept' else 'sign_cause']}:</b> {utils.escape_html(reason)}"
+            text += f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours' if verdict == 'accept' else 'sign_cause']}:</b> <code>{utils.escape_html(reason)}</code>"
         return text, True
 
     async def put(self, event: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None) -> None:
@@ -1825,16 +1825,16 @@ class FHeta(loader.Module):
         await event.answer(results, cache_time=0)
 
     @loader.command(
-        ru_doc="Обновить FHeta",
-        ua_doc="Оновити FHeta",
-        kz_doc="FHeta жаңарту",
-        uz_doc="FHeta’ni yangilash",
-        fr_doc="Mettre à jour FHeta",
-        de_doc="FHeta aktualisieren",
-        jp_doc="FHeta を更新する",
+        ru_doc="обновить FHeta.",
+        ua_doc="оновити FHeta.",
+        kz_doc="FHeta жаңарту.",
+        uz_doc="FHeta’ni yangilash.",
+        fr_doc="mettre à jour FHeta.",
+        de_doc="FHeta aktualisieren.",
+        jp_doc="FHeta を更新します。",
     )
     async def fupdatecmd(self, message: telethon.types.Message) -> None:
-        """Update FHeta"""
+        """update FHeta."""
 
         def status(key: str) -> str:
             emoji = {

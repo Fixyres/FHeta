@@ -293,14 +293,18 @@ async def feed(
     rows = await svc.db.fetch(
         {
             "popular": "select * from modules where not removed and platform = any(%s) and (official or not %s) "
+            "and lower(repo) <> lower(%s) "
             "order by likes - dislikes desc, likes desc, name limit %s offset %s",
             "new": "select * from modules where not removed and platform = any(%s) and (official or not %s) "
+            "and lower(repo) <> lower(%s) "
             "order by created_at desc limit %s offset %s",
             "updated": "select * from modules where not removed and platform = any(%s) and (official or not %s) "
+            "and lower(repo) <> lower(%s) "
             "order by updated_at desc limit %s offset %s",
         }[sort],
         platforms(userbot),
         official_only,
+        svc.settings.self_repo,
         limit,
         offset,
     )

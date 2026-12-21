@@ -60,7 +60,7 @@ def _render(
     review = f"admin_review_{d['review']}" if d.get("review") else None
     label = "log_note" if entry["action"] in ("review_signed", "review_accepted", "bind_approved") else "log_reason"
     reason = (
-        f"\n{emoji(6021773809483258483, '📤')} <b>{t(label, lang)}:</b> {escape(d['reason'])}"
+        f"\n{emoji(6021773809483258483, '📤')} <b>{t(label, lang)}:</b> <code>{escape(d['reason'])}</code>"
         if d.get("reason")
         else ""
     )

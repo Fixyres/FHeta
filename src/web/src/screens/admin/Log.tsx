@@ -119,7 +119,7 @@ const Entry = memo(function Entry({ entry, self, onPane }: EntryProps) {
         <p className="mt-0.5 truncate text-footnote text-fg-3 tabular-nums">{meta}</p>
         {details.reason && (
           <p className="mt-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere whitespace-pre-line">
-            <span className="font-semibold text-fg">{["review_signed", "review_accepted", "bind_approved"].includes(entry.action) ? s.admin.note : s.admin.reason}:</span> {details.reason}
+            <span className="font-semibold text-fg">{["review_signed", "review_accepted", "bind_approved"].includes(entry.action) ? s.admin.note : s.admin.reason}:</span> <span className="font-mono text-meta">{details.reason}</span>
           </p>
         )}
         {details.body && <p className="mt-2 clamp-2 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere">{details.body}</p>}

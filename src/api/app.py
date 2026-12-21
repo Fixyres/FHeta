@@ -33,7 +33,7 @@ async def build_services(settings: Settings) -> Services:
     vault = Vault(settings.data_key.get_secret_value())
     users = Users(db, Keyring(settings.token_pepper.get_secret_value()), vault)
     voyage = Voyage(settings)
-    index = CatalogIndex(db, settings.voyage_embed_dim)
+    index = CatalogIndex(db, settings.voyage_embed_dim, settings.self_repo)
     catalog = Catalog(db)
     bindings = Bindings(db, users, settings)
     social = Social(db, settings)

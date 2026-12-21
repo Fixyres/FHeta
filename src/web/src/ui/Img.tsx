@@ -67,6 +67,7 @@ const iconSizes = {
 };
 
 const avatarSizes = {
+  16: "size-4 text-[0.5rem]",
   24: "size-6 text-caption",
   32: "size-8 text-meta",
   40: "size-10 text-headline",

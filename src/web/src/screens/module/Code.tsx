@@ -23,9 +23,9 @@ import { Pressable } from "@/ui/Pressable";
 import { Segmented } from "@/ui/Segmented";
 import { Sheet } from "@/ui/Sheet";
 
-const short = (revision: string) => revision.slice(0, 10);
+export const short = (revision: string) => revision.slice(0, 10);
 
-function plain(html: string) {
+export function plain(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content.textContent ?? "";
@@ -50,9 +50,9 @@ export function save(name: string, url: URL) {
   link.remove();
 }
 
-type Line = { kind: "context" | "added" | "removed" | "hunk"; old?: number | null; new?: number | null; html: string };
+export type Line = { kind: "context" | "added" | "removed" | "hunk"; old?: number | null; new?: number | null; html: string };
 
-export const tints = {
+const tints = {
   context: "",
   added: "[--tint:color-mix(in_srgb,var(--good)_14%,transparent)]",
   removed: "[--tint:color-mix(in_srgb,var(--bad)_14%,transparent)]",
@@ -115,7 +115,7 @@ const Rows = memo(function Rows({ lines, columns, width, offset }: TableData & {
   );
 });
 
-function Table(data: TableData) {
+export function Table(data: TableData) {
   const { lines, columns } = data;
   const table = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -170,7 +170,7 @@ function Table(data: TableData) {
   );
 }
 
-function Meta({ left, right, children }: { left: string; right?: string; children?: ReactNode }) {
+export function Meta({ left, right, children }: { left: string; right?: string; children?: ReactNode }) {
   return (
     <div className="mb-2 flex items-center gap-3 text-meta text-fg-3">
       <span className="min-w-0 flex-1 truncate font-mono tabular-nums">{left}</span>

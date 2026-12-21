@@ -105,6 +105,13 @@ create table if not exists user_photos (
 );
 create index if not exists user_photos_etag on user_photos (etag);
 
+create table if not exists handle_photos (
+    username text primary key,
+    etag text not null check (etag ~ '^[0-9a-f]{16}$'),
+    data bytea not null
+);
+create index if not exists handle_photos_etag on handle_photos (etag);
+
 create table if not exists votes (
     module_id text not null references modules (id) on delete cascade,
     uid bytea not null references users (uid) on delete cascade,

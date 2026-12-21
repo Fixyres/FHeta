@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, ChevronRight, ClipboardCheck } from "lucide-react";
 import { memo } from "react";
 import { Failure } from "@/blocks/Failure";
+import { Faces, useByline } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { useTarget } from "@/screens/admin/Link";
 import type { AdminReview } from "@/lib/types";
@@ -26,6 +27,7 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
   const { s, ago } = useI18n();
   const kind = useKind();
   const link = useTarget({ kind: "review", id: review.id });
+  const byline = useByline(review);
   return (
     <Pressable
       {...link}
@@ -36,7 +38,12 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
           <span className="truncate text-body font-semibold">{reviewName(review)}</span>
           {review.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
         </div>
-        <p className="truncate text-meta text-fg-3">{[review.author, review.repo].filter(Boolean).join(" · ")}</p>
+        {byline && (
+          <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+            <Faces module={review} />
+            <span className="truncate">{byline}</span>
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <Badge>{kind(review.kind)}</Badge>
           <Badge tone={tone(review.status)}>{s.admin.status(review.status)}</Badge>

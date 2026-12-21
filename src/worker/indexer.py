@@ -97,7 +97,9 @@ class Indexer:
 
     async def fill_hints(self) -> int:
         missing = await self.db.fetch(
-            "select * from modules where not removed and hint is null limit %s", self.settings.hints_per_run
+            "select * from modules where not removed and hint is null and lower(repo) <> lower(%s) limit %s",
+            self.settings.self_repo,
+            self.settings.hints_per_run,
         )
         filled = 0
         size = self.settings.hints_batch
@@ -113,7 +115,9 @@ class Indexer:
             e["module_id"]: e["text_hash"] for e in await self.db.fetch("select module_id, text_hash from embeddings")
         }
         todo: list[tuple[str, str, str]] = []
-        for module in await self.db.fetch("select * from modules where not removed"):
+        for module in await self.db.fetch(
+            "select * from modules where not removed and lower(repo) <> lower(%s)", self.settings.self_repo
+        ):
             text = embedding_text(module)
             digest = text_hash(text)
             if stored.get(module["id"]) != digest:

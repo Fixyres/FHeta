@@ -335,7 +335,11 @@ async def photo(svc: ServicesDep, etag: Annotated[str, Path(pattern=r"^[0-9a-f]{
     headers = {"Cache-Control": "public, max-age=31536000, immutable", "ETag": f'"{etag}"'}
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
-    data = await svc.db.fetchval("select data from user_photos where etag = %s limit 1", etag)
+    data = await svc.db.fetchval(
+        "select data from user_photos where etag = %s union all select data from handle_photos where etag = %s limit 1",
+        etag,
+        etag,
+    )
     if data is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "photo not found")
     return Response(data, media_type="image/jpeg", headers=headers)

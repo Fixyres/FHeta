@@ -8,17 +8,31 @@ import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
 import { open, prepare, warmModule, useMe } from "@/lib/queries";
 import type { ModuleCard as Module } from "@/lib/types";
-import { Badge } from "@/ui/Badge";
-import { ModuleIcon } from "@/ui/Img";
+import { Avatar, ModuleIcon } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
 
-export function useByline(module: Module) {
+type Credited = Pick<Module, "owner" | "coauthors" | "author">;
+
+export function useByline(module: Credited) {
   const { list } = useI18n();
   const { owner, coauthors } = authors(module);
   const names = coauthors.map((item) => item.name || `@${item.username}`);
   return owner?.name ? list([owner.name, ...names]) : !owner && names.length ? list(names) : module.author;
+}
+
+export function Faces({ module }: { module: Credited }) {
+  const { owner, coauthors } = authors(module);
+  const people = [...(owner ? [{ key: owner.repo, name: owner.name || owner.username, photo: owner.photo }] : []), ...coauthors.map((item) => ({ key: item.username, name: item.name || item.username, photo: item.photo }))];
+  if (!people.length) return null;
+  return (
+    <span className="flex shrink-0 -space-x-1">
+      {people.slice(0, 3).map((person) => (
+        <Avatar key={person.key} src={person.photo} name={person.name} size={16} className="ring-1 ring-card" />
+      ))}
+    </span>
+  );
 }
 
 export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: Module; extra?: ReactNode }) {
@@ -43,10 +57,12 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
         <div className="flex min-w-0 items-baseline gap-1">
           <span className="truncate text-body font-semibold">{module.name}</span>
           {module.version && <span className="max-w-[40%] shrink-0 truncate text-meta text-fg-3 tabular-nums">v{module.version}</span>}
-          {installed && <Check size={16} strokeWidth={2} role="img" aria-label={s.module.installed} className="shrink-0 self-center text-fg-2" />}
+          {module.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 self-center text-fg-2" />}
+          {installed && !module.official && <Check size={16} strokeWidth={2} role="img" aria-label={s.module.installed} className="shrink-0 self-center text-fg-2" />}
         </div>
         {author && (
           <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+            <Faces module={module} />
             <span className="truncate">{author}</span>
             {module.owner?.admin && <AdminMark />}
             {module.owner?.banned && <BanMark />}
@@ -63,7 +79,6 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
             <ThumbsDown size={14} strokeWidth={1.75} aria-hidden />
             {num(module.dislikes)}
           </span>
-          {module.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
           {module.platform === "ataraxia" && <span>Ataraxia</span>}
         </div>
       </div>
