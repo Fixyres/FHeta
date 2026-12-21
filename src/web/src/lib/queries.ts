@@ -4,7 +4,6 @@ import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
 import { crawl } from "@/lib/crawl";
-import { collectionStatsOptions, moduleStatsOptions } from "@/screens/admin/queries";
 import { nav } from "@/nav/store";
 import type { Collection, CommentTarget, Me, ModuleCard, Period, Platform, Sort } from "@/lib/types";
 
@@ -105,11 +104,8 @@ export const collectionOptions = (id: string) =>
     },
   });
 
-const isAdmin = (client: QueryClient) => client.getQueryData<Me>(["me"])?.admin === true;
-
 export function warmModule(client: QueryClient, id: string) {
   return Promise.all([
-    isAdmin(client) && client.prefetchQuery(moduleStatsOptions(id)),
     client.prefetchQuery(moduleOptions(id)),
     client.prefetchQuery({ queryKey: ["revisions", id], queryFn: () => api.revisions(id) }),
     client.prefetchQuery(ratingOptions(id)),
@@ -119,7 +115,6 @@ export function warmModule(client: QueryClient, id: string) {
 
 export function warmCollection(client: QueryClient, id: string) {
   return Promise.all([
-    isAdmin(client) && client.prefetchQuery(collectionStatsOptions(id)),
     client.prefetchQuery(collectionOptions(id)),
     client.prefetchInfiniteQuery(commentsOptions({ kind: "collection", id })),
     client.prefetchQuery({ queryKey: ["collection", id, "history"], queryFn: () => api.collectionHistory(id) }),
@@ -148,10 +143,9 @@ export async function open(client: QueryClient, route: Openable) {
   const current = beginOpening();
   const shown = nav.prepare(route);
   const ready =
-    (!isAdmin(client) || fresh(client, [["admin", route.name, route.id]])) && (
     route.name === "module"
       ? fresh(client, [["module", route.id], ["rating", route.id], ["comments", "module", route.id]])
-      : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]));
+      : fresh(client, [["collection", route.id], ["comments", "collection", route.id]]);
   await Promise.race([Promise.all([ready ? null : warmRoute(client, route).catch(() => undefined), shown]), new Promise((resolve) => setTimeout(resolve, 700))]);
   if (!current()) return;
   nav.push(route);

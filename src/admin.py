@@ -243,6 +243,45 @@ class Admin:
             result.setdefault(row["review_id"], []).append(row)
         return result
 
+    async def voter(self, tg_id: int) -> dict[str, Any]:
+        user = await self.users.get(tg_id)
+        uid = self.users.keys.user(tg_id)
+        bind = await self.bindings.binding(uid)
+        return {
+            "name": user["name"] if user else None,
+            "username": user["username"] if user else None,
+            "photo": user["photo"] if user else None,
+            "key": uid.hex(),
+            "repo": bind["repo"] if bind else None,
+        }
+
+    async def verdicts(self, reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        votes = await self._votes([review["id"] for review in reviews])
+        people: dict[int, dict[str, Any]] = {}
+        for tg in {v["admin_id"] for items in votes.values() for v in items} | {
+            review["decided_by"] for review in reviews if review["decided_by"]
+        }:
+            people[tg] = await self.voter(tg)
+        result = []
+        for review in reviews:
+            items = votes.get(review["id"], [])
+            result.append(
+                {key: value for key, value in review.items() if key != "decided_by"}
+                | {
+                    "signed": review["kind"] != "remove",
+                    "needed": self.needed(),
+                    "blocking": self.blocking(),
+                    "accepts": sum(1 for v in items if v["verdict"] == "accept"),
+                    "rejects": sum(1 for v in items if v["verdict"] == "reject"),
+                    "decided_by": people.get(review["decided_by"]) if not items else None,
+                    "votes": [
+                        {"admin": people[v["admin_id"]], "verdict": v["verdict"], "reason": v["reason"], "at": v["at"]}
+                        for v in items
+                    ],
+                }
+            )
+        return result
+
     async def _review(self, item: dict[str, Any], votes: list[dict[str, Any]], me: int) -> dict[str, Any]:
         mid = module_id(item["repo"], item["path"])
         current = await self.catalog.get(mid, include_removed=True)
@@ -799,16 +838,6 @@ class Admin:
         if not binding or not await self.bindings.unlink(binding["repo"]):
             raise AdminError("not_bound", 404)
         await self.log(tg_id, "own_repo_unlinked", binding["repo"], {"repo": binding["repo"], "developer": True})
-
-    async def voters(self, mid: str) -> dict[str, Any]:
-        if not await self.catalog.get(mid, include_removed=True):
-            raise AdminError("module_not_found", 404)
-        return await self.users.voters(mid)
-
-    async def collection_voters(self, cid: str) -> dict[str, Any]:
-        if not await self.db.fetchval("select exists (select 1 from collections where id = %s)", cid):
-            raise AdminError("collection_not_found", 404)
-        return await self.users.voters(cid, collection=True)
 
     async def revision_signatures(self, mid: str, sha: str) -> list[dict[str, Any]]:
         rows = await self.db.fetch(

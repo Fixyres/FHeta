@@ -6,7 +6,7 @@ import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
 import { open, prepare, warmCollection } from "@/lib/queries";
 import type { Collection } from "@/lib/types";
-import { Cover } from "@/ui/Img";
+import { Avatar, Cover } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { AdminMark } from "@/ui/AdminMark";
 import { BanMark } from "@/ui/BanMark";
@@ -36,6 +36,7 @@ export function CollectionCard({ collection, owner = true }: { collection: Colle
         </div>
         {by && (
           <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+            {owner && <Avatar src={collection.owner.photo} name={by} size={16} className="shrink-0 ring-1 ring-card" />}
             <span className="truncate">{by}</span>
             {owner && collection.owner.admin && <AdminMark />}
             {banned && <BanMark />}

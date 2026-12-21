@@ -235,7 +235,7 @@ async def developer(svc: ServicesDep, user: CurrentUser) -> dict:
             card(m, svc.settings.public_url) | {"installs": m["installs"]}
             for m in await svc.bindings.attach(found["modules"])
         ],
-        "reviews": found["reviews"],
+        "reviews": await svc.admin.verdicts(found["reviews"]),
     }
 
 

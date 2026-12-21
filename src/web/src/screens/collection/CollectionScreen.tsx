@@ -3,7 +3,7 @@ import { History as Clock, Layers, MessageCircle, SearchX } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { startTransition, useEffect, useState } from "react";
 import { CollectionSheet } from "@/blocks/CollectionSheet";
-import { CollectionModeration, RemoveButton } from "@/blocks/Moderation";
+import { RemoveButton } from "@/blocks/Moderation";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
@@ -96,7 +96,6 @@ export function CollectionScreen({ id, card }: { id: string; card?: Collection }
             />
           ))}
       </div>
-      <CollectionModeration id={id} />
       {open ? (
         <>
           <Segmented

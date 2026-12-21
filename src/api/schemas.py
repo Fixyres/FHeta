@@ -100,15 +100,38 @@ class DeveloperModule(ModuleCard):
     installs: int
 
 
+class ReviewVoter(BaseModel):
+    name: str | None
+    username: str | None
+    photo: str | None
+    key: str
+    repo: str | None
+
+
+class ReviewVote(BaseModel):
+    admin: ReviewVoter
+    verdict: Literal["accept", "reject"]
+    reason: str | None
+    at: datetime
+
+
 class DeveloperReview(BaseModel):
     id: int
     path: str
     name: str | None
     author: str | None
+    kind: Literal["new", "update", "remove"]
     status: Literal["pending", "deciding", "accepted", "rejected"]
     reason: str | None
     created_at: datetime
     decided_at: datetime | None
+    signed: bool
+    needed: int
+    blocking: int
+    accepts: int
+    rejects: int
+    decided_by: ReviewVoter | None
+    votes: list[ReviewVote]
 
 
 class DeveloperDashboard(BaseModel):

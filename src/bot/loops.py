@@ -38,7 +38,7 @@ async def _every(seconds: float, name: str, job: Callable[[], Awaitable[None]]) 
 
 async def _announce(ctx: Context, bot: Bot, event: dict[str, Any]) -> None:
     module = await ctx.catalog.get(event["module_id"], include_removed=True)
-    if not module:
+    if not module or module["repo"].lower() == ctx.settings.self_repo.lower():
         return
     removed = event["kind"] == "removed"
     diff = event["kind"] == "updated" and not module["removed"] and bool(event["previous"])

@@ -350,29 +350,11 @@ async def delete_module(svc: ServicesDep, user: AdminApp, module_id: ModuleId) -
         raise _fail(exc) from None
 
 
-@router.get("/modules/{module_id}/voters")
-async def voters(svc: ServicesDep, user: AdminApp, module_id: ModuleId) -> dict:
-    try:
-        return await svc.admin.voters(module_id)
-    except AdminError as exc:
-        raise _fail(exc) from None
-
-
 @router.delete("/collections/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_collection(
     svc: ServicesDep, user: AdminApp, collection_id: Annotated[str, Path(pattern=r"^[a-z2-7]{10}$")]
 ) -> None:
     try:
         await svc.admin.delete_collection(user["tg_id"], collection_id)
-    except AdminError as exc:
-        raise _fail(exc) from None
-
-
-@router.get("/collections/{collection_id}/voters")
-async def collection_voters(
-    svc: ServicesDep, user: AdminApp, collection_id: Annotated[str, Path(pattern=r"^[a-z2-7]{10}$")]
-) -> dict:
-    try:
-        return await svc.admin.collection_voters(collection_id)
     except AdminError as exc:
         raise _fail(exc) from None

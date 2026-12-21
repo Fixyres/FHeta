@@ -1,7 +1,6 @@
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { admin } from "@/lib/api";
 import { preload } from "@/lib/images";
-import type { Voters } from "@/lib/types";
 import { crawl } from "@/lib/crawl";
 import { useShown } from "@/nav/store";
 
@@ -48,16 +47,6 @@ export const logOptions = (actor: number | null) =>
     initialPageParam: 0,
     getNextPageParam: (last) => (last.length < 50 ? undefined : last.at(-1)?.id),
   });
-
-async function voters(request: Promise<Voters>) {
-  const data = await request;
-  await preload([data.likes, data.dislikes].flatMap((list) => list.slice(0, 10).map((person) => person.photo)));
-  return data;
-}
-
-export const moduleStatsOptions = (id: string) => queryOptions({ queryKey: ["admin", "module", id], staleTime: 15_000, queryFn: () => voters(admin.moduleStats(id)) });
-
-export const collectionStatsOptions = (id: string) => queryOptions({ queryKey: ["admin", "collection", id], staleTime: 15_000, queryFn: () => voters(admin.collectionStats(id)) });
 
 export function useLive(every: number, on = true) {
   const shown = useShown();

@@ -6,7 +6,7 @@ import { Backdrop } from "@/blocks/Backdrop";
 import { CollectSheet } from "@/blocks/CollectionSheet";
 import { Failure } from "@/blocks/Failure";
 import { InstallButton } from "@/blocks/InstallButton";
-import { ModuleModeration, RemoveButton } from "@/blocks/Moderation";
+import { RemoveButton } from "@/blocks/Moderation";
 import { useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { duration } from "@/lib/motion";
@@ -168,7 +168,6 @@ export function ModuleScreen({ id, tab, card }: { id: string; tab?: ModuleTab; c
           <>
             {header}
             {stage >= 1 && <About module={data} />}
-            <ModuleModeration id={id} />
             {stage >= 2 && (
               <>
                 <Segmented block className="mt-6" value={pane} options={tabs} onChange={open} />

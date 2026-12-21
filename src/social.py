@@ -606,7 +606,7 @@ class Social:
         )
         reviews = await self.db.fetch(
             "select r.id, r.path, coalesce(r.name, m.name) as name, coalesce(r.author, m.author) as author, "
-            "r.status, r.reason, r.created_at, r.decided_at from moderation r "
+            "r.kind, r.status, r.reason, r.created_at, r.decided_at, r.decided_by from moderation r "
             "left join modules m on m.repo = r.repo and m.path = r.path "
             "where lower(r.repo) = lower(%s) and r.kind in ('new', 'update', 'remove') "
             "order by r.created_at desc limit 50",

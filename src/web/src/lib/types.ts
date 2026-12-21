@@ -126,15 +126,25 @@ export type SearchResult = {
 
 export type InstallStatus = { id: number; module_id: string; action: "install" | "uninstall"; status: "queued" | "sent" | "installed" | "removed" | "failed"; detail: string | null };
 
+type Voter = { name: string | null; username: string | null; photo: string | null; key: string; repo: string | null };
+
 type Review = {
   id: number;
   path: string;
   name: string | null;
   author: string | null;
+  kind: "new" | "update" | "remove";
   status: "pending" | "deciding" | "accepted" | "rejected";
   reason: string | null;
   created_at: string;
   decided_at: string | null;
+  signed: boolean;
+  needed: number;
+  blocking: number;
+  accepts: number;
+  rejects: number;
+  decided_by: Voter | null;
+  votes: { admin: Voter; verdict: "accept" | "reject"; reason: string | null; at: string }[];
 };
 
 export type Developer = {
@@ -274,4 +284,3 @@ export type UserInfo = (Account & { known: true; key: string; comments: number; 
 
 export type AdminRepo = { name: string; enabled: boolean; official: boolean; branch: string | null; files: number | null; crawled_at: string | null; modules: number; bound: boolean };
 
-export type Voters = { likes: Who[]; dislikes: Who[] };
