@@ -113,10 +113,9 @@ def build_snapshot(version: int, modules: list[dict[str, Any]], vectors: dict[st
 
 
 class CatalogIndex:
-    def __init__(self, db: Database, dim: int, hidden: str) -> None:
+    def __init__(self, db: Database, dim: int) -> None:
         self.db = db
         self.dim = dim
-        self.hidden = hidden
         self.snapshot = Snapshot()
         self._lock = asyncio.Lock()
 
@@ -127,9 +126,7 @@ class CatalogIndex:
         async with self._lock:
             if version == self.snapshot.version:
                 return False
-            modules = await self.db.fetch(
-                "select * from modules where not removed and lower(repo) <> lower(%s)", self.hidden
-            )
+            modules = await self.db.fetch("select * from modules where not removed")
             vectors = {
                 row["module_id"]: np.frombuffer(row["vector"], dtype=np.float32)
                 for row in await self.db.fetch("select module_id, vector from embeddings")

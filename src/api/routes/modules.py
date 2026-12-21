@@ -200,10 +200,8 @@ async def unrate(svc: ServicesDep, user: CurrentUser, module_id: ModuleId) -> di
 @router.get("/ratings")
 async def ratings(svc: ServicesDep, userbot: Platform = "heroku") -> list[dict]:
     return await svc.db.fetch(
-        "select id, name, author, likes, dislikes from modules where not removed and platform = any(%s) "
-        "and lower(repo) <> lower(%s) order by id",
+        "select id, name, author, likes, dislikes from modules where not removed and platform = any(%s) order by id",
         platforms(userbot),
-        svc.settings.self_repo,
     )
 
 
