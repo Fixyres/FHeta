@@ -2,7 +2,7 @@ import { Check, ChevronRight, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useMe } from "@/lib/queries";
-import type { Developer } from "@/lib/types";
+import type { Developer, Voter } from "@/lib/types";
 import { useProfile, useTarget } from "@/screens/admin/Link";
 import { useKind } from "@/screens/admin/Reviews";
 import { Tally } from "@/screens/admin/Tally";
@@ -11,7 +11,6 @@ import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 
 type Review = Developer["reviews"][number];
-type Voter = Review["votes"][number]["admin"];
 
 const tones = { accepted: "good", rejected: "bad", pending: "neutral", deciding: "warn" } as const;
 

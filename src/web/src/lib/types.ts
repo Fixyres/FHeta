@@ -126,7 +126,7 @@ export type SearchResult = {
 
 export type InstallStatus = { id: number; module_id: string; action: "install" | "uninstall"; status: "queued" | "sent" | "installed" | "removed" | "failed"; detail: string | null };
 
-type Voter = { name: string | null; username: string | null; photo: string | null; key: string; repo: string | null };
+export type Voter = { name: string | null; username: string | null; photo: string | null; key: string; repo: string | null };
 
 type Review = {
   id: number;

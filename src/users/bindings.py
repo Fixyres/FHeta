@@ -132,6 +132,13 @@ class Bindings:
             "latest": request_view(by_status["latest"]),
         }
 
+    async def reason(self, bind_id: int) -> str | None:
+        return await self.db.fetchval(
+            "select details->>'reason' from admin_log where action in ('bind_approved', 'bind_rejected') "
+            "and details->>'bind' = %s order by id desc limit 1",
+            str(bind_id),
+        )
+
     async def request(self, uid: bytes, repo: str) -> dict[str, Any]:
         async with self.db.tx() as conn:
             await conn.execute("select uid from users where uid = %s for update", (uid,))
@@ -312,8 +319,10 @@ class Bindings:
 
     async def claim(self, bind_id: int | None = None) -> list[dict[str, Any]]:
         return await self.db.fetch(
-            "update repo_binds set settled = true where id in (select id from repo_binds where not settled "
-            "and status <> 'pending' and (%s::bigint is null or id = %s) order by created_at limit 20 "
+            "update repo_binds set settled = true where id in (select id from repo_binds b where not settled "
+            "and status <> 'pending' and (%s::bigint is null or id = %s) and (decided_by is null "
+            "or decided_at < now() - interval '15 seconds' or exists (select 1 from admin_log l where l.action in "
+            "('bind_approved', 'bind_rejected') and l.details->>'bind' = b.id::text)) order by created_at limit 20 "
             "for update skip locked) returning *",
             bind_id,
             bind_id,

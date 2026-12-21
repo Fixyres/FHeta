@@ -83,7 +83,7 @@ export const ModuleIcon = ({ module, size, className }: { module: { icon: Source
 type AvatarProps = { src: Source; name: string | null | undefined; size: keyof typeof avatarSizes; className?: string };
 
 export const Avatar = ({ src, name, size, className }: AvatarProps) => (
-  <span aria-hidden className={cn("frame relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-avatar font-semibold text-fg-2 select-none", avatarSizes[size], className)}>
+  <span aria-hidden className={cn("frame relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-avatar leading-none font-semibold text-fg-2 select-none", avatarSizes[size], className)}>
     {src ? <Picture key={src} src={src} fallback={letter(name)} /> : letter(name)}
   </span>
 );
