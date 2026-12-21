@@ -24,8 +24,10 @@ import json
 import logging.handlers
 import re
 import sys
+import tempfile
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
@@ -798,6 +800,42 @@ class FHeta(loader.Module):
             dispatcher, "chosen_inline_result", None
         )
 
+    @staticmethod
+    def save_local(path: Path, source: str) -> None:
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            temporary = Path(folder) / path.name
+            temporary.write_bytes(source.encode())
+            temporary.replace(path)
+
+    def local_path(self) -> Path:
+        if self.platform() == "ataraxia":
+            return self.allmodules.source_path(type(self).__name__)
+        return loader.LOADED_MODULES_PATH / f"{type(self).__name__}_{self._client.tg_id}.py"
+
+    def detach_url(self, origin: str) -> None:
+        if self not in self.allmodules.modules:
+            return
+        manager = self.lookup("loader")
+        installed = dict(manager.get("loaded_modules", {}))
+        previous = installed.pop(type(self).__name__, None)
+        if previous:
+            manager.set("loaded_modules", installed)
+        if self.platform() == "heroku":
+            urls = manager.get("always_update_modules", [])
+            manager.set("always_update_modules", [url for url in urls if url not in (origin, previous)])
+
+    async def persist_install(self) -> None:
+        origin = self.__origin__
+        if not origin.startswith(("http://", "https://")):
+            return
+        source = __loader__.get_source(__name__)
+        await asyncio.to_thread(self.save_local, self.local_path(), source)
+        self.__origin__ = "<file>"
+        self.detach_url(origin)
+        task = asyncio.current_task()
+        if self.platform() == "ataraxia" and task:
+            task.add_done_callback(lambda _: self.detach_url(origin))
+
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
         await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
         await utils.dnd(client, "@FHeta_app", archive=True)
@@ -826,6 +864,7 @@ class FHeta(loader.Module):
         self.token = self.get("token")
         if not self.token or await self.api.call("GET", "me", retry=False) is None:
             await self.refresh_token()
+        await self.persist_install()
         self.inbox_task = asyncio.ensure_future(self.inbox())
         self.sign_task = asyncio.ensure_future(self.signing())
 
