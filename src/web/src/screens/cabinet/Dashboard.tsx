@@ -14,9 +14,9 @@ import { Section } from "@/ui/Section";
 export function Dashboard({ repo, collections }: { repo: string; collections: ReactNode }) {
   const { s, num } = useI18n();
   const developer = useQuery(developerOptions(repo));
-  const data = useDeferredValue(developer.data, undefined);
+  const data = useDeferredValue(developer.data);
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pt-6">
       <Chart repo={repo} />
       {!data && developer.isError && <Failure error={developer.error} onRetry={() => developer.refetch()} />}
       {!data && !developer.isError && <Pending />}

@@ -8,6 +8,7 @@ export function Slide({ active, offset, instant, className, style, children, ref
     <div
       ref={ref}
       aria-hidden={!active}
+      inert={!active}
       data-veil
       style={{
         ...style,
@@ -17,7 +18,7 @@ export function Slide({ active, offset, instant, className, style, children, ref
         transitionProperty: "opacity, transform, clip-path",
         transitionDuration: instant ? "0s" : `${duration.slow}s, ${duration.slow}s, 0s`,
         transitionDelay: active || instant ? "0s" : `0s, 0s, ${duration.slow}s`,
-        transitionTimingFunction: easing,
+        transitionTimingFunction: `ease-in-out, ${easing}, linear`,
       }}
       className={className}
     >

@@ -140,7 +140,7 @@ function Form({ initial, binding, onSent, onBack }: { initial: string; binding: 
         {s.bind.submit}
       </Button>
       {onBack && (
-        <Button variant="ghost" block onClick={onBack} className="mt-2">
+        <Button variant="secondary" block onClick={onBack} className="mt-2">
           {s.common.cancel}
         </Button>
       )}
@@ -175,13 +175,7 @@ function Pending({ request, onChange }: { request: BindRequest; onChange: () => 
         <Button block icon={Pencil} onClick={onChange}>
           {s.bind.change}
         </Button>
-        <Button
-          variant="ghost"
-          block
-          busy={cancel.isPending}
-          className="text-bad"
-          onClick={() => cancel.mutate()}
-        >
+        <Button variant="danger" block busy={cancel.isPending} onClick={() => cancel.mutate()}>
           {s.bind.cancel}
         </Button>
       </div>

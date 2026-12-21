@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, BadgeCheck, ChevronRight, FolderGit2, Link2Off, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Ellipsis, FolderGit2, Link2Off, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { type FormEvent, memo, useDeferredValue, useMemo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
@@ -7,7 +7,7 @@ import { admin } from "@/lib/api";
 import { problem } from "@/lib/problem";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminRepo } from "@/lib/types";
-import { useTarget } from "@/screens/admin/Link";
+import { useProfile } from "@/screens/admin/Link";
 import { refresh, reposOptions, useLive } from "@/screens/admin/queries";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
@@ -22,7 +22,7 @@ type Step = "disable" | "unlink";
 function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: boolean; onClose: () => void }) {
   const { s } = useI18n();
   const client = useQueryClient();
-  const profile = useTarget(repo?.bound ? { kind: "repo", repo: repo.name, bound: true } : null, onClose);
+  const profile = useProfile(repo?.bound ? repo.name : null, null);
   const [step, setStep] = useState<Step | null>(null);
   const [shown, setShown] = useState(open);
   if (open !== shown) {
@@ -58,7 +58,7 @@ function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: bool
             <Button variant="danger" block busy={act.isPending} onClick={() => act.mutate(step)}>
               {step === "disable" ? s.admin.disable : s.admin.unlink}
             </Button>
-            <Button variant="ghost" block onClick={() => setStep(null)}>
+            <Button variant="secondary" block onClick={() => setStep(null)}>
               {s.common.cancel}
             </Button>
           </>
@@ -80,6 +80,10 @@ function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: bool
                   block
                   icon={UserRound}
                   {...profile}
+                  onClick={() => {
+                    onClose();
+                    void profile.onClick();
+                  }}
                 >
                   {s.admin.developerProfile}
                 </Button>
@@ -127,28 +131,39 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
   const rows = useMemo(() => {
     const shown = list.data?.filter((repo) => !needle || repo.name.toLowerCase().includes(needle)) ?? [];
     return shown.map((repo) => (
-      <GroupRow
-        key={repo.name}
-        onClick={() => {
-          haptic("light");
-          setPicked(repo);
-          setOpen(true);
-        }}
-        className="p-3 [contain-intrinsic-size:auto_64px] [content-visibility:auto]"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-body font-medium">{repo.name}</span>
-            {repo.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
+      <div key={repo.name} className="flex items-center [contain-intrinsic-size:auto_88px] nth-[n+9]:[content-visibility:auto]">
+        <GroupRow
+          className="min-w-0 flex-1 p-3"
+          onClick={() => {
+            haptic("light");
+            tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${repo.name}`);
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-body font-medium wrap-anywhere">{repo.name}</span>
+              {repo.official && <BadgeCheck size={16} strokeWidth={2} role="img" aria-label={s.common.official} className="shrink-0 text-fg-2" />}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-fg-2 tabular-nums">
+              <span>{[s.common.moduleCount(repo.modules), repo.files !== null && s.admin.files(repo.files)].filter(Boolean).join(" · ")}</span>
+              {!repo.enabled && <Badge tone="bad">{s.admin.off}</Badge>}
+              {repo.bound && <Badge tone="good">{s.admin.bound}</Badge>}
+            </div>
+            {repo.crawled_at && <p className="text-meta text-fg-3">{s.admin.crawled(ago(repo.crawled_at))}</p>}
           </div>
-          <p className="truncate text-meta text-fg-3 tabular-nums">
-            {[s.common.moduleCount(repo.modules), repo.files !== null && s.admin.files(repo.files), repo.crawled_at && s.admin.crawled(ago(repo.crawled_at))].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        {!repo.enabled && <Badge tone="bad">{s.admin.off}</Badge>}
-        {repo.bound && <Badge tone="good">{s.admin.bound}</Badge>}
-        <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-      </GroupRow>
+        </GroupRow>
+        <Button
+          variant="ghost"
+          icon={Ellipsis}
+          className="mr-1 rounded-full active:bg-surface-2"
+          aria-label={`${s.admin.repoActions} · ${repo.name}`}
+          onClick={() => {
+            haptic("light");
+            setPicked(repo);
+            setOpen(true);
+          }}
+        />
+      </div>
     ));
   }, [list.data, needle, s, ago]);
   return (
@@ -167,7 +182,7 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
           inputMode="url"
           autoCapitalize="off"
           maxLength={300}
-          leading={<FolderGit2 size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />}
+          leading={<FolderGit2 size={18} strokeWidth={1.75} aria-hidden className="shrink-0 max-[360px]:hidden" />}
         />
         <Button type="submit" variant="primary" icon={Plus} aria-label={s.admin.add} busy={add.isPending} disabled={!draft.trim()} />
       </form>

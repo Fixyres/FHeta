@@ -20,7 +20,7 @@ const Banned = memo(function Banned({ person }: { person: Account }) {
     <PersonLink
       person={person}
       trailing={person.banned_at && <span className="shrink-0 self-start text-meta text-fg-3 tabular-nums">{ago(person.banned_at)}</span>}
-      className="p-3 [contain-intrinsic-size:auto_64px] [content-visibility:auto]"
+      className="p-3 [contain-intrinsic-size:auto_64px] nth-[n+9]:[content-visibility:auto]"
     >
       {person.ban_reason && <p className="mt-1 ml-13 clamp-2 text-meta text-fg-2 wrap-anywhere">{person.ban_reason}</p>}
     </PersonLink>

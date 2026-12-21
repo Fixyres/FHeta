@@ -5,7 +5,6 @@ import { startTransition, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useBan } from "@/lib/banned";
 import { tween } from "@/lib/motion";
-import { idle } from "@/lib/idle";
 import { persister } from "@/lib/persist";
 import { useMe, warmCabinet } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
@@ -59,13 +58,15 @@ function Shell() {
     return () => clearTimeout(timer);
   }, [known]);
   useEffect(() => {
+    if (!admin) return;
+    warmAdmin(client);
+    startTransition(() => nav.warm("admin"));
+  }, [client, admin]);
+  useEffect(() => {
     if (!known) return;
-    return idle(() => {
-      startTransition(() => nav.warm(Boolean(admin)));
-      warmCabinet(client, repo ?? null);
-      if (admin) warmAdmin(client);
-    }, 1500);
-  }, [client, known, admin, repo]);
+    warmCabinet(client, repo ?? null);
+    startTransition(() => nav.warm("modules", "cabinet"));
+  }, [client, known, repo]);
   return (
     <>
       <Background />

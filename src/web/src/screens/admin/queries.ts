@@ -56,10 +56,10 @@ export function useLive(every: number, on = true) {
 export const refresh = (client: QueryClient) => client.invalidateQueries({ queryKey: ["admin"] });
 
 export function warmAdmin(client: QueryClient) {
-  void import("@/screens/admin/ReviewScreen");
-  void import("@/screens/admin/UserScreen");
+  void import("@/screens/admin/AdminScreen");
   void client.prefetchQuery(summaryOptions());
   void client.prefetchQuery(reviewsOptions("pending"));
+  void client.prefetchQuery(bindsOptions("pending"));
   void client.prefetchQuery(reviewsOptions("decided"));
   for (const state of ["pending", "decided"] as const) {
     crawl(`admin-review-${state}`, async () => {
@@ -69,9 +69,10 @@ export function warmAdmin(client: QueryClient) {
       await client.prefetchQuery(diffOptions(review.id, state === "decided"));
     });
   }
-  void client.prefetchQuery(bindsOptions("pending"));
   void client.prefetchQuery(bindsOptions("decided"));
   void client.prefetchQuery(reposOptions());
   void client.prefetchQuery(bansOptions());
   void client.prefetchInfiniteQuery(logOptions(null));
+  void import("@/screens/admin/ReviewScreen");
+  void import("@/screens/admin/UserScreen");
 }

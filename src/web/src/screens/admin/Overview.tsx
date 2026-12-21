@@ -35,7 +35,7 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
     },
   });
 
-  if (summary.isPending) return <Pending className="min-h-80" />;
+  if (summary.isPending) return <Pending className="min-h-[201px] rounded-2xl bg-surface surface-ring" />;
   if (summary.isError) return <Failure error={summary.error} onRetry={() => summary.refetch()} />;
   const data = summary.data;
   const counts: { label: string; value: number; pane?: AdminPane }[] = [
@@ -52,7 +52,7 @@ export function Overview({ onPane }: { onPane: (pane: AdminPane) => void }) {
 
   return (
     <>
-      <Group>
+      <Group className="motion-safe:transition-opacity motion-safe:starting:opacity-0">
         <div className="grid grid-cols-3 gap-1 p-2">
           {counts.map(({ label, value, pane }) => {
             const body = (

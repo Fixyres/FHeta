@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { idle, useSettled } from "@/lib/idle";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useOverlay } from "@/nav/back";
+import { usePanelHeight } from "@/ui/usePanelHeight";
 import { Glass } from "@/ui/Glass";
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
 type PanelProps = Omit<Props, "open" | "heavy"> & { shown: boolean };
 
 function Panel({ shown, onClose, title, head, footer, tall, children }: PanelProps) {
+  const content = useRef<HTMLDivElement>(null);
+  const box = usePanelHeight(content, tall);
   const drag = useDragControls();
   const y = useMotionValue(0);
   const [dragged, setDragged] = useState(0);
@@ -71,7 +74,11 @@ function Panel({ shown, onClose, title, head, footer, tall, children }: PanelPro
               !tall && (footer ? "pb-4" : "pb-[calc(var(--safe-bottom)+16px)]"),
             )}
           >
-            {children}
+            {tall ? children : (
+              <div ref={box} className="overflow-clip [overflow-anchor:none]">
+                <div ref={content} className="flow-root">{children}</div>
+              </div>
+            )}
           </div>
           {footer && <div className="relative shrink-0 border-t border-hair px-4 pt-3 pb-[calc(var(--safe-bottom)+16px)]">{footer}</div>}
         </Glass>

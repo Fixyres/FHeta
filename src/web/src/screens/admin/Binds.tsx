@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, FolderGit2, UserPlus, X } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { admin } from "@/lib/api";
+import { duration, prefersReduced } from "@/lib/motion";
 import { problem } from "@/lib/problem";
 import { haptic } from "@/lib/telegram";
 import type { AdminBind } from "@/lib/types";
 import { RepoCard } from "@/screens/bind/RepoCard";
-import { Chip, PersonLink, UserChip, useTarget } from "@/screens/admin/Link";
+import { Chip, PersonLink, useTarget } from "@/screens/admin/Link";
 import { who } from "@/screens/admin/Person";
 import { bindsOptions, refresh, useLive } from "@/screens/admin/queries";
 import { Badge } from "@/ui/Badge";
@@ -22,7 +23,7 @@ import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
 import { Sheet } from "@/ui/Sheet";
 import { Segmented } from "@/ui/Segmented";
-import { Queues, type QueueProps } from "@/screens/admin/Queues";
+import { Queues, type QueueProps, useQueue } from "@/screens/admin/Queues";
 
 function Rival({ rival }: { rival: AdminBind["target"]["rivals"][number] }) {
   const { s } = useI18n();
@@ -151,18 +152,65 @@ function Decision({ bind }: { bind: AdminBind }) {
   );
 }
 
+function Outcome({ status }: { status: AdminBind["status"] }) {
+  const { s } = useI18n();
+  if (status === "shared") return <Badge tone="good" icon={UserPlus}>{s.bind.coauthor}</Badge>;
+  if (status === "approved") return <Badge tone="good" icon={Check}>{s.bind.owner}</Badge>;
+  if (status === "rejected") return <Badge tone="bad" icon={X}>{s.admin.status(status)}</Badge>;
+  return <Badge>{s.admin.status(status === "unlinked" ? "revoked" : status)}</Badge>;
+}
+
+function Resolution({ bind }: { bind: AdminBind }) {
+  const { s, ago } = useI18n();
+  const admin = bind.decided_by;
+  const link = useTarget(admin ? { kind: "user", id: admin.id } : null);
+  if (!admin && !bind.reason && !bind.decided_at) return null;
+  return (
+    <div className="mt-3 px-1">
+      <div className="flex items-center justify-between gap-2">
+        {admin && (
+          <Pressable
+            {...link}
+            aria-label={`${s.admin.decidedBy} · ${who(admin)}`}
+            className="-my-1 -ml-1 flex min-w-0 items-center gap-2 rounded-full p-1 pr-2 transition-colors duration-150 active:bg-surface-2"
+          >
+            <Avatar src={admin.photo} name={who(admin)} size={24} />
+            <span className="truncate text-meta font-medium">{who(admin)}</span>
+            <ChevronRight size={14} strokeWidth={2} aria-hidden className="shrink-0 text-fg-3" />
+          </Pressable>
+        )}
+        {bind.decided_at && <time dateTime={bind.decided_at} className="shrink-0 text-footnote text-fg-3 tabular-nums">{ago(bind.decided_at)}</time>}
+      </div>
+      {bind.reason && (
+        <p className="mt-1.5 text-subhead text-fg-2 wrap-anywhere whitespace-pre-wrap">
+          <span className="sr-only">{bind.status === "rejected" ? s.admin.reason : s.admin.note}: </span>
+          {bind.reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const Card = memo(function Card({ bind }: { bind: AdminBind }) {
   const { s, ago } = useI18n();
   const owner = bind.target.owner;
   const rivals = bind.target.rivals.filter((rival) => rival.id !== bind.id);
   const other = bind.binding && bind.binding.repo.toLowerCase() !== bind.repo.toLowerCase() ? bind.binding.repo : null;
   return (
-    <div className="rounded-2xl bg-surface p-3 surface-ring [contain-intrinsic-size:auto_220px] [content-visibility:auto]">
+    <div data-bind={bind.id} className="rounded-2xl bg-surface p-3 surface-ring [contain-intrinsic-size:auto_220px] nth-[n+9]:[content-visibility:auto]">
       <PersonLink
         inset
         person={bind.user}
         banned={bind.user.banned}
-        trailing={<span className="shrink-0 self-start text-meta text-fg-3 tabular-nums">{ago(bind.created_at)}</span>}
+        trailing={
+          bind.status === "pending" ? (
+            <span className="shrink-0 self-start text-meta text-fg-3 tabular-nums">{ago(bind.created_at)}</span>
+          ) : (
+            <span className="shrink-0" title={s.bind.sentAgo(ago(bind.created_at))}>
+              <Outcome status={bind.status} />
+            </span>
+          )
+        }
       />
       <div className="mt-3 overflow-hidden rounded-xl bg-surface-2 surface-ring">
         <RepoCard inset repo={bind.repo} url={bind.url} label={s.bind.open} />
@@ -171,7 +219,7 @@ const Card = memo(function Card({ bind }: { bind: AdminBind }) {
       {other && (
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-meta text-fg-2">
           <span className="shrink-0">{s.admin.hasRepo}</span>
-          <Chip target={{ kind: "repo", repo: other, bound: true }} label={other} icon={FolderGit2} />
+          <Chip target={{ kind: "repo", repo: other }} label={other} icon={FolderGit2} />
         </div>
       )}
       {rivals.length > 0 && (
@@ -189,23 +237,31 @@ const Card = memo(function Card({ bind }: { bind: AdminBind }) {
       ) : bind.status === "pending" ? (
         <Decision key={owner?.bind_id ?? "free"} bind={bind} />
       ) : (
-        <div className="mt-3 flex min-w-0 items-center gap-2 px-1">
-          <Badge tone={({ shared: "good", unlinked: "neutral", pending: "neutral", approved: "good", rejected: "bad", cancelled: "neutral", replaced: "neutral", revoked: "warn" } as const)[bind.status]}>{bind.status === "shared" ? s.bind.coauthor : s.admin.status(bind.status === "unlinked" ? "revoked" : bind.status)}</Badge>
-          {bind.decided_by && (
-            <span className="flex min-w-0 items-center gap-1.5 text-meta text-fg-2">
-              <span className="shrink-0">{s.admin.decidedBy}</span>
-              <UserChip person={bind.decided_by} className="min-w-0 shrink" />
-            </span>
-          )}
-          {bind.decided_at && <span className="ml-auto shrink-0 text-meta text-fg-3 tabular-nums">{ago(bind.decided_at)}</span>}
-        </div>
+        <Resolution bind={bind} />
       )}
     </div>
   );
 });
 
-export const Binds = memo(function Binds({ active }: { active: boolean }) {
-  return <Queues active={active} list={List} />;
+export const Binds = memo(function Binds({ active, jump }: { active: boolean; jump: { id?: number; decided: boolean } | null }) {
+  const client = useQueryClient();
+  const box = useRef<HTMLDivElement>(null);
+  const { view, select } = useQueue();
+  useEffect(() => {
+    if (!jump) return;
+    const resolved = client.getQueryData(bindsOptions("decided").queryKey)?.some((item) => item.id === jump.id);
+    select(jump.decided || resolved ? "decided" : "pending");
+    const timer = setTimeout(() => {
+      const card = box.current?.querySelector<HTMLElement>(`[data-bind="${jump.id}"]`);
+      (card ?? box.current)?.scrollIntoView({ block: card ? "center" : "start", behavior: prefersReduced() ? "instant" : "smooth" });
+    }, prefersReduced() ? 0 : duration.slow * 1000);
+    return () => clearTimeout(timer);
+  }, [client, jump, select]);
+  return (
+    <div ref={box}>
+      <Queues active={active} list={List} view={view} select={select} />
+    </div>
+  );
 });
 
 const List = memo(function List({ state, active }: QueueProps) {

@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import { DecisionNote } from "@/blocks/DecisionNote";
 import { useI18n } from "@/i18n";
 import { useMe } from "@/lib/queries";
 import type { Developer } from "@/lib/types";
@@ -45,9 +46,7 @@ export function ReviewCard({ review }: { review: Review }) {
         head
       )}
       {review.reason && !lone && !review.votes.some((vote) => vote.reason === review.reason) && (
-        <p className="mt-3 rounded-sm bg-surface-2 px-3 py-2 text-meta text-fg-2 wrap-anywhere whitespace-pre-line">
-          <span className="font-semibold text-fg">{review.status === "accepted" ? s.cabinet.note : s.cabinet.reason}:</span> <span className="font-mono">{review.reason}</span>
-        </p>
+        <DecisionNote accepted={review.status === "accepted"} text={review.reason} />
       )}
       {review.signed && !lone && <ReviewTally review={review} inset />}
       {lone && (

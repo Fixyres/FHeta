@@ -299,15 +299,14 @@ class FHeta(loader.Module):
         "sign_reject": "Reject",
         "sign_reason": "Why you reject it",
         "sign_note": "Comment, can be empty",
-        "sign_app": "Open in app",
-        "sign_signed": "You signed {name}",
-        "sign_rejected": "You rejected {name}",
+        "sign_signed": "You signed {name}.",
+        "sign_rejected": "You rejected {name}.",
         "sign_yours": "Comment",
         "sign_cause": "Reason",
         "sign_mismatch": "Hash does not match the server, do not sign and tell the other admins",
         "sign_failed": "Signature not accepted ({error})",
         "sign_decided": "The review is already closed",
-        "sign_twice": "You already voted on it",
+        "sign_twice": "You already voted on it.",
         "sign_empty": "You cannot reject without a reason",
         "sign_conflict": "The server has another signing key of yours. Reset it in the FHeta app in Admin, Team and FHeta will make a new one",
     }
@@ -350,15 +349,14 @@ class FHeta(loader.Module):
         "sign_reject": "Отклонить",
         "sign_reason": "Почему отклоняешь",
         "sign_note": "Комментарий, можно пусто",
-        "sign_app": "Открыть в апке",
-        "sign_signed": "Ты подписал {name}",
-        "sign_rejected": "Ты отклонил {name}",
+        "sign_signed": "Ты подписал {name}.",
+        "sign_rejected": "Ты отклонил {name}.",
         "sign_yours": "Комментарий",
         "sign_cause": "Причина",
         "sign_mismatch": "Хеш не совпал с сервером, не подписывай и напиши остальным админам",
         "sign_failed": "Подпись не принята ({error})",
         "sign_decided": "Проверка уже закрыта",
-        "sign_twice": "Ты уже голосовал",
+        "sign_twice": "Ты уже голосовал.",
         "sign_empty": "Без причины отклонить нельзя",
         "sign_conflict": "На сервере у тебя другой ключ подписи. Сбрось его в апке FHeta в Админке, Команда, и FHeta создаст новый",
     }
@@ -401,15 +399,14 @@ class FHeta(loader.Module):
         "sign_reject": "Відхилити",
         "sign_reason": "Чому відхиляєш",
         "sign_note": "Коментар, можна порожньо",
-        "sign_app": "Відкрити в апці",
-        "sign_signed": "Ти підписав {name}",
-        "sign_rejected": "Ти відхилив {name}",
+        "sign_signed": "Ти підписав {name}.",
+        "sign_rejected": "Ти відхилив {name}.",
         "sign_yours": "Коментар",
         "sign_cause": "Причина",
         "sign_mismatch": "Хеш не збігся з сервером, не підписуй і напиши іншим адмінам",
         "sign_failed": "Підпис не прийнято ({error})",
         "sign_decided": "Перевірку вже закрито",
-        "sign_twice": "Ти вже голосував",
+        "sign_twice": "Ти вже голосував.",
         "sign_empty": "Без причини відхилити не можна",
         "sign_conflict": "На сервері в тебе інший ключ підпису. Скинь його в апці FHeta в Адмінці, Команда, і FHeta створить новий",
     }
@@ -452,15 +449,14 @@ class FHeta(loader.Module):
         "sign_reject": "Қабылдамау",
         "sign_reason": "Неге қабылдамайсың",
         "sign_note": "Пікір, бос болуы мүмкін",
-        "sign_app": "Қолданбада ашу",
-        "sign_signed": "Сен {name} модуліне қол қойдың",
-        "sign_rejected": "Сен {name} модулін қабылдамадың",
+        "sign_signed": "Сен {name} модуліне қол қойдың.",
+        "sign_rejected": "Сен {name} модулін қабылдамадың.",
         "sign_yours": "Пікір",
         "sign_cause": "Себеп",
         "sign_mismatch": "Хеш сервермен сәйкес келмеді, қол қойма және басқа админдерге жаз",
         "sign_failed": "Қол қабылданбады ({error})",
         "sign_decided": "Тексеру жабылып қойған",
-        "sign_twice": "Сен дауыс беріп қойдың",
+        "sign_twice": "Сен дауыс беріп қойдың.",
         "sign_empty": "Себепсіз қабылдамауға болмайды",
         "sign_conflict": "Серверде сенің басқа қолтаңба кілтің бар. Оны FHeta қолданбасында Админ, Команда бөлімінде қалпына келтір, FHeta жаңасын жасайды",
     }
@@ -503,15 +499,14 @@ class FHeta(loader.Module):
         "sign_reject": "Rad etish",
         "sign_reason": "Nega rad etyapsan",
         "sign_note": "Izoh, bo'sh bo'lishi mumkin",
-        "sign_app": "Ilovada ochish",
-        "sign_signed": "{name} ni imzolading",
-        "sign_rejected": "{name} ni rad etding",
+        "sign_signed": "{name} ni imzolading.",
+        "sign_rejected": "{name} ni rad etding.",
         "sign_yours": "Izoh",
         "sign_cause": "Sabab",
         "sign_mismatch": "Xesh server bilan mos kelmadi, imzolama va boshqa adminlarga yoz",
         "sign_failed": "Imzo qabul qilinmadi ({error})",
         "sign_decided": "Tekshiruv allaqachon yopilgan",
-        "sign_twice": "Sen allaqachon ovoz bergansan",
+        "sign_twice": "Sen allaqachon ovoz bergansan.",
         "sign_empty": "Sababsiz rad etib bo'lmaydi",
         "sign_conflict": "Serverda senga boshqa imzo kaliti bor. Uni FHeta ilovasida Admin, Jamoa bo'limida tikla va FHeta yangisini yaratadi",
     }
@@ -554,15 +549,14 @@ class FHeta(loader.Module):
         "sign_reject": "Refuser",
         "sign_reason": "Pourquoi tu refuses",
         "sign_note": "Commentaire, peut être vide",
-        "sign_app": "Ouvrir dans l'app",
-        "sign_signed": "Tu as signé {name}",
-        "sign_rejected": "Tu as refusé {name}",
+        "sign_signed": "Tu as signé {name}.",
+        "sign_rejected": "Tu as refusé {name}.",
         "sign_yours": "Commentaire",
         "sign_cause": "Raison",
         "sign_mismatch": "Le hash ne correspond pas au serveur, ne signe pas et préviens les autres admins",
         "sign_failed": "Signature refusée ({error})",
         "sign_decided": "La vérification est déjà close",
-        "sign_twice": "Tu as déjà voté",
+        "sign_twice": "Tu as déjà voté.",
         "sign_empty": "Impossible de refuser sans raison",
         "sign_conflict": "Le serveur a une autre clé de signature pour toi. Réinitialise la dans l'app FHeta, Admin, Équipe et FHeta en créera une nouvelle",
     }
@@ -605,15 +599,14 @@ class FHeta(loader.Module):
         "sign_reject": "Ablehnen",
         "sign_reason": "Warum du ablehnst",
         "sign_note": "Kommentar, darf leer sein",
-        "sign_app": "In der App öffnen",
-        "sign_signed": "Du hast {name} signiert",
-        "sign_rejected": "Du hast {name} abgelehnt",
+        "sign_signed": "Du hast {name} signiert.",
+        "sign_rejected": "Du hast {name} abgelehnt.",
         "sign_yours": "Kommentar",
         "sign_cause": "Grund",
         "sign_mismatch": "Der Hash stimmt nicht mit dem Server überein, nicht signieren und den anderen Admins melden",
         "sign_failed": "Signatur nicht angenommen ({error})",
         "sign_decided": "Die Prüfung ist schon geschlossen",
-        "sign_twice": "Du hast schon abgestimmt",
+        "sign_twice": "Du hast schon abgestimmt.",
         "sign_empty": "Ohne Grund kann man nicht ablehnen",
         "sign_conflict": "Der Server hat einen anderen Signaturschlüssel von dir. Setze ihn in der FHeta App unter Admin, Team zurück und FHeta erstellt einen neuen",
     }
@@ -656,15 +649,14 @@ class FHeta(loader.Module):
         "sign_reject": "却下",
         "sign_reason": "却下する理由",
         "sign_note": "コメント（空でも可）",
-        "sign_app": "アプリで開く",
-        "sign_signed": "{name} に署名しました",
-        "sign_rejected": "{name} を却下しました",
+        "sign_signed": "{name} に署名しました。",
+        "sign_rejected": "{name} を却下しました。",
         "sign_yours": "コメント",
         "sign_cause": "理由",
         "sign_mismatch": "ハッシュがサーバーと一致しません。署名せず他の管理者に知らせてください",
         "sign_failed": "署名は受理されませんでした（{error}）",
         "sign_decided": "この審査はすでに終了しています",
-        "sign_twice": "すでに投票済みです",
+        "sign_twice": "すでに投票済みです。",
         "sign_empty": "理由なしでは却下できません",
         "sign_conflict": "サーバーに別の署名キーがあります。FHetaアプリの管理、チームでリセットすると、FHetaが新しいキーを作成します",
     }
@@ -836,9 +828,11 @@ class FHeta(loader.Module):
         if self.platform() == "ataraxia" and task:
             task.add_done_callback(lambda _: self.detach_url(origin))
 
+    async def on_dlmod(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
+        await utils.dnd(client, "@FHeta_app", archive=True)
+
     async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
         await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
-        await utils.dnd(client, "@FHeta_app", archive=True)
         self.userbot = self.get("userbot") or uuid.uuid4().hex
         self.set("userbot", self.userbot)
         self.api = FHetaAPI(self)
@@ -1060,7 +1054,12 @@ class FHeta(loader.Module):
         trusted = {
             "GzhspkHH72Sjf6xzteXyw8AsTdXVxitG5vm55_7KkZo",
             "RVg3DTLh-9TSe1wq7ELhdZallFrnwFyc1EGyD7uJ75I",
+            "KkcMl6EeaddA4gBIosZ3AIUl80aqlJd7wZ5mIiDbNxI",
+            "TkbnI9wj9eBirZ3CBveqkYjwyfsl5lsCLwAR7C6J--g",
+            "H_E8wCCxuBTBrmffefaNwSeF_LpzJQxx8qyv2kxr93Q",
             "Cn4nfSzQaQGGSJdzh8_j4rX1u4bTgexn6c7isvwCMHA",
+            "px2HE0Vh8RZa9EfOvJ7HTwRYyrfIwF15XXkJU6MtaKk",
+            "oERylJK5_5T4ztVvq15Hdu7PlkFTfVXu1lCm2hRYsmk",
         }
         found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha})
         if not isinstance(found, dict) or not isinstance(found.get("signatures"), list):
@@ -1087,7 +1086,7 @@ class FHeta(loader.Module):
                     )
                 ):
                     signed.add(key)
-        return len(signed) >= 6
+        return len(signed) >= 5
 
     async def load_source(self, source: str, module_id: str, sha: str) -> str:
         old = {id(mod) for mod in self.allmodules.modules}
@@ -1178,7 +1177,9 @@ class FHeta(loader.Module):
                 f"\n\n{self.ui.emoji('description')} <b>{self.strings['description']}</b>\n"
                 f"<blockquote expandable>{escape(description)}</blockquote>"
             )
-        text += f"\n\n{self.ui.emoji('placeholder')} <b>SHA-256</b>\n<blockquote expandable><code>{sha}</code></blockquote>"
+        text += (
+            f"\n\n{self.ui.emoji('placeholder')} <b>SHA-256</b>\n<blockquote expandable><code>{sha}</code></blockquote>"
+        )
         return text
 
     def name(self, review: dict[str, Any]) -> str:
@@ -1265,7 +1266,7 @@ class FHeta(loader.Module):
 
     def app_button(self, review: dict[str, Any]) -> dict[str, Any]:
         return {
-            "text": self.strings["sign_app"],
+            "text": self.strings["app"],
             "icon": "6024106569430472546",
             "url": f"https://t.me/FHeta_app?startapp=admin_review_{review['id']}",
         }
@@ -1279,7 +1280,9 @@ class FHeta(loader.Module):
         text = self.card(review, sha)
         if sha != review["sha256"]:
             await self.post(
-                state, f"{text}\n\n{self.ui.emoji('warn')} <b>{self.strings['sign_mismatch']}</b>", [[self.app_button(review)]]
+                state,
+                f"{text}\n\n{self.ui.emoji('warn')} <b>{self.strings['sign_mismatch']}</b>",
+                [[self.app_button(review)]],
             )
             return
         key = uuid.uuid4().hex[:12]
@@ -1334,14 +1337,19 @@ class FHeta(loader.Module):
                     "thumb": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/try_other_query.png",
                 },
             )
-        key = self.remember({"ballot": parts[1], "verdict": "accept" if parts[0] == "sign" else "reject", "reason": reason})
+        key = self.remember(
+            {"ballot": parts[1], "verdict": "accept" if parts[0] == "sign" else "reject", "reason": reason}
+        )
         title = self.strings["sign_accept" if parts[0] == "sign" else "sign_reject"]
         description = reason or self.strings["sign_note"]
         if hasattr(event, "builder"):
             await event.answer(
                 [
                     await event.builder.article(
-                        id=f"fh_{key}_0", title=utils.escape_html(title), description=utils.escape_html(description), text="🪐"
+                        id=f"fh_{key}_0",
+                        title=utils.escape_html(title),
+                        description=utils.escape_html(description),
+                        text="🪐",
                     )
                 ],
                 cache_time=0,
@@ -1559,7 +1567,12 @@ class FHeta(loader.Module):
         if index >= len(saved["mods"]):
             return
         data = saved["mods"][index]
-        await self.put(event, self.banner(self.ui.format(data), data), self.ui.buttons(0, [data], saved["query"]), data.get("banner"))
+        await self.put(
+            event,
+            self.banner(self.ui.format(data), data),
+            self.ui.buttons(0, [data], saved["query"]),
+            data.get("banner"),
+        )
 
     def watch(self) -> None:
         client = getattr(self.inline, "_bot_client", None)

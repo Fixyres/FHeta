@@ -10,13 +10,14 @@ export function RepoCard({ repo, url, meta, label, inset, className }: Props) {
   const Arrow = inset ? ChevronRight : ArrowUpRight;
   return (
     <Pressable
+      flat={inset}
       aria-label={`${label} · ${repo}`}
       onClick={() => {
         haptic("light");
         tg.openLink(url);
       }}
       className={cn(
-        "flex w-full items-center gap-3 p-3 text-left transition-colors active:bg-surface-3",
+        "flex w-full items-center gap-3 p-3 text-left transition-colors duration-150 active:bg-surface-3",
         !inset && "rounded-xl bg-surface surface-ring",
         className,
       )}

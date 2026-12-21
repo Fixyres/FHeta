@@ -131,7 +131,23 @@ class Admin:
             action,
             limit,
         )
-        people = {tg: await self.who(tg) for tg in {row["actor"] for row in rows if row["actor"]}}
+        subjects = [
+            subject
+            for row in rows
+            for key in ("user", "owner")
+            if isinstance(subject := row["details"].get(key), dict) and isinstance(subject.get("id"), int)
+        ]
+        ids = {row["actor"] for row in rows if row["actor"]} | {subject["id"] for subject in subjects}
+        by_uid = {self.users.keys.user(tg): tg for tg in ids}
+        people = {tg: {"id": tg, "name": None, "username": None, "photo": None} for tg in ids}
+        if by_uid:
+            profiles = await self.db.fetch(
+                "select uid, name, username, photo from users where uid = any(%s)", list(by_uid)
+            )
+            for profile in profiles:
+                people[by_uid[profile.pop("uid")]].update(profile)
+        for subject in subjects:
+            subject["photo"] = people[subject["id"]]["photo"]
         return [
             {
                 "id": row["id"],
@@ -708,7 +724,7 @@ class Admin:
         return [person(self.users.decode(row)) for row in rows]
 
     async def ban(self, admin_id: int, tg_id: int, reason: str | None, purge: bool) -> dict[str, Any]:
-        if self.is_admin(tg_id):
+        if tg_id == admin_id or self.is_admin(tg_id):
             raise AdminError("cannot_ban_admin")
         reason = (reason or "").strip()[:500] or None
         if not await self.users.ban(tg_id, reason, purge=purge):
@@ -784,21 +800,31 @@ class Admin:
         )
 
     async def binds(self, status: str, me: int, limit: int, offset: int) -> list[dict[str, Any]]:
-        rows = await self.db.fetch(
-            "select id from repo_binds b where (case when %s = 'pending' then status = 'pending' "
-            "else status <> 'pending' and exists (select 1 from admin_log l where l.action in "
-            "('bind_approved', 'bind_rejected') and l.details->>'bind' = b.id::text) "
-            "end) order by case when %s = 'pending' then created_at end, "
-            "coalesce(decided_at, ended_at, created_at) desc limit %s offset %s",
-            status,
-            status,
-            limit,
-            offset,
-        )
-        return [
-            review | {"own": bool(review["user"]) and review["user"]["id"] == me}
-            for review in [await self.bindings.review(row["id"]) for row in rows]
-        ]
+        if status == "pending":
+            rows = await self.db.fetch(
+                "select id, null as reason from repo_binds where status = 'pending' order by created_at "
+                "limit %s offset %s",
+                limit,
+                offset,
+            )
+        else:
+            rows = await self.db.fetch(
+                "select b.id, decision.reason from repo_binds b join ("
+                "select distinct on (details->>'bind') details->>'bind' as bind_id, details->>'reason' as reason "
+                "from admin_log where action in ('bind_approved', 'bind_rejected') order by details->>'bind', id desc"
+                ") decision on decision.bind_id = b.id::text where b.status <> 'pending' "
+                "order by coalesce(b.decided_at, b.ended_at, b.created_at) desc limit %s offset %s",
+                limit,
+                offset,
+            )
+        result = []
+        for row in rows:
+            review = await self.bindings.review(row["id"])
+            if review:
+                review["own"] = bool(review["user"]) and review["user"]["id"] == me
+                review["reason"] = row["reason"]
+                result.append(review)
+        return result
 
     async def decide_bind(
         self,
@@ -820,6 +846,7 @@ class Admin:
         if not decided:
             raise AdminError("already_decided")
         review = await self.bindings.review(bind_id)
+        review["reason"] = (reason or "").strip()[:500] or None
         await self.log(
             admin_id,
             "bind_approved" if approve else "bind_rejected",
@@ -829,7 +856,7 @@ class Admin:
                 "coauthor": decided["status"] == "shared",
                 "repo": review["repo"],
                 "user": self._brief(review["user"]),
-                "reason": (reason or "").strip()[:500] or None,
+                "reason": review["reason"],
             },
         )
         return review

@@ -59,7 +59,7 @@ export function Profile({ repo, bind, viewingShared }: { viewingShared: boolean;
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-footnote text-fg-3">{s.bind.linked}</span>
-            <span className="block truncate text-body font-medium">{repo}</span>
+            <span className="block text-body font-medium wrap-anywhere">{repo}</span>
             {(change || refused) && (
               <span className="mt-1 flex items-start gap-1 text-footnote text-fg-2">
                 {change ? <Clock size={12} strokeWidth={2.25} aria-hidden className="mt-0.5 shrink-0" /> : <X size={12} strokeWidth={2.25} aria-hidden className="mt-0.5 shrink-0 text-bad" />}

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
 import { Failure } from "@/blocks/Failure";
+import { DecisionNote } from "@/blocks/DecisionNote";
 import { useI18n } from "@/i18n";
 import { ApiError, admin } from "@/lib/api";
 import { copy } from "@/lib/clipboard";
@@ -13,7 +14,7 @@ import { useMe } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminReview } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
-import { type Target, UserChip, useBound, useTarget } from "@/screens/admin/Link";
+import { type Target, UserChip, useTarget } from "@/screens/admin/Link";
 import { diffOptions, refresh, reviewOptions, useLive } from "@/screens/admin/queries";
 import { reviewName, tone, useKind } from "@/screens/admin/Reviews";
 import { ReviewTally } from "@/screens/admin/Tally";
@@ -106,7 +107,7 @@ function Sign({ review }: { review: AdminReview }) {
   };
   return (
     <div className="rounded-2xl bg-surface p-4 surface-ring">
-      <Button variant="primary" block icon={PenLine} busy={request.isPending} onClick={start}>
+      <Button variant="primary" block icon={PenLine} aria-busy={request.isPending} disabled={request.isPending} className="disabled:opacity-100" onClick={start}>
         {s.admin.sign}
       </Button>
       {(error || missing) && (
@@ -114,7 +115,6 @@ function Sign({ review }: { review: AdminReview }) {
           {missing ? s.admin.noUserbot : error}
         </p>
       )}
-      <p className="mt-3 text-center text-footnote text-fg-3 text-balance">{s.admin.signHint}</p>
       <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
     </div>
   );
@@ -146,11 +146,11 @@ function Removal({ review }: { review: AdminReview }) {
           {error}
         </p>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button variant="danger" icon={Trash2} disabled={decide.isPending} onClick={() => setConfirming(true)}>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="danger" className="max-w-full grow" icon={Trash2} disabled={decide.isPending} onClick={() => setConfirming(true)}>
           {s.admin.deleteModule}
         </Button>
-        <Button icon={X} busy={decide.isPending && decide.variables === false} disabled={decide.isPending} onClick={() => decide.mutate(false)}>
+        <Button className="max-w-full grow" icon={X} busy={decide.isPending && decide.variables === false} disabled={decide.isPending} onClick={() => decide.mutate(false)}>
           {s.admin.keep}
         </Button>
       </div>
@@ -172,8 +172,6 @@ type PlaceProps = { icon: LucideIcon; label: string; mono?: boolean; target?: Ta
 
 function Place({ icon: Icon, label, mono, target, url }: PlaceProps) {
   const link = useTarget(target ?? null);
-  const bound = useBound(target?.kind === "repo" ? target.repo : null);
-  const external = Boolean(url) || (target?.kind === "repo" && !bound);
   return (
     <GroupRow
       {...link}
@@ -189,11 +187,7 @@ function Place({ icon: Icon, label, mono, target, url }: PlaceProps) {
     >
       <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-2" />
       <span className={cn("min-w-0 flex-1 text-subhead wrap-anywhere", mono && "font-mono text-meta")}>{label}</span>
-      {external ? (
-        <ArrowUpRight size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-      ) : (
-        <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
-      )}
+      <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
     </GroupRow>
   );
 }
@@ -214,6 +208,7 @@ export function ReviewScreen({ id }: { id: number }) {
   });
   const data = review.data;
 
+  if (!allowed) return <Screen />;
   if (!data) {
     if (!review.isError) return <Screen />;
     const gone = review.error instanceof ApiError && review.error.status === 404;
@@ -255,11 +250,7 @@ export function ReviewScreen({ id }: { id: number }) {
               {data.decided_at && <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(data.decided_at)}</span>}
             </div>
           )}
-          {data.reason && (
-            <div className={cn("rounded-sm bg-surface-2 px-3 py-2 text-fg-2 wrap-anywhere whitespace-pre-line", data.decided_by && "mt-3")}>
-              <span className="font-semibold text-fg">{data.status === "accepted" ? s.admin.note : s.admin.reason}:</span> <span className="font-mono text-meta">{data.reason}</span>
-            </div>
-          )}
+          {data.reason && <DecisionNote accepted={data.status === "accepted"} text={data.reason} />}
         </div>
       )}
 

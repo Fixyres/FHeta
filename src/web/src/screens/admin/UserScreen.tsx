@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Copy, FolderGit2, KeyRound, Send, UserRoundX } from "lucide-react";
+import { Copy, KeyRound, Send, UserRoundX } from "lucide-react";
 import { useRef } from "react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { Failure } from "@/blocks/Failure";
@@ -13,7 +13,7 @@ import type { UserInfo } from "@/lib/types";
 import { Screen } from "@/nav/Screen";
 import { Works } from "@/screens/developer/DeveloperScreen";
 import { Banning } from "@/screens/admin/Ban";
-import { useTarget } from "@/screens/admin/Link";
+import { RepoCard } from "@/screens/bind/RepoCard";
 import { LogList } from "@/screens/admin/Log";
 import { who } from "@/screens/admin/Person";
 import { summaryOptions, useLive, userOptions } from "@/screens/admin/queries";
@@ -36,7 +36,6 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
   const name = known ? who(known) : String(user.id);
   const handle = known?.name && known.username;
   const self = telegramUser()?.id === user.id;
-  const repo = useTarget(known?.repo ? { kind: "repo", repo: known.repo, bound: true } : null);
   return (
     <>
       <Backdrop src={known?.photo} />
@@ -73,7 +72,7 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
           </div>
         </Glass>
         {known && (known.username || known.repo) && (
-          <div className="mt-4 flex gap-2">
+          <div className="mt-4 grid grid-cols-1 gap-2">
             {known.username && (
               <Button
                 variant="primary"
@@ -88,9 +87,9 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
               </Button>
             )}
             {known.repo && (
-              <Button icon={FolderGit2} {...repo} className="min-w-0 flex-1">
-                {known.repo}
-              </Button>
+              <div className="overflow-hidden rounded-xl bg-surface surface-ring">
+                <RepoCard inset repo={known.repo} url={`${import.meta.env.VITE_GITHUB_URL}/${known.repo}`} label={s.bind.open} />
+              </div>
             )}
           </div>
         )}
@@ -162,6 +161,7 @@ export function UserScreen({ id }: { id: number }) {
   const member = useMember(id);
   const data = user.data;
 
+  if (!allowed) return <Screen />;
   if (!data) {
     if (!user.isError) return <Screen />;
     const gone = user.error instanceof ApiError && user.error.status === 404;

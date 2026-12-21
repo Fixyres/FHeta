@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -10,7 +10,7 @@ import type { Who } from "@/lib/types";
 import type { Route } from "@/nav/routes";
 import { nav } from "@/nav/store";
 import { Person, who } from "@/screens/admin/Person";
-import { diffOptions, logOptions, reposOptions, reviewOptions, userOptions } from "@/screens/admin/queries";
+import { diffOptions, logOptions, reviewOptions, userOptions } from "@/screens/admin/queries";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 
@@ -19,14 +19,9 @@ export type Target =
   | { kind: "review"; id: number }
   | { kind: "module"; id: string }
   | { kind: "collection"; id: string }
-  | { kind: "repo"; repo: string; bound?: boolean };
+  | { kind: "repo"; repo: string };
 
-function bound(client: QueryClient, repo: string) {
-  const name = repo.toLowerCase();
-  return client.getQueryData(reposOptions().queryKey)?.some((item) => item.bound && item.name.toLowerCase() === name);
-}
-
-function destination(client: QueryClient, target: Target): Route | null {
+function destination(target: Target): Route | null {
   switch (target.kind) {
     case "user":
       return { name: "adminUser", id: target.id };
@@ -37,14 +32,19 @@ function destination(client: QueryClient, target: Target): Route | null {
     case "collection":
       return { name: "collection", id: target.id };
     case "repo":
-      return (target.bound ?? bound(client, target.repo)) ? { name: "developer", repo: target.repo } : null;
+      return null;
   }
 }
 
 async function fill(client: QueryClient, route: Route) {
   if (route.name === "adminUser") {
     const user = await client.ensureQueryData(userOptions(route.id)).catch(() => null);
-    if (user?.known && user.admin) await client.prefetchInfiniteQuery(logOptions(route.id));
+    if (user?.known) {
+      await Promise.all([
+        client.prefetchQuery(personOptions(user.key)),
+        user.admin && client.prefetchInfiniteQuery(logOptions(route.id)),
+      ]);
+    }
   }
   if (route.name === "review") {
     const review = await client.ensureQueryData(reviewOptions(route.id)).catch(() => null);
@@ -62,12 +62,9 @@ async function warm(client: QueryClient, route: Route) {
 
 async function go(client: QueryClient, target: Target) {
   const current = beginOpening();
-  if (target.kind === "repo" && target.bound === undefined && bound(client, target.repo) === undefined) {
-    await client.ensureQueryData(reposOptions()).catch(() => null);
-  }
-  if (!current()) return;
-  const route = destination(client, target);
-  if (!route) return tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${target.kind === "repo" ? target.repo : ""}`);
+  if (target.kind === "repo") return tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${target.repo}`);
+  const route = destination(target);
+  if (!route) return;
   if (route.name === "module" || route.name === "collection") return void open(client, route);
   await Promise.race([warm(client, route), new Promise((resolve) => setTimeout(resolve, 1500))]);
   if (current() && nav.prepared(route)) nav.push(route);
@@ -85,19 +82,11 @@ async function resolveProfile(client: QueryClient, query: string | null, repo: s
   return key ? { name: "person", key } : null;
 }
 
-export function useBound(repo: string | null) {
-  const name = repo?.toLowerCase();
-  return useQuery({ ...reposOptions(), enabled: Boolean(name), select: (list) => list.some((item) => item.bound && item.name.toLowerCase() === name) }).data;
-}
-
 export function useTarget(target: Target | null, before?: () => void) {
   const client = useQueryClient();
-  const ref = usePrerender(target ? JSON.stringify(target) : "", async () => {
+  const ref = usePrerender(target && target.kind !== "repo" ? JSON.stringify(target) : "", async () => {
     if (!target) return null;
-    if (target.kind === "repo" && target.bound === undefined && bound(client, target.repo) === undefined) {
-      await client.ensureQueryData(reposOptions()).catch(() => null);
-    }
-    const route = destination(client, target);
+    const route = destination(target);
     if (route?.name === "module") await warmModule(client, route.id);
     else if (route?.name === "collection") await warmCollection(client, route.id);
     else if (route) await fill(client, route);
@@ -108,12 +97,12 @@ export function useTarget(target: Target | null, before?: () => void) {
     ref,
     ...intent(
       () => {
-        const route = destination(client, target);
+        const route = destination(target);
         if (route) void warm(client, route);
       },
       90,
       () => {
-        const route = destination(client, target);
+        const route = destination(target);
         if (route) nav.discard(route);
       },
     ),
@@ -128,7 +117,7 @@ export function useTarget(target: Target | null, before?: () => void) {
 export function useProfile(repo: string | null | undefined, username: string | null | undefined, key?: string | null) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
-  const query = admin ? repo ?? key ?? username ?? null : null;
+  const query = admin ? key ?? repo ?? username ?? null : null;
   const ref = usePrerender(query || repo || key ? JSON.stringify([query, repo, key]) : "", async () => {
     const route = await resolveProfile(client, query, repo ?? null, key ?? null);
     if (route) await fill(client, route);
@@ -147,8 +136,7 @@ export function useProfile(repo: string | null | undefined, username: string | n
       const route = await resolveProfile(client, query, repo ?? null, key ?? null);
       if (!current()) return;
       if (route?.name === "adminUser") return go(client, { kind: "user", id: route.id });
-      if (repo) return go(client, { kind: "repo", repo, bound: true });
-      if (route?.name === "person") {
+      if (route?.name === "developer" || route?.name === "person") {
         await Promise.race([warm(client, route), new Promise((resolve) => setTimeout(resolve, 1500))]);
         if (current() && nav.prepared(route)) nav.push(route);
         return;
@@ -167,7 +155,7 @@ export function Chip({ target, label, icon: Icon, person, before, trailing, clas
       {...link}
       disabled={!target}
       className={cn(
-        "inline-flex h-7 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 align-middle text-meta font-medium text-fg transition-colors duration-150 active:bg-surface-3 disabled:opacity-100",
+        "inline-flex h-7 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 align-middle surface-ring text-meta font-medium text-fg transition-colors duration-150 active:bg-surface-3 disabled:opacity-100",
         person ? "pr-2.5 pl-0.5" : "px-2.5",
         className,
       )}

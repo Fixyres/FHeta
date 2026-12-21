@@ -25,6 +25,12 @@ export function AdminScreen() {
     startTransition(() => setView((current) => current.pane === next ? current : { pane: next, previous: current.pane }));
   }, []);
 
+  const [jump, setJump] = useState<{ id?: number; decided: boolean } | null>(null);
+  const openBind = useCallback((id: number | undefined, decided: boolean) => {
+    setJump({ id, decided });
+    open("binds");
+  }, [open]);
+
   if (!allowed) return <Screen>{allowed === undefined && <Pending />}</Screen>;
 
   const options = [
@@ -37,10 +43,10 @@ export function AdminScreen() {
   const order = options.map((option) => option.value);
   const content = {
     reviews: <Reviews active={view.pane === "reviews"} />,
-    binds: <Binds active={view.pane === "binds"} />,
+    binds: <Binds active={view.pane === "binds"} jump={jump} />,
     users: <Users active={view.pane === "users"} />,
     repos: <Repos active={view.pane === "repos"} />,
-    log: <Log active={view.pane === "log"} onPane={open} />,
+    log: <Log active={view.pane === "log"} onBind={openBind} />,
   };
 
   return (

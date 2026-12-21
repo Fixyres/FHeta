@@ -12,15 +12,17 @@ export function Screen({ children, title, className, footer, scrollKey, locked }
   const { scrollY } = useScroll({ container: scroller });
   const fade = useTransform(scrollY, [0, 12], [0, 1]);
   useLayoutEffect(() => {
+    if (!root) return;
+    nav.scroller(tab, locked ? null : scroller.current);
+    return () => nav.scroller(tab, null);
+  }, [root, tab, locked]);
+  useLayoutEffect(() => {
     if (scrollKey !== undefined && scroller.current) scroller.current.scrollTop = 0;
   }, [scrollKey]);
   return (
     <ScrollContext value={scroller}>
       <div
-        ref={(node) => {
-          scroller.current = node;
-          if (root) nav.scroller(tab, locked ? null : node);
-        }}
+        ref={scroller}
         className={cn("no-scrollbar absolute inset-0 overflow-x-hidden overscroll-contain", locked ? "overflow-y-hidden" : "overflow-y-auto")}
       >
         <div

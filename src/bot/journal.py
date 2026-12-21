@@ -130,7 +130,7 @@ async def drain_journal(ctx: Context, bot: Bot) -> None:
                     inline_keyboard=[
                         [
                             InlineKeyboardButton(
-                                text=t("log_open", lang),
+                                text=t("open_app", lang),
                                 icon_custom_emoji_id="6024106569430472546",
                                 url=ctx.app_link(start),
                             )

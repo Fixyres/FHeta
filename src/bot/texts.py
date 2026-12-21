@@ -2,14 +2,14 @@ from html import escape
 
 _T: dict[str, dict[str, str]] = {
     "open_app": {
-        "ua": "Відкрити застосунок",
-        "ru": "Открыть приложение",
-        "en": "Open app",
-        "de": "App öffnen",
-        "fr": "Ouvrir l'application",
-        "jp": "アプリを開く",
-        "uz": "Ilovani ochish",
-        "kz": "Қолданбаны ашу",
+        "ua": "Відкрити",
+        "ru": "Открыть",
+        "en": "Open",
+        "de": "Öffnen",
+        "fr": "Ouvrir",
+        "jp": "開く",
+        "uz": "Ochish",
+        "kz": "Ашу",
     },
     "channel": {
         "ua": "Канал",
@@ -310,16 +310,6 @@ _T: dict[str, dict[str, str]] = {
         "jp": "（全データ削除）",
         "uz": " va hamma narsasini o'chirdi",
         "kz": " және бәрін өшірді",
-    },
-    "log_open": {
-        "ua": "Відкрити",
-        "ru": "Открыть",
-        "en": "Open",
-        "de": "Öffnen",
-        "fr": "Ouvrir",
-        "jp": "開く",
-        "uz": "Ochish",
-        "kz": "Ашу",
     },
     "log_review_new": {
         "ua": "Новий модуль на перевірці {module}{of}",

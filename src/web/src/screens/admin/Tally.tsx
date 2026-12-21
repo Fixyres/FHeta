@@ -64,7 +64,7 @@ function AdminVote({ admin, ...props }: RowProps & { admin: Who }) {
 
 export function Moderator({ admin, ...props }: RowProps & { admin: Voter }) {
   const profile = useProfile(admin.repo, admin.username, admin.key);
-  return <VoteRow name={voterName(admin)} photo={admin.photo} profile={profile} {...props} mono />;
+  return <VoteRow name={voterName(admin)} photo={admin.photo} profile={profile} {...props} />;
 }
 
 type Pane = Vote["verdict"] | "preview";
@@ -75,12 +75,12 @@ function VoteList({ votes, empty, active }: { votes: Vote[]; empty: string; acti
       {votes.map(({ admin, ...vote }, index) => (
         <div
           key={"id" in admin ? admin.id : admin.key}
-          className={cn("py-3", active ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0")}
+          className={cn("py-3", active ? "translate-y-0" : "translate-y-1")}
           style={{
-            transitionProperty: "translate, opacity",
+            transitionProperty: "translate",
             transitionTimingFunction: easing,
-            transitionDuration: `${active ? duration.base : duration.fast}s`,
-            transitionDelay: active ? `${Math.min(index, 5) * 24}ms` : "0ms",
+            transitionDuration: `${duration.base}s`,
+            transitionDelay: active ? `${Math.min(index, 4) * 14}ms` : "0ms",
           }}
         >
           {"id" in admin ? <AdminVote admin={admin} {...vote} /> : <Moderator admin={admin} {...vote} />}
@@ -117,7 +117,6 @@ export function ReviewTally({ review, inset = false }: { review: TallyReview; in
         ))}
       </div>
       <Panes
-        animateResize
         order={order}
         view={{ ...view, visited: order }}
         content={{

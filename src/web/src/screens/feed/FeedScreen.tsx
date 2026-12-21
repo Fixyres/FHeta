@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import { useSettled } from "@/lib/idle";
 import { usePlatform } from "@/lib/queries";
 import type { Kind } from "@/lib/types";
 import { useModuleSearch } from "@/lib/useModuleSearch";
@@ -12,19 +11,20 @@ import { SearchResults } from "@/screens/feed/SearchResults";
 import { Dim } from "@/ui/Dim";
 import { SearchField } from "@/ui/SearchField";
 import { Segmented } from "@/ui/Segmented";
-import { Slide } from "@/ui/Slide";
+import { Panes } from "@/ui/Panes";
 
 export function FeedScreen() {
   const kinds: Kind[] = ["modules", "all", "collections"];
   const { s } = useI18n();
   const platform = usePlatform();
-  const [kind, setKind] = useState<Kind>("all");
-  const settled = useSettled(800);
+  const [view, setView] = useState<{ pane: Kind; previous: Kind }>({ pane: "all", previous: "all" });
+  const kind = view.pane;
   const { tab, stacks } = useNav();
   const { field, found, busy, failed, search } = useModuleSearch(platform, tab === "modules" && !stacks.modules.length);
+  const content = (value: Kind) => found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platform={platform} />;
   return (
     <Screen
-      scrollKey={kind + ":" + (found?.query ?? "")}
+      scrollKey={found?.query ?? ""}
       locked={busy}
       footer={busy && <Dim className="top-[calc(var(--safe-top)+12px+--spacing(11))]" />}
     >
@@ -38,7 +38,7 @@ export function FeedScreen() {
         <Segmented
           block
           value={kind}
-          onChange={setKind}
+          onChange={(pane) => setView({ pane, previous: kind })}
           options={[
             { value: "modules", label: s.common.modules },
             { value: "all", label: s.feed.all },
@@ -49,18 +49,11 @@ export function FeedScreen() {
         {failed ? (
           <Failure fill error={search.error} onRetry={() => search.refetch()} className="[--above:--spacing(24)]" />
         ) : (
-          <div className="relative overflow-clip">
-            {kinds.map((value, index) => {
-              const active = value === kind;
-              if (!active && !settled) return null;
-              return (
-                <Slide key={value} active={active} offset={Math.sign(index - kinds.indexOf(kind)) * 24}
-                  className={active ? "relative" : "absolute inset-x-0 top-0"}>
-                  {found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platform={platform} />}
-                </Slide>
-              );
-            })}
-          </div>
+          <Panes
+            order={kinds}
+            view={{ ...view, visited: kinds }}
+            content={{ modules: content("modules"), all: content("all"), collections: content("collections") }}
+          />
         )}
       </div>
     </Screen>

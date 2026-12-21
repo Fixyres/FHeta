@@ -12,7 +12,7 @@ import { Badge } from "@/ui/Badge";
 import { EmptyState } from "@/ui/EmptyState";
 import { Pending } from "@/ui/Pending";
 import { Pressable } from "@/ui/Pressable";
-import { Queues, type QueueProps } from "@/screens/admin/Queues";
+import { Queues, type QueueProps, useQueue } from "@/screens/admin/Queues";
 
 export const tone = (status: AdminReview["status"]) => ({ accepted: "good", rejected: "bad", pending: "neutral", deciding: "warn" } as const)[status];
 
@@ -31,7 +31,7 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
   return (
     <Pressable
       {...link}
-      className="flex w-full items-center gap-3 rounded-xl bg-surface p-3 text-left surface-ring [contain-intrinsic-size:auto_96px] [content-visibility:auto]"
+      className="flex w-full items-center gap-3 rounded-xl bg-surface p-3 text-left surface-ring [contain-intrinsic-size:auto_96px] nth-[n+9]:[content-visibility:auto]"
     >
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -65,7 +65,8 @@ const Row = memo(function Row({ review }: { review: AdminReview }) {
 });
 
 export const Reviews = memo(function Reviews({ active }: { active: boolean }) {
-  return <Queues active={active} list={List} />;
+  const queue = useQueue();
+  return <Queues active={active} list={List} {...queue} />;
 });
 
 const List = memo(function List({ state, active }: QueueProps) {

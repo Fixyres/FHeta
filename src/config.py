@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     admin_ids: list[int]
     review_download_ttl: int = Field(default=120, ge=1, le=600)
     ignored_repos: list[str] = Field(default_factory=list)
-    sign_threshold: int = Field(default=6, ge=6)
+    sign_threshold: int = Field(default=5, ge=5)
     admin_log_interval: float = 2
     init_data_ttl: int = 86400
     events_interval: float = 3

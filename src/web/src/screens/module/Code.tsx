@@ -324,7 +324,7 @@ export const History = memo(function History({ module, active, visible, deep }: 
   const { s, ago } = useI18n();
   const id = module.id;
   const client = useQueryClient();
-  const settled = useSettled();
+  const settled = useSettled(800, true);
   const revisions = useQuery({ ...revisionsOptions(id), subscribed: active || visible || settled });
   const mine = useMe((me) => me.revisions[id]).data;
   const [picked, setPicked] = useState<Picked | null>(deep === "diff" || deep === "code" ? { revision: "", lone: false } : null);

@@ -1,8 +1,9 @@
-import { ArrowUpRight, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { Backdrop } from "@/blocks/Backdrop";
 import { useI18n } from "@/i18n";
 import { haptic, tg } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
+import { RepoCard } from "@/screens/bind/RepoCard";
 import { Button } from "@/ui/Button";
 import { Glass } from "@/ui/Glass";
 import { Avatar } from "@/ui/Img";
@@ -14,11 +15,6 @@ export type Author = Omit<NonNullable<ModuleCard["owner"]>, "repo"> & { repo: st
 export function Hero({ author }: { author: Author }) {
   const { s } = useI18n();
   const name = author.name || (author.username ? `@${author.username}` : author.repo);
-  const open = (url: string, telegram: boolean) => {
-    haptic("light");
-    if (telegram) tg.openTelegramLink(url);
-    else tg.openLink(url);
-  };
   return (
     <>
       <Backdrop src={author.photo} />
@@ -36,16 +32,23 @@ export function Hero({ author }: { author: Author }) {
             {author.name && author.username && <p className="truncate text-subhead leading-8 font-medium text-fg-2">@{author.username}</p>}
           </div>
         </Glass>
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 grid grid-cols-1 gap-2">
           {author.username && (
-            <Button variant="primary" icon={Send} onClick={() => open(`${import.meta.env.VITE_TELEGRAM_URL}/${author.username}`, true)} className="flex-1">
+            <Button
+              variant="primary"
+              icon={Send}
+              onClick={() => {
+                haptic("light");
+                tg.openTelegramLink(`${import.meta.env.VITE_TELEGRAM_URL}/${author.username}`);
+              }}
+            >
               {s.profile.message}
             </Button>
           )}
           {author.repo && (
-            <Button icon={ArrowUpRight} onClick={() => open(`${import.meta.env.VITE_GITHUB_URL}/${author.repo}`, false)} className="flex-1">
-              {s.profile.repo}
-            </Button>
+            <div className="overflow-hidden rounded-xl bg-surface surface-ring">
+              <RepoCard inset repo={author.repo} url={`${import.meta.env.VITE_GITHUB_URL}/${author.repo}`} label={s.bind.open} />
+            </div>
           )}
         </div>
       </div>

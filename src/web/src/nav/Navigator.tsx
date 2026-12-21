@@ -103,7 +103,13 @@ export function Navigator() {
   );
 
   return layers.map(({ tab, content }) => (
-    <div key={tab} aria-hidden={tab !== current || undefined} data-veil className="absolute inset-0 overflow-hidden aria-hidden:[clip-path:inset(0_0_100%_0)]">
+    <div
+      key={tab}
+      aria-hidden={tab !== current}
+      inert={tab !== current}
+      data-veil
+      className="absolute inset-0 overflow-hidden aria-hidden:[clip-path:inset(0_0_100%_0)]"
+    >
       {content}
     </div>
   ));

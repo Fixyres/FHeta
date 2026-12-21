@@ -154,8 +154,8 @@ export const nav = {
       scrollers.get(tab)?.scrollTo({ top: 0, behavior: "smooth" });
     }
   },
-  warm(admin: boolean) {
-    const missing = (["modules", "cabinet", "admin"] as const).filter((tab) => (admin || tab !== "admin") && !state.seen.includes(tab));
+  warm(...tabs: Tab[]) {
+    const missing = tabs.filter((tab) => !state.seen.includes(tab));
     if (missing.length) set({ ...state, seen: [...state.seen, ...missing] });
   },
   scroller(tab: Tab, node: HTMLElement | null) {

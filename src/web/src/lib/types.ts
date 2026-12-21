@@ -218,7 +218,7 @@ type LogAction =
   | "key_revoked"
   | "revisions_signed";
 
-type Brief = Pick<Who, "id" | "name" | "username">;
+type Brief = Who;
 
 export type LogEntry = {
   id: number;
@@ -227,6 +227,7 @@ export type LogEntry = {
   target: string | null;
   details: {
     coauthor?: boolean;
+    bind?: number;
     review?: number;
     module?: string | null;
     collection?: string | null;
@@ -277,6 +278,7 @@ export type ReviewDiff =
 export type Account = Who & { banned: boolean; banned_at: string | null; ban_reason: string | null };
 
 export type AdminBind = BindRequest & {
+  reason: string | null;
   own: boolean;
   decided_by: { id: number; name: string | null; username: string | null; photo: string | null } | null;
   user: Account;
