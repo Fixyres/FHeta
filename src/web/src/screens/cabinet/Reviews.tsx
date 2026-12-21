@@ -28,7 +28,7 @@ export function ReviewCard({ review }: { review: Review }) {
           {review.author && <p className="truncate text-meta text-fg-3">{review.author}</p>}
         </div>
         <span className="shrink-0 pt-0.5 text-meta text-fg-3 tabular-nums">{ago(review.decided_at ?? review.created_at)}</span>
-        {admin && <ChevronRight size={18} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />}
+        {admin && <ChevronRight size={20} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Badge>{kind(review.kind)}</Badge>
@@ -37,7 +37,7 @@ export function ReviewCard({ review }: { review: Review }) {
     </>
   );
   return (
-    <div className="rounded-xl bg-surface p-3 surface-ring">
+    <div className="rounded-xl bg-surface p-3 surface-ring contain-content">
       {admin ? (
         <Pressable flat {...link} className="block w-full text-left">
           {head}

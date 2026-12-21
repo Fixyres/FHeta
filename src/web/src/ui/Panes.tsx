@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useScroller } from "@/nav/layer";
 import { Slide } from "@/ui/Slide";
@@ -9,6 +9,10 @@ type Props<T extends string> = { order: T[]; view: { pane: T; previous: T; visit
 export function Panes<T extends string>({ order, view, content, className }: Props<T>) {
   const pane = useRef<HTMLDivElement>(null);
   const box = usePanelHeight(pane, view.pane, useScroller());
+
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>(':scope > [aria-hidden="true"] :focus')?.blur();
+  }, [box, view.pane]);
 
   const place = (pane: T) => order.indexOf(pane);
   const side = (pane: T, from: T) => Math.sign(place(pane) - place(from)) * 24;

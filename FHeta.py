@@ -66,6 +66,7 @@ class FHetaAPI:
                 method,
                 f"https://api.fixyres.com/v1/{path}",
                 headers={
+                    "X-FHeta": ".".join(map(str, __version__)),
                     "X-Userbot": self.main.userbot,
                     **({"Authorization": f"Bearer {self.main.token}"} if self.main.token else {}),
                 },
@@ -292,6 +293,7 @@ class FHeta(loader.Module):
         "error": "✘ Error, perhaps the module is broken!",
         "overwrite": "✘ Error, module tried to overwrite built-in module!",
         "dependency": "✘ Dependencies installation error!",
+        "unsigned": "✘ Module signature not confirmed, update FHeta and try again!",
         "doctheme": "Theme for emojis.",
         "channel": "This is the channel with all updates in FHeta!",
         "install_via_fheta": "Enable Install via FHeta?",
@@ -342,6 +344,7 @@ class FHeta(loader.Module):
         "error": "✘ Ошибка, возможно, модуль сломан!",
         "overwrite": "✘ Ошибка, модуль пытался перезаписать встроенный модуль!",
         "dependency": "✘ Ошибка установки зависимостей!",
+        "unsigned": "✘ Подпись модуля не подтверждена, обновите FHeta и попробуйте ещё раз!",
         "doctheme": "Тема для эмодзи.",
         "channel": "Это канал со всеми обновлениями в FHeta!",
         "install_via_fheta": "Включить Install via FHeta?",
@@ -392,6 +395,7 @@ class FHeta(loader.Module):
         "error": "✘ Помилка, можливо, модуль поламаний!",
         "overwrite": "✘ Помилка, модуль намагався перезаписати вбудований модуль!",
         "dependency": "✘ Помилка встановлення залежностей!",
+        "unsigned": "✘ Підпис модуля не підтверджено, оновіть FHeta і спробуйте ще раз!",
         "doctheme": "Тема для емодзі.",
         "channel": "Це канал з усіма оновленнями в FHeta!",
         "install_via_fheta": "Увімкнути Install via FHeta?",
@@ -442,6 +446,7 @@ class FHeta(loader.Module):
         "error": "✘ Қате, мүмкін модуль бұзылған!",
         "overwrite": "✘ Қате, модуль кіріктірілген модульді қайта жазуға тырысты!",
         "dependency": "✘ Тәуелділіктерді орнату қатесі!",
+        "unsigned": "✘ Модуль қолтаңбасы расталмады, FHeta-ны жаңартып, қайта көріңіз!",
         "doctheme": "Эмодзилер үшін тақырып.",
         "channel": "Бұл FHeta-дағы барлық жаңартулары бар арна!",
         "install_via_fheta": "Install via FHeta қосу керек пе?",
@@ -492,6 +497,7 @@ class FHeta(loader.Module):
         "error": "✘ Xatolik, ehtimol modul buzilgan!",
         "overwrite": "✘ Xatolik, modul o'rnatilgan modulni qayta yozishga harakat qildi!",
         "dependency": "✘ Bog'liqliklarni o'rnatish xatosi!",
+        "unsigned": "✘ Modul imzosi tasdiqlanmadi, FHeta'ni yangilang va qayta urinib ko'ring!",
         "doctheme": "Emojilar uchun mavзу.",
         "channel": "Bu FHeta-dagi barcha yangilanishlari bo'lgan kanal!",
         "install_via_fheta": "Install via FHeta yoqilsinmi?",
@@ -542,6 +548,7 @@ class FHeta(loader.Module):
         "error": "✘ Erreur, le module est peut-être cassé!",
         "overwrite": "✘ Erreur, le module a tenté d'écraser le module intégré!",
         "dependency": "✘ Erreur d'installation des dépendances!",
+        "unsigned": "✘ Signature du module non confirmée, mettez à jour FHeta et réessayez!",
         "doctheme": "Thème pour les emojis.",
         "channel": "Voici le canal avec toutes les mises à jour dans FHeta!",
         "install_via_fheta": "Activer Install via FHeta ?",
@@ -592,6 +599,7 @@ class FHeta(loader.Module):
         "error": "✘ Fehler, vielleicht ist das Modul kaputt!",
         "overwrite": "✘ Fehler, Modul hat versucht, das integrierte Modul zu überschreiben!",
         "dependency": "✘ Fehler bei der Installation von Abhängigkeiten!",
+        "unsigned": "✘ Modulsignatur nicht bestätigt, aktualisieren Sie FHeta und versuchen Sie es erneut!",
         "doctheme": "Theма für эмодзи.",
         "channel": "Dies ist der Kanal mit allen Updates in FHeta!",
         "install_via_fheta": "Install via FHeta aktivieren?",
@@ -642,6 +650,7 @@ class FHeta(loader.Module):
         "error": "✘ エラー, モジュールが壊れている可能性があります!",
         "overwrite": "✘ エラー, モジュールが組み込みモジュールを上書きしようとしました!",
         "dependency": "✘ 依存関係のインストールエラー!",
+        "unsigned": "✘ モジュールの署名を確認できません。FHetaを更新してもう一度お試しください!",
         "doctheme": "絵文字のテーマ。",
         "channel": "これはFHetaのすべての更新を含むチャンネルです！",
         "install_via_fheta": "Install via FHetaを有効にしますか？",
@@ -1091,9 +1100,11 @@ class FHeta(loader.Module):
     async def load_source(self, source: str, module_id: str, sha: str) -> str:
         old = {id(mod) for mod in self.allmodules.modules}
         origin = f"fheta://{module_id}/{sha}"
+        options = {} if self.platform() == "ataraxia" else {"save_fs": True}
         try:
-            done = await self.lookup("loader").load_module(source, None, origin=origin, save_fs=True)
+            done = await self.lookup("loader").load_module(source, None, origin=origin, **options)
         except Exception:
+            logging.exception("FHeta could not load %s", module_id)
             done = False
         if done or any(
             id(mod) not in old and str(getattr(mod, "__origin__", "")) == origin for mod in self.allmodules.modules
@@ -1168,7 +1179,7 @@ class FHeta(loader.Module):
         elif review.get("version"):
             version = f" (<code>v{escape(review['version'])}</code>)"
         text = (
-            f"{self.ui.emoji('module')} <b>{self.name(review)}</b> <b>{self.strings['author']}</b> "
+            f"{self.ui.emoji('module')} <b>{self.heading(review)}</b> <b>{self.strings['author']}</b> "
             f"<b>{', '.join(authors) or '???'}</b>{version}"
         )
         description = self.ui.text(review.get("description"))
@@ -1182,7 +1193,7 @@ class FHeta(loader.Module):
         )
         return text
 
-    def name(self, review: dict[str, Any]) -> str:
+    def heading(self, review: dict[str, Any]) -> str:
         return self.href(
             review.get("url") or f"https://t.me/FHeta_app?startapp=module_{review['module_id']}",
             utils.escape_html(review.get("name") or review["path"]),
@@ -1422,7 +1433,7 @@ class FHeta(loader.Module):
             if verdict == "accept"
             else '<tg-emoji emoji-id="5807692706507399432">❌</tg-emoji>'
         )
-        text = f"{icon} <b>{self.strings['sign_signed' if verdict == 'accept' else 'sign_rejected'].format(name=self.name(review))}</b>"
+        text = f"{icon} <b>{self.strings['sign_signed' if verdict == 'accept' else 'sign_rejected'].format(name=self.heading(review))}</b>"
         if reason:
             text += f"\n\n{self.ui.emoji('description')} <b>{self.strings['sign_yours' if verdict == 'accept' else 'sign_cause']}:</b> <code>{utils.escape_html(reason)}</code>"
         return text, True
@@ -1646,8 +1657,6 @@ class FHeta(loader.Module):
             result, _ = await self.fetch(data["id"])
             if result == "success":
                 await self.api.call("POST", "me/installs", json={"module_id": data["id"], "done": True})
-            if result == "unsigned":
-                return await self.answer(callback)
             return await self.answer(callback, self.strings[{"requirements": "dependency"}.get(result, result)], True)
         if data["id"] in self.installing:
             return await self.answer(callback)
@@ -1741,7 +1750,6 @@ class FHeta(loader.Module):
             name = data.get("name") or ""
             if not hasattr(event, "builder"):
                 self.watch()
-                banner = data.get("banner")
                 results.append(
                     {
                         "type": "article",
@@ -1749,13 +1757,7 @@ class FHeta(loader.Module):
                         "title": name,
                         "description": description,
                         "thumbnail_url": thumb,
-                        "input_message_content": {
-                            "message_text": self.banner(self.ui.format(data), data),
-                            "parse_mode": "HTML",
-                            "link_preview_options": {"url": banner, "show_above_text": True}
-                            if banner
-                            else {"is_disabled": True},
-                        },
+                        "input_message_content": {"message_text": "🪐", "parse_mode": "HTML"},
                         "reply_markup": self.markup(self.ui.buttons(0, [data], query)),
                     }
                 )
@@ -1768,7 +1770,7 @@ class FHeta(loader.Module):
                     thumb=self.inline._web_document(thumb),
                     text="🪐",
                     parse_mode="HTML",
-                    buttons=self.inline.generate_markup(self.ui.buttons(index, modules[:50], query)),
+                    buttons=self.inline.generate_markup(self.ui.buttons(0, [data], query)),
                 )
             )
         await event.answer(results, cache_time=0)

@@ -16,6 +16,7 @@ export type Me = {
   lang: "ua" | "ru" | "en" | "de" | "fr" | "jp" | "uz" | "kz" | null;
   platform: Platform | null;
   connected: boolean;
+  legacy?: boolean;
   installs: boolean;
   admin: boolean;
   bot: string;
@@ -171,6 +172,8 @@ export type BindRequest = {
   created_at: string;
   decided_at: string | null;
   ended_at: string | null;
+  reason?: string | null;
+  judge?: Voter | null;
 };
 
 export type RepoMember = { id: number; repo: string; owned: boolean; uid: string; name: string | null; username: string | null; photo: string | null };
@@ -275,7 +278,7 @@ export type ReviewDiff =
   | { available: false; name: string }
   | ({ available: true; name: string } & ({ from_revision: string; to_revision: string; hunks: Diff["hunks"] } | { revision: string; lines: string[] }));
 
-export type Account = Who & { banned: boolean; banned_at: string | null; ban_reason: string | null };
+export type Account = Who & { banned: boolean; banned_at: string | null; ban_reason: string | null; banned_by?: Who | null };
 
 export type AdminBind = BindRequest & {
   reason: string | null;

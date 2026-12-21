@@ -21,7 +21,7 @@ export function FeedScreen() {
   const kind = view.pane;
   const { tab, stacks } = useNav();
   const { field, found, busy, failed, search } = useModuleSearch(platform, tab === "modules" && !stacks.modules.length);
-  const content = (value: Kind) => found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platform={platform} />;
+  const content = (value: Kind) => found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platform={platform} active={value === kind} />;
   return (
     <Screen
       scrollKey={found?.query ?? ""}

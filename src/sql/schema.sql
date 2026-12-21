@@ -478,18 +478,24 @@ $$;
 create table if not exists notifications (
     id bigint generated always as identity primary key,
     uid bytea not null references users (uid) on delete cascade,
-    kind text not null check (kind in ('comment_reply', 'module_accepted', 'module_rejected', 'module_deleted')),
+    kind text not null check (kind in (
+        'comment_reply', 'module_accepted', 'module_rejected', 'module_deleted', 'comment_deleted', 'collection_deleted'
+    )),
     actor bytea references users (uid) on delete cascade,
     comment_id bigint references comments (id) on delete cascade,
     review_id bigint references moderation (id) on delete cascade,
     module_id text references modules (id) on delete cascade,
+    details jsonb not null default '{}',
     attempts integer not null default 0,
     created_at timestamptz not null default now()
 );
 alter table notifications add column if not exists module_id text references modules (id) on delete cascade;
+alter table notifications add column if not exists details jsonb not null default '{}';
 alter table notifications drop constraint if exists notifications_kind_check;
 alter table notifications add constraint notifications_kind_check
-    check (kind in ('comment_reply', 'module_accepted', 'module_rejected', 'module_deleted'));
+    check (kind in (
+        'comment_reply', 'module_accepted', 'module_rejected', 'module_deleted', 'comment_deleted', 'collection_deleted'
+    ));
 create index if not exists notifications_queue on notifications (created_at);
 
 insert into meta (key, value) values ('catalog', 0) on conflict do nothing;

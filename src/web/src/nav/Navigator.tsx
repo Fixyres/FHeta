@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, PresenceContext } from "motion/react";
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { whenCalm } from "@/lib/idle";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { ForegroundContext, LayerContext } from "@/nav/layer";
 import { createPrerender } from "@/nav/prerender";
@@ -11,7 +12,7 @@ import { currentGhosts, currentPreview, nav, subscribePreview, useNav } from "@/
 type LayerProps = { previews: ReturnType<typeof createPrerender>; tab: Tab; root: boolean; covered: boolean; preview?: number; children: ReactNode };
 
 function Layer({ previews, tab, root, covered, preview, children }: LayerProps) {
-  const slide = useSlide<HTMLDivElement>(preview !== undefined ? "translateX(100%)" : covered ? "translateX(-24%)" : "none", root ? {} : { from: "translateX(100%)" });
+  const slide = useSlide<HTMLDivElement>(preview !== undefined ? "translateX(100%)" : covered ? "translateX(-24%)" : "none", root ? {} : { from: "translateX(100%)", retire: whenCalm });
   useLayoutEffect(() => {
     if (preview === undefined) return;
     const frame = requestAnimationFrame(() => nav.ready(preview));
@@ -33,7 +34,7 @@ function Layer({ previews, tab, root, covered, preview, children }: LayerProps) 
       aria-hidden={preview !== undefined || covered || undefined}
       data-veil
       style={covered && buried ? { clipPath: "inset(0 0 100% 0)" } : undefined}
-      className={cn("absolute inset-0 overflow-hidden bg-bg", preview === undefined && "light:shadow-[0_0_32px_rgb(0_0_0/0.12)]")}
+      className={cn("absolute inset-0 overflow-hidden bg-bg contain-strict", preview === undefined && "light:shadow-[0_0_32px_rgb(0_0_0/0.12)]")}
     >
       <PresenceContext value={null}>
         <ForegroundContext value={preview === undefined}>
@@ -70,6 +71,9 @@ export function Navigator() {
       }),
     [],
   );
+  useEffect(() => {
+    document.querySelector<HTMLElement>('[data-tab][aria-hidden="true"] :focus')?.blur();
+  }, [current]);
   const layers = useMemo(
     () => tabs.filter((tab) => seen.includes(tab)).map((tab) => {
       const stack = stacks[tab];
@@ -105,10 +109,10 @@ export function Navigator() {
   return layers.map(({ tab, content }) => (
     <div
       key={tab}
+      data-tab
       aria-hidden={tab !== current}
-      inert={tab !== current}
       data-veil
-      className="absolute inset-0 overflow-hidden aria-hidden:[clip-path:inset(0_0_100%_0)]"
+      className="absolute inset-0 overflow-hidden contain-strict aria-hidden:[clip-path:inset(0_0_100%_0)]"
     >
       {content}
     </div>

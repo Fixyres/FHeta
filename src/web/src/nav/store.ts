@@ -2,7 +2,7 @@ import { useContext, useSyncExternalStore } from "react";
 import { ForegroundContext, LayerContext } from "@/nav/layer";
 import type { Route, Tab } from "@/nav/routes";
 import { fromStart } from "@/nav/start";
-import { calmIn, idle } from "@/lib/idle";
+import { calmIn, idle, stir } from "@/lib/idle";
 import { startParam } from "@/lib/telegram";
 
 type Entry = { key: number; route: Route };
@@ -93,6 +93,7 @@ export const nav = {
     if (preview) showPreview(null);
     if (ghost) setGhosts(ghosts.filter((item) => item !== ghost));
     const stack = [...state.stacks[state.tab], ready ?? { key: ++key, route }];
+    stir();
     set({ ...state, stacks: { ...state.stacks, [state.tab]: stack } });
   },
   prepared(route: Route) {
@@ -142,7 +143,9 @@ export const nav = {
   },
   pop() {
     const stack = state.stacks[state.tab];
-    if (stack.length) set({ ...state, stacks: { ...state.stacks, [state.tab]: stack.slice(0, -1) } });
+    if (!stack.length) return;
+    stir();
+    set({ ...state, stacks: { ...state.stacks, [state.tab]: stack.slice(0, -1) } });
   },
   tab(tab: Tab) {
     if (preview) showPreview(null);

@@ -259,25 +259,13 @@ class Admin:
             result.setdefault(row["review_id"], []).append(row)
         return result
 
-    async def voter(self, tg_id: int) -> dict[str, Any]:
-        user = await self.users.get(tg_id)
-        uid = self.users.keys.user(tg_id)
-        bind = await self.bindings.binding(uid)
-        return {
-            "name": user["name"] if user else None,
-            "username": user["username"] if user else None,
-            "photo": user["photo"] if user else None,
-            "key": uid.hex(),
-            "repo": bind["repo"] if bind else None,
-        }
-
     async def verdicts(self, reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
         votes = await self._votes([review["id"] for review in reviews])
         people: dict[int, dict[str, Any]] = {}
         for tg in {v["admin_id"] for items in votes.values() for v in items} | {
             review["decided_by"] for review in reviews if review["decided_by"]
         }:
-            people[tg] = await self.voter(tg)
+            people[tg] = await self.bindings.voter(tg)
         result = []
         for review in reviews:
             items = votes.get(review["id"], [])
@@ -568,7 +556,7 @@ class Admin:
         if item["kind"] != "remove":
             await self.db.execute(
                 "insert into notifications (uid, kind, review_id) select uid, %s, %s from repo_binds "
-                "where lower(repo) = lower(%s) and status = 'approved'",
+                "where lower(repo) = lower(%s) and status in ('approved', 'shared')",
                 f"module_{status}",
                 item["id"],
                 item["repo"],
@@ -655,13 +643,25 @@ class Admin:
             raise AdminError("collection_not_found", 404)
         owner = person(await self.users.by_uid(found["uid"]))
         await self.log(admin_id, "collection_deleted", found["name"], {"collection": cid, "owner": self._brief(owner)})
+        if found["uid"] != self.users.keys.user(admin_id):
+            await self._notify(found["uid"], "collection_deleted", {"name": found["name"]})
+
+    async def _notify(self, uid: bytes, kind: str, details: dict[str, Any]) -> None:
+        await self.db.execute(
+            "insert into notifications (uid, kind, details) values (%s, %s, %s)", uid, kind, Jsonb(details)
+        )
 
     @staticmethod
     def _brief(user: dict[str, Any] | None) -> dict[str, Any] | None:
         return {k: user[k] for k in ("id", "name", "username")} if user else None
 
     async def comment_deleted(self, admin_id: int, comment_id: int, owner: bytes) -> None:
-        row = await self.db.fetchrow("select module_id, collection_id, body from comments where id = %s", comment_id)
+        row = await self.db.fetchrow(
+            "select c.module_id, c.collection_id, c.body, coalesce(m.name, k.name) as place from comments c "
+            "left join modules m on m.id = c.module_id left join collections k on k.id = c.collection_id "
+            "where c.id = %s",
+            comment_id,
+        )
         await self.log(
             admin_id,
             "comment_deleted",
@@ -674,6 +674,11 @@ class Admin:
                 "owner": self._brief(person(await self.users.by_uid(owner))),
             },
         )
+        if row:
+            target = f"module_{row['module_id']}" if row["module_id"] else f"collection_{row['collection_id']}"
+            await self._notify(
+                owner, "comment_deleted", {"target": target, "name": row["place"], "body": row["body"][:300]}
+            )
 
     async def user(self, tg_id: int) -> dict[str, Any]:
         user = await self.users.get(tg_id)
@@ -692,6 +697,7 @@ class Admin:
             person(user)
             | counts
             | {
+                "banned_by": (await self._banned_by([tg_id])).get(tg_id) if user["banned"] else None,
                 "known": True,
                 "key": user["uid"].hex(),
                 "repo": binding["repo"] if binding else None,
@@ -721,7 +727,20 @@ class Admin:
         rows = await self.db.fetch(
             "select * from users where banned_at is not null order by banned_at desc limit %s offset %s", limit, offset
         )
-        return [person(self.users.decode(row)) for row in rows]
+        found = [person(self.users.decode(row)) for row in rows]
+        by = await self._banned_by([user["id"] for user in found])
+        return [user | {"banned_by": by.get(user["id"])} for user in found]
+
+    async def _banned_by(self, ids: list[int]) -> dict[int, dict[str, Any] | None]:
+        rows = await self.db.fetch(
+            "select distinct on (details->'user'->>'id') details->'user'->>'id' target, actor from admin_log "
+            "where action = 'user_banned' and details->'user'->>'id' = any(%s) "
+            "order by details->'user'->>'id', admin_log.id desc",
+            [str(tg_id) for tg_id in ids],
+        )
+        actors = dict.fromkeys(ids, self.settings.admin_ids[0]) | {int(row["target"]): row["actor"] for row in rows}
+        admins = {actor: await self.who(actor) for actor in set(actors.values())}
+        return {tg_id: admins[actor] for tg_id, actor in actors.items()}
 
     async def ban(self, admin_id: int, tg_id: int, reason: str | None, purge: bool) -> dict[str, Any]:
         if tg_id == admin_id or self.is_admin(tg_id):
@@ -736,7 +755,7 @@ class Admin:
             target.get("name") or target.get("username") or str(tg_id),
             {"user": self._brief(target) | {"id": tg_id}, "reason": reason, "purge": purge},
         )
-        return target
+        return target | {"banned_by": await self.who(admin_id)}
 
     async def unban(self, admin_id: int, tg_id: int) -> dict[str, Any]:
         if not await self.users.unban(tg_id):

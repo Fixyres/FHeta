@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { duration, easing } from "@/lib/motion";
@@ -57,21 +57,21 @@ function voterName(admin: Who | Voter) {
   return admin.username ? `@${admin.username}` : "FHeta";
 }
 
-function AdminVote({ admin, ...props }: RowProps & { admin: Who }) {
+const AdminVote = memo(function AdminVote({ admin, ...props }: RowProps & { admin: Who }) {
   const profile = useTarget({ kind: "user", id: admin.id });
   return <VoteRow name={who(admin)} photo={admin.photo} profile={profile} {...props} />;
-}
+});
 
-export function Moderator({ admin, ...props }: RowProps & { admin: Voter }) {
-  const profile = useProfile(admin.repo, admin.username, admin.key);
+export const Moderator = memo(function Moderator({ admin, before, ...props }: RowProps & { admin: Voter; label?: string; before?: () => void }) {
+  const profile = useProfile(admin.repo, admin.username, admin.key, before);
   return <VoteRow name={voterName(admin)} photo={admin.photo} profile={profile} {...props} />;
-}
+});
 
 type Pane = Vote["verdict"] | "preview";
 
 function VoteList({ votes, empty, active }: { votes: Vote[]; empty: string; active: boolean }) {
   return (
-    <div inert={!active} className="divide-y divide-hair border-t border-hair">
+    <div className="divide-y divide-hair border-t border-hair">
       {votes.map(({ admin, ...vote }, index) => (
         <div
           key={"id" in admin ? admin.id : admin.key}
@@ -91,7 +91,7 @@ function VoteList({ votes, empty, active }: { votes: Vote[]; empty: string; acti
   );
 }
 
-export function ReviewTally({ review, inset = false }: { review: TallyReview; inset?: boolean }) {
+export const ReviewTally = memo(function ReviewTally({ review, inset = false }: { review: TallyReview; inset?: boolean }) {
   const { s } = useI18n();
   const [view, setView] = useState<{ pane: Pane; previous: Pane }>({ pane: "preview", previous: "preview" });
   const order: Pane[] = ["accept", "preview", "reject"];
@@ -99,10 +99,13 @@ export function ReviewTally({ review, inset = false }: { review: TallyReview; in
     { verdict: "accept", label: s.admin.signatures, empty: s.admin.noSignatures, total: review.needed, tone: "good" },
     { verdict: "reject", label: s.admin.rejections, empty: s.admin.noRejections, total: review.blocking, tone: "bad" },
   ] as const;
-  const votes = {
-    accept: review.votes.filter((vote) => vote.verdict === "accept"),
-    reject: review.votes.filter((vote) => vote.verdict === "reject"),
-  };
+  const votes = useMemo(
+    () => ({
+      accept: review.votes.filter((vote) => vote.verdict === "accept"),
+      reject: review.votes.filter((vote) => vote.verdict === "reject"),
+    }),
+    [review.votes],
+  );
   const toggle = (verdict: Vote["verdict"]) => {
     haptic("select");
     setView(({ pane }) => ({ pane: pane === verdict ? "preview" : verdict, previous: pane }));
@@ -121,7 +124,7 @@ export function ReviewTally({ review, inset = false }: { review: TallyReview; in
         view={{ ...view, visited: order }}
         content={{
           preview: (
-            <div inert={view.pane !== "preview"} className="flex gap-4">
+            <div className="flex gap-4">
               {groups.map(({ verdict, label, empty }) => (
                 <Pressable
                   key={verdict}
@@ -145,4 +148,4 @@ export function ReviewTally({ review, inset = false }: { review: TallyReview; in
       />
     </div>
   );
-}
+});

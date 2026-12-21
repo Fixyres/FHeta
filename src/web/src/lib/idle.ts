@@ -4,11 +4,11 @@ import { useForeground } from "@/nav/layer";
 
 let busy = 0;
 
-const touch = () => {
+export const stir = () => {
   busy = performance.now() + 700;
 };
 
-for (const event of ["pointerdown", "touchmove", "wheel", "keydown", "scroll"]) addEventListener(event, touch, { passive: true, capture: true });
+for (const event of ["pointerdown", "touchmove", "wheel", "keydown", "scroll"]) addEventListener(event, stir, { passive: true, capture: true });
 
 export const calmIn = () => Math.max(0, busy - performance.now());
 
@@ -19,6 +19,16 @@ export function idle(run: () => void, timeout: number) {
   }
   const handle = setTimeout(run, 16);
   return () => clearTimeout(handle);
+}
+
+export function whenCalm(run: () => void, patience = 5000) {
+  const until = performance.now() + patience;
+  const attempt = () => {
+    const wait = Math.min(calmIn(), until - performance.now());
+    if (wait > 0) setTimeout(attempt, wait + 30);
+    else idle(() => startTransition(run), 1000);
+  };
+  attempt();
 }
 
 export function useSettled(timeout = 1500, offstage = false) {

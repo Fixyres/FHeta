@@ -65,6 +65,11 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   const phase = state === "idle" && me.data?.installs === false ? "blocked" : state === "idle" && (synced || pinned) ? resting : state;
   const [problem, setProblem] = useState("");
   const [connecting, setConnecting] = useState(false);
+  const [legacy, setLegacy] = useState(false);
+  const connect = (old: boolean) => {
+    setLegacy(old);
+    setConnecting(true);
+  };
   const mounted = useRef(true);
   const running = useRef(false);
 
@@ -97,7 +102,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   const connected = async () => {
     const current = me.data ?? (await me.refetch()).data;
     if (!current) haptic("error");
-    else if (!current.connected) setConnecting(true);
+    else if (!current.connected) connect(false);
     else return true;
     return false;
   };
@@ -107,7 +112,10 @@ export function InstallButton({ target, modules, label, done }: { target: Target
     setPhase("idle");
     if (error instanceof ApiError && error.status === 409 && error.detail === "fheta module is not connected") {
       client.setQueryData<Me>(["me"], (value) => value && { ...value, connected: false });
-      setConnecting(true);
+      connect(false);
+    } else if (error instanceof ApiError && error.status === 409 && error.detail === "fheta is outdated") {
+      haptic("warning");
+      connect(true);
     } else if (error instanceof ApiError && error.status === 409 && error.detail === "module is not installed") {
       client.setQueryData<Me>(["me"], (value) => value && { ...value, installed: value.installed.filter((id) => !modules.includes(id)) });
     } else if (error instanceof ApiError && error.status === 409 && error.detail === "installs are disabled") {
@@ -235,7 +243,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
           </AnimatePresence>
         </span>
       </Button>
-      <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
+      <ConnectSheet open={connecting} legacy={legacy} onClose={() => setConnecting(false)} />
     </>
   );
 }

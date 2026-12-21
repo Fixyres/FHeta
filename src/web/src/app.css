@@ -221,9 +221,13 @@
   }
 }
 
-@utility glass {
+@utility glass-flat {
   @apply glass-edge;
   background: linear-gradient(180deg, var(--glass-spec) 0, transparent min(56%, 36px)), var(--glass);
+}
+
+@utility glass {
+  @apply glass-flat;
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
 

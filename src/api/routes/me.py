@@ -56,6 +56,7 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
         "lang": user["lang"],
         "platform": user["platform"],
         "connected": bool(bots),
+        "legacy": bool(bots) and not installs.modern(bots),
         "installs": not bots or any(bot["accepts_installs"] for bot in bots),
         "admin": user["tg_id"] in svc.settings.admin_ids,
         "bot": svc.settings.bot_username,
@@ -151,6 +152,10 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest, use
     bots = await installs.userbots(svc.db, user["uid"])
     if not bots:
         raise HTTPException(status.HTTP_409_CONFLICT, "fheta module is not connected")
+    if body.action == "install":
+        bots = installs.modern(bots)
+        if not bots:
+            raise HTTPException(status.HTTP_409_CONFLICT, "fheta is outdated")
     accepting = [bot for bot in bots if bot["accepts_installs"]]
     if not accepting:
         raise HTTPException(status.HTTP_409_CONFLICT, "installs are disabled")

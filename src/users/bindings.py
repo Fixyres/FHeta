@@ -160,9 +160,28 @@ class Bindings:
         )
         return {
             "team": [dict(row, uid=row["uid"].hex()) for row in team],
-            "binding": request_view(by_status["approved"]),
+            "binding": await self._decided(by_status["approved"]),
             "pending": request_view(by_status["pending"]),
-            "latest": request_view(by_status["latest"]),
+            "latest": await self._decided(by_status["latest"]),
+        }
+
+    async def _decided(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
+        view = request_view(row)
+        if view and view["status"] in ("approved", "rejected"):
+            view["reason"] = await self.reason(view["id"])
+            view["judge"] = await self.voter(row["decided_by"]) if row["decided_by"] else None
+        return view
+
+    async def voter(self, tg_id: int) -> dict[str, Any]:
+        user = await self.users.get(tg_id) or {}
+        uid = self.users.keys.user(tg_id)
+        bind = await self.binding(uid)
+        return {
+            "name": user.get("name"),
+            "username": user.get("username"),
+            "photo": user.get("photo"),
+            "key": uid.hex(),
+            "repo": bind["repo"] if bind else None,
         }
 
     async def reason(self, bind_id: int) -> str | None:

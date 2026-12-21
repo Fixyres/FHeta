@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Check, ChevronRight, Copy, Download, FileCode, FileX, FolderGit2, GitCompare, type LucideIcon, Package, PenLine, SearchX, Trash2, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
 import { ConnectSheet } from "@/blocks/ConnectSheet";
 import { Failure } from "@/blocks/Failure";
@@ -28,12 +28,14 @@ import { Pending } from "@/ui/Pending";
 import { Byline } from "@/screens/module/Hero";
 
 function Frame({ children }: { children: ReactNode }) {
-  return <div className="no-scrollbar relative max-h-[min(60svh,36rem)] overflow-y-auto overscroll-contain rounded-lg">{children}</div>;
+  return <div className="no-scrollbar relative max-h-[min(60svh,36rem)] overflow-y-auto overscroll-contain rounded-lg will-change-transform">{children}</div>;
 }
 
-function Changes({ id, settled }: { id: number; settled: boolean }) {
+const Changes = memo(function Changes({ id, settled }: { id: number; settled: boolean }) {
   const { s } = useI18n();
   const diff = useQuery(diffOptions(id, settled));
+  const hunks = diff.data && "hunks" in diff.data ? diff.data.hunks : null;
+  const lines = useMemo(() => (hunks ?? []).flatMap((hunk): Line[] => [{ kind: "hunk", html: hunk.header }, ...hunk.lines]), [hunks]);
   const download = useMutation({
     mutationFn: async (name: string) => {
       const { ticket } = await admin.download(id);
@@ -63,7 +65,6 @@ function Changes({ id, settled }: { id: number; settled: boolean }) {
       </>
     );
   }
-  const lines = data.hunks.flatMap((hunk): Line[] => [{ kind: "hunk", html: hunk.header }, ...hunk.lines]);
   const text = () => `${lines.map((line) => (line.kind === "hunk" ? line.html : `${{ context: " ", added: "+", removed: "-" }[line.kind]}${plain(line.html)}`)).join("\n")}\n`;
   const name = `${short(data.from_revision)}-${short(data.to_revision)}.diff`;
   return (
@@ -80,7 +81,7 @@ function Changes({ id, settled }: { id: number; settled: boolean }) {
       {lines.length ? <Frame><Table key={name} lines={lines} columns={2} /></Frame> : <EmptyState icon={GitCompare} title={s.module.same} className="min-h-48" />}
     </>
   );
-}
+});
 
 function Sign({ review }: { review: AdminReview }) {
   const { s } = useI18n();

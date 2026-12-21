@@ -1,21 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, ChevronRight, Search, UserRoundX } from "lucide-react";
+import { Ban, ChevronRight, Search, UserRound, UserRoundX } from "lucide-react";
 import { type FormEvent, memo, useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
 import { ApiError, admin } from "@/lib/api";
 import type { Account } from "@/lib/types";
 import { PersonLink } from "@/screens/admin/Link";
+import { who } from "@/screens/admin/Person";
 import { bansOptions, useLive, userOptions } from "@/screens/admin/queries";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { TextField } from "@/ui/Field";
 import { Group } from "@/ui/Group";
+import { Avatar } from "@/ui/Img";
 import { Pending } from "@/ui/Pending";
 import { Section } from "@/ui/Section";
 
 const Banned = memo(function Banned({ person }: { person: Account }) {
-  const { ago } = useI18n();
+  const { s, ago } = useI18n();
   return (
     <PersonLink
       person={person}
@@ -23,6 +25,13 @@ const Banned = memo(function Banned({ person }: { person: Account }) {
       className="p-3 [contain-intrinsic-size:auto_64px] nth-[n+9]:[content-visibility:auto]"
     >
       {person.ban_reason && <p className="mt-1 ml-13 clamp-2 text-meta text-fg-2 wrap-anywhere">{person.ban_reason}</p>}
+      {person.banned_by && (
+        <p className="mt-1.5 ml-13 flex min-w-0 items-center gap-1.5 text-meta text-fg-3">
+          <span className="shrink-0 text-bad">{s.admin.bannedBy}</span>
+          <Avatar src={person.banned_by.photo} name={who(person.banned_by)} size={16} />
+          <span className="min-w-0 truncate">{who(person.banned_by)}</span>
+        </p>
+      )}
     </PersonLink>
   );
 });
@@ -34,7 +43,7 @@ function Bans({ active }: { active: boolean }) {
     <Section title={s.admin.banned} className="mt-6">
       {list.isPending && <Pending className="min-h-32" />}
       {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && !list.data.length && <EmptyState className="min-h-32 rounded-xl bg-surface surface-ring" icon={Ban} title={s.admin.noBans} />}
+      {list.data && !list.data.length && <EmptyState className="min-h-32 rounded-2xl bg-surface surface-ring" icon={Ban} title={s.admin.noBans} />}
       {list.data && list.data.length > 0 && (
         <Group>
           {list.data.map((person) => (
@@ -82,7 +91,7 @@ export const Users = memo(function Users({ active }: { active: boolean }) {
           enterKeyHint="search"
           autoCapitalize="off"
           maxLength={40}
-          leading={<Search size={18} strokeWidth={2} aria-hidden className="shrink-0" />}
+          leading={<UserRound size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />}
         />
         <Button type="submit" variant="primary" icon={Search} aria-label={s.common.search} disabled={!value.trim()} busy={user.isFetching} />
       </form>
@@ -90,7 +99,7 @@ export const Users = memo(function Users({ active }: { active: boolean }) {
         <div className="mt-3">
           {user.isPending && <Pending className="min-h-20" />}
           {user.isError &&
-            (missing ? <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={UserRoundX} title={s.admin.notFound} /> : <Failure error={user.error} onRetry={() => user.refetch()} />)}
+            (missing ? <EmptyState className="min-h-40 rounded-2xl bg-surface surface-ring" icon={UserRoundX} title={s.admin.notFound} /> : <Failure error={user.error} onRetry={() => user.refetch()} />)}
           {found &&
             (found.known ? (
               <Group>

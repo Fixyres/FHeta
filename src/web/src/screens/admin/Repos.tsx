@@ -204,7 +204,7 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
       <div className="mt-3">
         {list.isPending && <Pending />}
         {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-        {list.data && !rows.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={needle ? s.common.nothing : s.admin.noRepos} />}
+        {list.data && !rows.length && <EmptyState className="min-h-40 rounded-2xl bg-surface surface-ring" icon={FolderGit2} title={needle ? s.common.nothing : s.admin.noRepos} />}
         {rows.length > 0 && <Group>{rows}</Group>}
       </div>
       <RepoSheet repo={picked} open={open} onClose={() => setOpen(false)} />

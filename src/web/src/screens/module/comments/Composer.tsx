@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n";
 import { duration, tween, useSlide } from "@/lib/motion";
 import { useRateLimit } from "@/lib/rateLimit";
 import { authorName } from "@/screens/module/comments/CommentThread";
-import { type CommentsState, useReplyTo } from "@/screens/module/comments/useComments";
+import { type CommentsState, useStore } from "@/screens/module/comments/useComments";
 import { Glass } from "@/ui/Glass";
 import { Pressable } from "@/ui/Pressable";
 import { WaitNotice } from "@/ui/WaitNotice";
@@ -46,7 +46,7 @@ export function Composer({ state, onHeight }: { state: CommentsState; onHeight: 
   const report = useRef(onHeight);
   report.current = onHeight;
   const { send } = state;
-  const replyTo = useReplyTo(state.reply);
+  const replyTo = useStore(state.reply, (value) => value);
   const limit = useRateLimit(send.error);
   const text = body.trim();
   const disabled = !text || send.isPending || limit.blocked;

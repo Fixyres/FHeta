@@ -1,6 +1,6 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import { type PersistedClient, type Persister, removeOldestQuery } from "@tanstack/react-query-persist-client";
-import { idle } from "@/lib/idle";
+import { calmIn, idle } from "@/lib/idle";
 import { preload } from "@/lib/images";
 
 export function persister(key: string): Persister {
@@ -42,10 +42,12 @@ export function persister(key: string): Persister {
     persistClient: (client) => {
       latest = client;
       if (timer || cancel) return;
-      timer = window.setTimeout(() => {
-        timer = 0;
-        cancel = idle(save, 2000);
-      }, 1500);
+      const plan = () => {
+        const wait = calmIn();
+        timer = wait > 0 ? window.setTimeout(plan, wait + 30) : 0;
+        if (!timer) cancel = idle(save, 2000);
+      };
+      timer = window.setTimeout(plan, 1500);
     },
     restoreClient: async () => {
       const saved = localStorage.getItem(key);

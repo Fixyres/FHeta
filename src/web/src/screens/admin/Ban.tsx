@@ -1,24 +1,54 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserRoundCheck, UserRoundX } from "lucide-react";
+import { Ban, ChevronRight, UserRoundCheck, UserRoundX } from "lucide-react";
 import { type Ref, useState } from "react";
 import { ConfirmSheet } from "@/blocks/ConfirmSheet";
+import { DecisionNote } from "@/blocks/DecisionNote";
 import { useI18n } from "@/i18n";
 import { ApiError, admin } from "@/lib/api";
 import { problem } from "@/lib/problem";
 import { useMe } from "@/lib/queries";
 import { haptic, telegramUser } from "@/lib/telegram";
-import type { UserInfo } from "@/lib/types";
+import type { UserInfo, Who } from "@/lib/types";
+import { useTarget } from "@/screens/admin/Link";
 import { who } from "@/screens/admin/Person";
 import { refresh, useLive, userOptions } from "@/screens/admin/queries";
 import { Button } from "@/ui/Button";
 import { TextArea } from "@/ui/Field";
 import { Group } from "@/ui/Group";
+import { Avatar } from "@/ui/Img";
+import { Pressable } from "@/ui/Pressable";
 import { Switch } from "@/ui/Switch";
 
 type Known = Extract<UserInfo, { known: true }>;
 
-function Moderate({ user }: { user: Known }) {
+function Banner({ by, at }: { by: Who; at: string | null }) {
   const { s, lang } = useI18n();
+  const link = useTarget({ kind: "user", id: by.id });
+  return (
+    <Pressable
+      {...link}
+      className="glass-flat relative flex w-full items-center gap-3 rounded-full py-1.5 pr-3 pl-1.5 text-left transition-colors duration-150 active:bg-surface-3"
+    >
+      <span className="relative shrink-0">
+        <Avatar src={by.photo} name={who(by)} size={40} />
+        <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-bad text-ink ring-2 ring-card">
+          <Ban size={11} strokeWidth={3} aria-hidden />
+        </span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-subhead font-medium">{who(by)}</span>
+        <span className="block truncate text-footnote text-fg-3 tabular-nums">
+          <span className="text-bad">{s.admin.bannedBy}</span>
+          {at && ` · ${new Date(at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}`}
+        </span>
+      </span>
+      <ChevronRight size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-fg-3" />
+    </Pressable>
+  );
+}
+
+function Moderate({ user }: { user: Known }) {
+  const { s } = useI18n();
   const client = useQueryClient();
   const [banning, setBanning] = useState(false);
   const [reason, setReason] = useState("");
@@ -50,12 +80,8 @@ function Moderate({ user }: { user: Known }) {
       {user.banned ? (
         <Group>
           <div className="p-4">
-            <p className="text-meta font-medium text-bad">
-              {user.banned_at ? s.admin.bannedSince(new Date(user.banned_at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })) : s.admin.banSection}
-            </p>
-            <p className={user.ban_reason ? "mt-2 rounded-sm bg-surface-2 px-3 py-2 text-subhead text-fg-2 wrap-anywhere whitespace-pre-line" : "mt-1 text-subhead text-fg-3"}>
-              {user.ban_reason ?? s.admin.noReason}
-            </p>
+            {user.banned_by && <Banner by={user.banned_by} at={user.banned_at} />}
+            {user.ban_reason && <DecisionNote accepted={false} text={user.ban_reason} />}
             {error && (
               <p role="alert" className="mt-3 text-center text-meta text-bad">
                 {error}
@@ -103,10 +129,8 @@ function Moderate({ user }: { user: Known }) {
 }
 
 export function Banning({ user, ref }: { user: Known; ref?: Ref<HTMLElement> }) {
-  const { s } = useI18n();
   return (
     <section ref={ref} className="mt-6 scroll-mt-(--head)">
-      {user.banned && <h2 className="mb-2 flex h-6 items-center px-3 text-subhead font-medium text-fg-2">{s.admin.banSection}</h2>}
       <Moderate user={user} />
     </section>
   );

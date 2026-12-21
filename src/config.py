@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     ataraxia_url: str = "https://git.break.wtf/xenside/ataraxia"
     hikka_url: str = "https://github.com/hikariatama/Hikka"
     legacy_api_url: str = "https://api.fixyres.com"
+    update_module: str = "fhetaupdate2"
+    update_source_url: str = "https://raw.githubusercontent.com/Fixyres/FHeta/refs/heads/main/FHeta.py"
+    update_banner_url: str = "https://api.fixyres.com/update.png"
 
     pg_dsn: SecretStr
     pg_pool: int = 10

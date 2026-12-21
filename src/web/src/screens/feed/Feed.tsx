@@ -1,12 +1,13 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, observeElementOffset, useVirtualizer } from "@tanstack/react-virtual";
 import { PackageOpen } from "lucide-react";
 import { useInView } from "motion/react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CollectionCard } from "@/blocks/CollectionCard";
 import { Failure } from "@/blocks/Failure";
 import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
+import { idle } from "@/lib/idle";
 import { crawlAll, feedOptions, popularCollectionsOptions } from "@/lib/queries";
 import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
@@ -30,12 +31,19 @@ function mix(kind: Kind, modules: Module[], collections: Collection[], more: boo
   return more ? items : [...items, ...asCollections.slice(Math.ceil(modules.length / 4))];
 }
 
-function FeedList({ items, more }: { items: Item[]; more: boolean }) {
+function FeedList({ items, more, active }: { items: Item[]; more: boolean; active: boolean }) {
   const scroller = useScroller();
   const list = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [focused, setFocused] = useState<number | null>(null);
+  const live = useRef(active);
+  const late = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    live.current = active;
+    if (active) late.current?.();
+  }, [active]);
 
   useEffect(() => {
     const element = scroller.current;
@@ -64,6 +72,23 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
     estimateSize: () => 136,
     gap: 8,
     scrollMargin,
+    observeElementOffset: (instance, report) => {
+      let first = true;
+      return observeElementOffset(instance, (offset, scrolling) => {
+        if (first || live.current) {
+          first = false;
+          late.current = null;
+          return report(offset, scrolling);
+        }
+        const run = () => {
+          if (late.current !== run) return;
+          late.current = null;
+          report(offset, false);
+        };
+        late.current = run;
+        if (!scrolling) idle(run, 1000);
+      });
+    },
     overscan: 12,
     rangeExtractor(range) {
       const visible = defaultRangeExtractor(range);
@@ -88,7 +113,7 @@ function FeedList({ items, more }: { items: Item[]; more: boolean }) {
             role="listitem"
             aria-posinset={index + 1}
             aria-setsize={more ? -1 : items.length}
-            onFocus={() => setFocused(index)}
+            onFocus={(event) => event.target.matches(":focus-visible") && setFocused(index)}
             onBlur={() => setFocused(null)}
             className="absolute inset-x-0 top-0 grid grid-cols-1"
             style={{ transform: `translateY(${start - scrollMargin}px)` }}
@@ -110,7 +135,7 @@ export function NextPage({ load }: { load: () => void }) {
   return <div ref={sentinel} />;
 }
 
-export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platform: Platform | null }) {
+export const Feed = memo(function Feed({ kind, platform, active }: { kind: Kind; platform: Platform | null; active: boolean }) {
   const { s } = useI18n();
   const wantsModules = kind !== "collections";
   const wantsCollections = kind !== "modules";
@@ -127,7 +152,7 @@ export const Feed = memo(function Feed({ kind, platform }: { kind: Kind; platfor
 
   return (
     <div inert={feed.isPlaceholderData} className="mt-4 grid grid-cols-1 gap-2 [&[inert]]:opacity-50">
-      <FeedList items={items} more={more} />
+      <FeedList items={items} more={more} active={active} />
       {more && platform && !feed.isPlaceholderData && !feed.isFetching && !isFetchNextPageError ? (
         <NextPage key={`${platform}:${kind}:${feed.data?.pages.length}`} load={fetchNextPage} />
       ) : (

@@ -137,7 +137,7 @@ export const LogList = memo(function LogList({ actor, active, self, onBind, empt
     <>
       {log.isPending && <Pending />}
       {log.isError && !log.isFetchNextPageError && <Failure error={log.error} onRetry={() => log.refetch()} />}
-      {log.data && !entries.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={ScrollText} title={empty} />}
+      {log.data && !entries.length && <EmptyState className="min-h-40 rounded-2xl bg-surface surface-ring" icon={ScrollText} title={empty} />}
       {entries.length > 0 && <Entries entries={entries} self={self} onBind={onBind} />}
       {active && log.hasNextPage && !log.isFetching && !log.isFetchNextPageError && <NextPage key={log.data?.pages.length} load={log.fetchNextPage} />}
       {log.isFetchingNextPage && <Pending className="min-h-16" />}

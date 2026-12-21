@@ -58,20 +58,38 @@ async def _deleted(ctx: Context, row: dict[str, Any], lang: str | None) -> str |
     return await _named(ctx, row, module, lang) if module else None
 
 
+async def _erased(ctx: Context, row: dict[str, Any], lang: str | None) -> str | None:
+    details = row["details"]
+    name = escape(details["name"] or "-")
+    key = row["kind"]
+    if target := details.get("target"):
+        name = f'<a href="{escape(ctx.app_link(target))}">{name}</a>'
+        key = f"{target.partition('_')[0]}_{key}"
+    return t(key, lang).replace("{name}", name)
+
+
 async def drain_notifications(ctx: Context, bot: Bot) -> None:
     queue = await ctx.db.fetch(
         "select * from notifications where attempts < %s order by created_at limit 50", ctx.settings.post_attempts
     )
     for row in queue:
         user = await ctx.users.by_uid(row["uid"])
-        render = {"comment_reply": _reply, "module_deleted": _deleted}.get(row["kind"], _review)
+        render = {
+            "comment_reply": _reply,
+            "module_deleted": _deleted,
+            "comment_deleted": _erased,
+            "collection_deleted": _erased,
+        }.get(row["kind"], _review)
         text = await render(ctx, row, user["lang"]) if user else None
-        mark = emoji(6021413766669801212, "🗑") if row["kind"] == "module_deleted" else emoji(6019094432790354513, "ℹ️")
+        gone = row["kind"].endswith("_deleted")
+        mark = emoji(6021413766669801212, "🗑") if gone else emoji(6019094432790354513, "ℹ️")
+        body = row["details"].get("body")
+        quote = f"\n<blockquote expandable><code>{escape(body)}</code></blockquote>" if body else ""
         try:
             if text:
                 await bot.send_message(
                     user["tg_id"],
-                    f"<b>{mark} {text}</b>",
+                    f"<b>{mark} {text}</b>{quote}",
                     link_preview_options=LinkPreviewOptions(is_disabled=True),
                 )
         except TelegramRetryAfter:

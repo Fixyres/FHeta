@@ -114,7 +114,7 @@ export function useTarget(target: Target | null, before?: () => void) {
   };
 }
 
-export function useProfile(repo: string | null | undefined, username: string | null | undefined, key?: string | null) {
+export function useProfile(repo: string | null | undefined, username: string | null | undefined, key?: string | null, before?: () => void) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
   const query = admin ? key ?? repo ?? username ?? null : null;
@@ -135,6 +135,7 @@ export function useProfile(repo: string | null | undefined, username: string | n
       const current = beginOpening();
       const route = await resolveProfile(client, query, repo ?? null, key ?? null);
       if (!current()) return;
+      before?.();
       if (route?.name === "adminUser") return go(client, { kind: "user", id: route.id });
       if (route?.name === "developer" || route?.name === "person") {
         await Promise.race([warm(client, route), new Promise((resolve) => setTimeout(resolve, 1500))]);

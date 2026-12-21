@@ -8,13 +8,13 @@ export function Slide({ active, offset, instant, className, style, children, ref
     <div
       ref={ref}
       aria-hidden={!active}
-      inert={!active}
       data-veil
       style={{
         ...style,
         transform: active ? "none" : `translate3d(${offset}px, 0, 0)`,
         opacity: active ? 1 : 0,
         clipPath: active ? "inset(0 0 0 0)" : "inset(0 0 100% 0)",
+        pointerEvents: active ? undefined : "none",
         transitionProperty: "opacity, transform, clip-path",
         transitionDuration: instant ? "0s" : `${duration.slow}s, ${duration.slow}s, 0s`,
         transitionDelay: active || instant ? "0s" : `0s, 0s, ${duration.slow}s`,

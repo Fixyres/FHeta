@@ -20,13 +20,13 @@ const change = (thread: Thread, id: number, apply: (comment: Comment) => Comment
         replies: thread.replies.map((reply) => (reply.id === id ? apply(reply) : reply)),
       };
 
-function createReply() {
-  let value: Comment | null = null;
+function createStore<T>(initial: T) {
+  let value = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => value,
-    set: (next: Comment | null | ((current: Comment | null) => Comment | null)) => {
-      const resolved = typeof next === "function" ? next(value) : next;
+    set: (update: (current: T) => T) => {
+      const resolved = update(value);
       if (resolved === value) return;
       value = resolved;
       for (const listener of listeners) listener();
@@ -40,19 +40,19 @@ function createReply() {
   };
 }
 
-type ReplyStore = ReturnType<typeof createReply>;
+export type Store<T> = ReturnType<typeof createStore<T>>;
 
-export const useReplyTo = (store: ReplyStore) => useSyncExternalStore(store.subscribe, store.get);
+export const useStore = <T, R>(store: Store<T>, select: (value: T) => R) => useSyncExternalStore(store.subscribe, () => select(store.get()));
 
 export function useComments(target: CommentTarget, enabled = true) {
   const client = useQueryClient();
   const admin = useMe((me) => me.admin).data;
   const options = commentsOptions(target);
   const key = options.queryKey;
-  const [reply] = useState(createReply);
-  const setReplyTo = reply.set;
-  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
-  const [fresh, setFresh] = useState<number | null>(null);
+  const [reply] = useState(() => createStore<Comment | null>(null));
+  const [open] = useState(() => createStore<ReadonlySet<number>>(new Set()));
+  const [fresh] = useState(() => createStore<number | null>(null));
+  const setReplyTo = useCallback((comment: Comment | null) => reply.set(() => comment), [reply]);
   const [focus, setFocus] = useState(() => startComment(target));
 
   const query = useInfiniteQuery({ ...options, enabled });
@@ -68,9 +68,9 @@ export function useComments(target: CommentTarget, enabled = true) {
     dropStartComment();
     setFocus(null);
     if (!thread) return;
-    setOpen((value) => new Set([...value, ...ancestors(thread, focus)]));
-    setFresh(focus);
-  }, [focus, data, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    open.set((value) => new Set([...value, ...ancestors(thread, focus)]));
+    fresh.set(() => focus);
+  }, [focus, data, hasNextPage, isFetchingNextPage, fetchNextPage, open, fresh]);
 
   const patch = (update: (threads: Thread[], page: number) => Thread[], delta = 0) =>
     client.setQueryData<Pages>(
@@ -96,7 +96,7 @@ export function useComments(target: CommentTarget, enabled = true) {
     onSuccess: (created, { parent }) => {
       haptic("success");
       setReplyTo(null);
-      setFresh(created.id);
+      fresh.set(() => created.id);
       if (!parent) {
         patch((items, index) => (index === 0 ? [{ ...created, parent_id: null, root_id: null, replies: [] }, ...items] : items), 1);
         return;
@@ -104,7 +104,7 @@ export function useComments(target: CommentTarget, enabled = true) {
       const thread = threads().find((item) => holds(item, parent.id));
       if (!thread) return void query.refetch();
       const reply = { ...created, parent_id: parent.id, root_id: thread.id };
-      setOpen((value) => new Set([...value, parent.id, ...ancestors(thread, parent.id)]));
+      open.set((value) => new Set([...value, parent.id, ...ancestors(thread, parent.id)]));
       patch((items) => items.map((item) => (item.id === thread.id ? { ...item, replies: [...item.replies, reply] } : item)), 1);
     },
   });
@@ -130,7 +130,7 @@ export function useComments(target: CommentTarget, enabled = true) {
   const rating = useRef(rate);
   rating.current = rate;
   const vote = useCallback((comment: Comment, value: Vote) => rating.current(comment, value), []);
-  const expand = useCallback((target: number) => setOpen((value) => new Set([...value, target])), []);
+  const expand = useCallback((target: number) => open.set((value) => new Set([...value, target])), [open]);
 
   const save = useMutation({
     mutationFn: ({ target, body }: { target: number; body: string }) => api.editComment(target, body),
@@ -148,7 +148,7 @@ export function useComments(target: CommentTarget, enabled = true) {
     api.deleteComment(comment.id).then(
       () => {
         haptic("success");
-        setReplyTo((current) => (current?.id === comment.id ? null : current));
+        reply.set((current) => (current?.id === comment.id ? null : current));
         edit(comment.id, (item) => ({
           ...item,
           deleted: true,

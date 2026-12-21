@@ -43,5 +43,5 @@ async def settle(ctx: Context, bot: Bot) -> None:
         reason = await ctx.bindings.reason(row["id"]) if status in ("approved", "shared", "rejected") else None
         if reason:
             label = t("log_note" if status in ("approved", "shared") else "log_reason", user["lang"])
-            text += f"\n\n{emoji(6021773809483258483, '📤')} <b>{label}:</b> <code>{escape(reason)}</code>"
+            text += f"\n{emoji(6021773809483258483, '📤')} <b>{label}:</b> <code>{escape(reason)}</code>"
         await _send(bot, user["tg_id"], text)

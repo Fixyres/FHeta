@@ -23,6 +23,10 @@ async def _profile(ctx: Context, user_id: int, code: str | None) -> tuple[dict[s
     return user, (user or {}).get("lang") or pick_lang(code)
 
 
+def _silent(user: dict[str, Any] | None) -> str:
+    return "timeout" if user and user["connected_at"] else "missing"
+
+
 def _ban(user: dict[str, Any], lang: str | None) -> str:
     at = user["banned_at"].astimezone(ZoneInfo("Europe/Kyiv")).strftime("%Y-%m-%d %H:%M:%S ")
     return banned_text(user["ban_reason"], at, lang)
@@ -89,11 +93,14 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
     if (user and user["banned"]) or not module:
         await query.answer()
         return
-    key, deps = "timeout", ""
+    key, deps = _silent(user), ""
     bots = await installs.userbots(ctx.db, user["uid"]) if user else []
-    accepting = installs.fits(module, [bot for bot in bots if bot["accepts_installs"]])
+    current = installs.modern(bots)
+    accepting = installs.fits(module, [bot for bot in current if bot["accepts_installs"]])
     if bots:
-        if not installs.fits(module, bots):
+        if not current:
+            key = "outdated"
+        elif not installs.fits(module, current):
             key = "ataraxia" if module["platform"] == "ataraxia" else "heroku"
         elif not accepting:
             key = "disabled"
@@ -103,8 +110,6 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
             if done:
                 key, _, deps = done["detail"].partition(":")
                 key = "requirements_deps" if deps else key
-    if key in ("error", "timeout") and module["platform"] == "ataraxia":
-        key = "ataraxia"
     await query.answer(t(key, lang).replace("{deps}", deps), show_alert=True)
 
 
@@ -116,9 +121,13 @@ async def install_collection(query: CallbackQuery, ctx: Context) -> None:
         return
     bots = await installs.userbots(ctx.db, user["uid"]) if user else []
     if not bots:
-        await query.answer(t("timeout", lang), show_alert=True)
+        await query.answer(t(_silent(user), lang), show_alert=True)
         return
-    accepting = [bot for bot in bots if bot["accepts_installs"]]
+    current = installs.modern(bots)
+    if not current:
+        await query.answer(t("outdated", lang), show_alert=True)
+        return
+    accepting = [bot for bot in current if bot["accepts_installs"]]
     if not accepting:
         await query.answer(t("disabled", lang), show_alert=True)
         return

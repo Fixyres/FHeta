@@ -28,6 +28,10 @@ async def userbots(db: Database, uid: bytes) -> list[dict[str, Any]]:
     )
 
 
+def modern(bots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [bot for bot in bots if bot["id"]]
+
+
 def fits(module: dict[str, Any], bots: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [bot for bot in bots if module["platform"] in platforms(bot["platform"])]
 
@@ -88,10 +92,10 @@ async def claim(
         )
         cursor = await conn.execute(
             "update installs i set status = 'sent' from modules m where i.id in ("
-            "select id from installs where uid = %s and status = 'queued' and (action = 'install' or %s) "
+            "select id from installs where uid = %s and status = 'queued' and case action when 'install' then %s else %s end "
             "and (userbot is null or userbot = %s) order by id for update skip locked) and m.id = i.module_id "
             "returning i.id, i.module_id, i.revision, i.action, m.name, m.platform, m.repo, m.path",
-            (uid, uninstall, userbot),
+            (uid, bool(userbot), uninstall, userbot),
         )
         return await cursor.fetchall()
 

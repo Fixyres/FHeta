@@ -2,8 +2,8 @@ import asyncio
 import difflib
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
 from src.api.render import diff_view, highlighted
@@ -18,6 +18,7 @@ from src.api.schemas import (
     card,
     detail,
     rating,
+    update_card,
 )
 from src.catalog.models import Platform, platforms
 from src.search.engine import SearchResult
@@ -42,9 +43,20 @@ async def _source(svc: ServicesDep, module_id: str, revision: str | None) -> dic
     return found
 
 
+def _outdated(request: Request) -> bool:
+    headers = request.headers
+    return (
+        "aiohttp" in headers.get("user-agent", "")
+        and "official_only" in request.query_params
+        and "x-fheta" not in headers
+        and "x-userbot" not in headers
+    )
+
+
 @router.get("/search", response_model=SearchResponse)
 async def search(
     svc: ServicesDep,
+    request: Request,
     user: OptionalUser,
     query: Annotated[str, Query(min_length=1)],
     userbot: Platform = "heroku",
@@ -56,6 +68,8 @@ async def search(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty query")
     if len(text) > svc.settings.query_max_length:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "query too long")
+    if _outdated(request):
+        return {"query": text, "mode": "text", "collections": [], "results": [update_card(svc.settings, userbot)]}
 
     async def modules() -> SearchResult:
         semantic = not preview and user is not None and await svc.users.consume_semantic(user["tg_id"], svc.quota)
@@ -95,7 +109,9 @@ async def revisions(svc: ServicesDep, module_id: ModuleId) -> list[dict]:
 @router.api_route("/modules/{module_id}/source", methods=["GET", "HEAD"], response_class=PlainTextResponse)
 async def source(
     svc: ServicesDep, module_id: ModuleId, revision: RevisionSha = None, download: bool = False
-) -> PlainTextResponse:
+) -> Response:
+    if module_id == svc.settings.update_module:
+        return RedirectResponse(svc.settings.update_source_url)
     module = await _module(svc, module_id)
     found = await _source(svc, module_id, revision)
     filename = module["path"].rsplit("/", 1)[-1]

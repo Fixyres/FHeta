@@ -144,7 +144,7 @@ class Catalog:
                 await conn.execute(
                     "insert into notifications (uid, kind, module_id) select b.uid, 'module_deleted', m.id "
                     "from modules m join repo_binds b on lower(b.repo) = lower(m.repo) "
-                    "where m.id = %s and b.status = 'approved'",
+                    "where m.id = %s and b.status in ('approved', 'shared')",
                     (mid,),
                 )
             await self.db.bump_catalog(conn)

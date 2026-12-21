@@ -21,7 +21,7 @@ export const spring = { type: "spring", bounce: 0, visualDuration: 0.32 } as con
 
 export const press = { scale: 0.97 } as const;
 
-export function useSlide<T extends HTMLElement>(to: string, { from, leave = duration.slow }: { from?: string; leave?: number } = {}) {
+export function useSlide<T extends HTMLElement>(to: string, { from, leave = duration.slow, retire }: { from?: string; leave?: number; retire?: (remove: () => void) => void } = {}) {
   const ref = useRef<T>(null);
   const running = useRef<Animation | null>(null);
   const previous = useRef<string | undefined>(undefined);
@@ -30,7 +30,9 @@ export function useSlide<T extends HTMLElement>(to: string, { from, leave = dura
   const instant = useContext(PresenceContext)?.initial === false;
   const target = present ? to : (from ?? to);
   const finish = useEffectEvent(() => {
-    if (!present) remove?.();
+    if (present || !remove) return;
+    if (retire) retire(remove);
+    else remove();
   });
 
   useLayoutEffect(() => () => {

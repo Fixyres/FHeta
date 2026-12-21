@@ -15,7 +15,7 @@ import { Works } from "@/screens/developer/DeveloperScreen";
 import { Banning } from "@/screens/admin/Ban";
 import { RepoCard } from "@/screens/bind/RepoCard";
 import { LogList } from "@/screens/admin/Log";
-import { who } from "@/screens/admin/Person";
+import { full } from "@/screens/admin/Person";
 import { summaryOptions, useLive, userOptions } from "@/screens/admin/queries";
 import { AdminMark } from "@/ui/AdminMark";
 import { Badge } from "@/ui/Badge";
@@ -33,7 +33,7 @@ type Known = Extract<UserInfo, { known: true }>;
 function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: () => void }) {
   const { s } = useI18n();
   const known = user.known ? user : null;
-  const name = known ? who(known) : String(user.id);
+  const name = known ? full(known) : String(user.id);
   const handle = known?.name && known.username;
   const self = telegramUser()?.id === user.id;
   return (
@@ -65,7 +65,7 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
                   !handle && "-ml-2",
                 )}
               >
-                {name !== String(user.id) && <span className="font-mono tabular-nums">{user.id}</span>}
+                <span className="font-mono tabular-nums">{name === String(user.id) ? "ID" : user.id}</span>
                 <Copy size={12} strokeWidth={2} aria-hidden className="shrink-0" />
               </Pressable>
             </div>

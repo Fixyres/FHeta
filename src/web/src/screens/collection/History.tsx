@@ -43,7 +43,7 @@ export function History({ id }: { id: string }) {
               {event.detail && <span className="block truncate text-meta text-fg-2">{event.detail}</span>}
             </span>
             <span className="shrink-0 text-meta text-fg-3 tabular-nums">{ago(event.at)}</span>
-            {module && <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />}
+            {module && <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="-mr-1 shrink-0 text-fg-3" />}
           </>
         );
         const look = "flex min-h-14 w-full items-center gap-3 rounded-md bg-surface px-3 py-2 text-left surface-ring";

@@ -120,6 +120,7 @@ export function Table(data: TableData) {
   const table = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
+  const settled = useSettled(800, true);
   const width = useMemo(() => {
     const digits = String(columns === 1 ? lines.length : lines.reduce((top, line) => Math.max(top, line.old ?? 0, line.new ?? 0), 0)).length;
     return `calc(${Math.max(digits, 3) * columns}ch + ${columns === 2 ? "0.5rem + " : ""}1.5rem)`;
@@ -130,7 +131,7 @@ export function Table(data: TableData) {
     getScrollElement: () => table.current?.parentElement ?? null,
     initialRect: { width: window.innerWidth, height: window.innerHeight },
     scrollMargin,
-    overscan: 1,
+    overscan: settled ? 1 : 0,
     estimateSize: (index) => {
       const start = index * chunk;
       const end = Math.min(start + chunk, lines.length);
@@ -393,7 +394,7 @@ export const History = memo(function History({ module, active, visible, deep }: 
                 {loading === item.revision ? (
                   <LoaderCircle size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 animate-spin text-fg-3" />
                 ) : (
-                  <ChevronRight size={16} strokeWidth={2} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
+                  <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="-mr-1 shrink-0 text-fg-3" />
                 )}
               </Pressable>
             );

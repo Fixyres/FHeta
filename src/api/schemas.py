@@ -4,6 +4,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from src.catalog.models import Command, Placeholder, Platform
+from src.config import Settings
 
 Vote = Literal["like", "dislike"]
 
@@ -217,6 +218,57 @@ def card(
         "dislikes": module.get("dislikes", 0) if dislikes is None else dislikes,
         "install_url": f"{base_url}/v1/modules/{module['id']}/source",
     }
+
+
+def update_card(settings: Settings, platform: Platform) -> dict[str, Any]:
+    return card(
+        {
+            "id": settings.update_module,
+            "name": "INSTALL IT",
+            "author": "@NFHeta_Updates",
+            "description": {
+                "doc": (
+                    "Install this module to update FHeta. The new version checks module signatures. "
+                    "This is important for your account's security."
+                ),
+                "ru": (
+                    "Установите этот модуль, чтобы обновить FHeta. Новая версия проверяет подписи модулей. "
+                    "Это важно для безопасности вашего аккаунта."
+                ),
+                "ua": (
+                    "Встановіть цей модуль, щоб оновити FHeta. Нова версія перевіряє підписи модулів. "
+                    "Це важливо для безпеки вашого акаунта."
+                ),
+                "kz": (
+                    "FHeta-ны жаңарту үшін осы модульді орнатыңыз. Жаңа нұсқа модуль қолтаңбаларын тексереді. "
+                    "Бұл аккаунтыңыздың қауіпсіздігі үшін маңызды."
+                ),
+                "uz": (
+                    "FHeta'ni yangilash uchun ushbu modulni o'rnating. Yangi versiya modul imzolarini tekshiradi. "
+                    "Bu akkauntingiz xavfsizligi uchun muhim."
+                ),
+                "fr": (
+                    "Installez ce module pour mettre à jour FHeta. La nouvelle version vérifie les signatures des "
+                    "modules. C'est important pour la sécurité de votre compte."
+                ),
+                "de": (
+                    "Installieren Sie dieses Modul, um FHeta zu aktualisieren. Die neue Version prüft "
+                    "Modulsignaturen. Das ist wichtig für die Sicherheit Ihres Kontos."
+                ),
+                "jp": (
+                    "FHetaを更新するには、このモジュールをインストールしてください。"
+                    "新しいバージョンはモジュールの署名を確認します。アカウントの安全のために重要です。"
+                ),
+            },
+            "icon": settings.update_banner_url,
+            "banner": settings.update_banner_url,
+            "banner_width": 1280,
+            "banner_height": 640,
+            "platform": platform,
+            "official": True,
+        },
+        settings.public_url,
+    )
 
 
 def detail(module: dict[str, Any], base_url: str) -> dict[str, Any]:

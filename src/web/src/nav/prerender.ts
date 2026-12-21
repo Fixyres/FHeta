@@ -30,8 +30,9 @@ export function createPrerender() {
 
   const links = new WeakMap<Element, (visible: boolean) => void>();
   const nearby = new Set<Element>();
+  const nodes = new Map<Element, boolean>();
   function sync(node: Element) {
-    links.get(node)?.(nearby.has(node) && !node.closest('[aria-hidden="true"],[inert]'));
+    links.get(node)?.(nearby.has(node));
   }
 
   const observer = new IntersectionObserver((entries) => {
@@ -43,21 +44,31 @@ export function createPrerender() {
     }
   }, { rootMargin: "80px 0px" });
 
+  function watch(node: Element) {
+    const shown = !node.closest('[aria-hidden="true"],[inert]');
+    if (nodes.get(node) === shown) return;
+    nodes.set(node, shown);
+    if (shown) return observer.observe(node);
+    observer.unobserve(node);
+    if (nearby.delete(node)) sync(node);
+  }
+
   const changes = new MutationObserver((records) => {
-    for (const node of nearby) {
-      if (records.some(({ target }) => target.contains(node))) sync(node);
+    const targets = [...new Set(records.map(({ target }) => target))];
+    for (const node of nodes.keys()) {
+      if (targets.some((target) => target.contains(node))) watch(node);
     }
   });
-  let count = 0;
   function observe(node: Element, toggle: (visible: boolean) => void) {
-    if (!count++) changes.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["aria-hidden", "inert"] });
+    if (!nodes.size) changes.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["aria-hidden", "inert"] });
     links.set(node, toggle);
-    observer.observe(node);
+    watch(node);
     return () => {
       observer.unobserve(node);
       nearby.delete(node);
       links.delete(node);
-      if (!--count) changes.disconnect();
+      nodes.delete(node);
+      if (!nodes.size) changes.disconnect();
     };
   }
   return { observe, schedule };

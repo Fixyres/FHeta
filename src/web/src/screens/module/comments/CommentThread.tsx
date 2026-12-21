@@ -7,6 +7,7 @@ import { duration, tween } from "@/lib/motion";
 import type { Comment, Vote } from "@/lib/types";
 import { useProfile } from "@/screens/admin/Link";
 import type { Node } from "@/screens/module/comments/tree";
+import { type Store, useStore } from "@/screens/module/comments/useComments";
 import { Avatar } from "@/ui/Img";
 import { Pressable } from "@/ui/Pressable";
 import { VotePair } from "@/ui/VotePair";
@@ -16,9 +17,9 @@ import { BanMark } from "@/ui/BanMark";
 export const authorName = (comment: Comment) => comment.author?.name || (comment.author?.username ? `@${comment.author.username}` : (comment.author?.repo ?? ""));
 
 export type Shared = {
-  fresh: number | null;
+  fresh: Store<number | null>;
   admin: boolean;
-  open: ReadonlySet<number>;
+  open: Store<ReadonlySet<number>>;
   vote: (comment: Comment, value: Vote) => void;
   reply: (comment: Comment) => void;
   expand: (id: number) => void;
@@ -52,10 +53,10 @@ function Branch({ last, children }: { last: boolean; children: ReactNode }) {
   );
 }
 
-function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: number; to: string; linked: boolean; shared: Shared }) {
+const Row = memo(function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: number; to: string; linked: boolean; shared: Shared }) {
   const { s, num, ago } = useI18n();
   const row = useRef<HTMLDivElement>(null);
-  const fresh = shared.fresh === comment.id;
+  const fresh = useStore(shared.fresh, (value) => value === comment.id);
   const small = depth > 0;
 
   useEffect(() => {
@@ -139,7 +140,7 @@ function Row({ comment, depth, to, linked, shared }: { comment: Comment; depth: 
       </div>
     </motion.div>
   );
-}
+});
 
 function Branches({ node, depth, shared, reveal }: { node: Node; depth: number; shared: Shared; reveal: boolean }) {
   const name = authorName(node.comment);
@@ -164,11 +165,12 @@ function Branches({ node, depth, shared, reveal }: { node: Node; depth: number; 
   );
 }
 
-function CommentNode({ node, depth, to, shared }: { node: Node; depth: number; to: string; shared: Shared }) {
+const CommentNode = memo(function CommentNode({ node, depth, to, shared }: { node: Node; depth: number; to: string; shared: Shared }) {
   const { s, num } = useI18n();
+  const expanded = useStore(shared.open, (value) => value.has(node.comment.id));
   const has = node.children.length > 0;
   const folds = (depth === 2 || depth === 3) && has;
-  const opened = !folds || shared.open.has(node.comment.id);
+  const opened = !folds || expanded;
   const flat = depth >= 3;
   return (
     <div>
@@ -187,7 +189,7 @@ function CommentNode({ node, depth, to, shared }: { node: Node; depth: number; t
       )}
     </div>
   );
-}
+});
 
 function Toggle({ onClick, label, count }: { onClick: () => void; label: string; count: string }) {
   return (
@@ -201,9 +203,9 @@ function Toggle({ onClick, label, count }: { onClick: () => void; label: string;
   );
 }
 
-export const CommentTree = memo(function CommentTree({ node, shared }: { node: Node; shared: Shared }) {
+export const CommentTree = memo(function CommentTree({ node, shared, seen }: { node: Node; shared: Shared; seen: boolean }) {
   return (
-    <div className="pb-3">
+    <div className={cn("pb-3 [contain-intrinsic-size:auto_160px]", seen && "[content-visibility:auto]")}>
       <CommentNode node={node} depth={0} to="" shared={shared} />
     </div>
   );

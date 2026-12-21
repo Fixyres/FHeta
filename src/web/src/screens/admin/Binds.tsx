@@ -138,7 +138,7 @@ function Decision({ bind }: { bind: AdminBind }) {
         <ConfirmSheet
           open={confirm}
           onClose={() => setConfirm(false)}
-          title={s.bind.transfer}
+          title={s.bind.transferTitle}
           text={s.bind.transferHint}
           action={s.bind.transfer}
           busy={decide.isPending}
@@ -271,7 +271,7 @@ const List = memo(function List({ state, active }: QueueProps) {
     <>
       {list.isPending && <Pending />}
       {list.isError && <Failure error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-xl bg-surface surface-ring" icon={FolderGit2} title={s.admin.noBinds} />}
+      {list.data && !list.data.length && <EmptyState className="min-h-40 rounded-2xl bg-surface surface-ring" icon={FolderGit2} title={s.admin.noBinds} />}
       {list.data && list.data.length > 0 && (
         <div className="grid grid-cols-1 gap-2">
           {list.data.map((bind) => (
