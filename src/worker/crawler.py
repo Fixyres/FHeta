@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 import httpx
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
 from src.catalog.models import clean_source, source_sha
 from src.catalog.parser import parse_module
@@ -163,6 +164,18 @@ class Crawler:
                     "official": repo.get("official", False),
                     "url": f"{self.settings.github_url}/{name}/blob/{quote(branch)}/{quote(file.path)}",
                 }
+            )
+        for dropped in await self.db.fetch(
+            "delete from moderation where repo = %s and status = 'pending' and kind <> 'remove' "
+            "and not (path = any(%s::text[])) returning path, name",
+            name,
+            list(seen),
+        ):
+            await self.db.execute(
+                "insert into admin_log (action, target, details) values (%s, %s, %s)",
+                "review_dropped",
+                dropped["name"] or dropped["path"],
+                Jsonb({"repo": name}),
             )
         for path, current in known.items():
             if path in seen or current.get("removed"):

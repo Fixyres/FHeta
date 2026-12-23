@@ -86,6 +86,7 @@ def _render(
         "review_rejected": (5807692706507399432, "❌", review),
         "remove_accepted": (6021413766669801212, "🗑", review),
         "remove_rejected": (5807692706507399432, "❌", review),
+        "review_dropped": (6021413766669801212, "🗑", "admin_log"),
         "module_queued": (6024106569430472546, "📦", review),
         "module_deleted": (6021413766669801212, "🗑", "admin_log"),
         "own_module_deleted": (6021413766669801212, "🗑", "admin_log"),

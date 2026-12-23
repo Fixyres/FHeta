@@ -51,7 +51,7 @@ const Entry = memo(function Entry({ entry, self, onBind }: EntryProps) {
   const collection = action === "comment_deleted" && details.collection && /^[a-z2-7]{10}$/.test(details.collection) ? details.collection : null;
   const fingerprint = details.fingerprint ?? (action.startsWith("key_") ? target : null);
   const bind = action.startsWith("bind_") && onBind;
-  const showTarget = ["module_deleted", "own_module_deleted", "collection_deleted"].includes(action) || (!person && action.startsWith("user_"));
+  const showTarget = ["module_deleted", "own_module_deleted", "collection_deleted", "review_dropped"].includes(action) || (!person && action.startsWith("user_"));
   const negative = ["bind_rejected", "review_rejected", "review_voted_reject", "user_banned"].includes(action);
   const positive = action === "review_signed" || action === "review_accepted" || action === "bind_approved" || action === "user_unbanned";
   const caption = (

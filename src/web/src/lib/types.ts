@@ -203,6 +203,7 @@ type LogAction =
   | "review_rejected"
   | "remove_accepted"
   | "remove_rejected"
+  | "review_dropped"
   | "module_queued"
   | "module_deleted"
   | "own_module_deleted"
