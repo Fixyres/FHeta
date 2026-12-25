@@ -155,9 +155,12 @@ class Crawler:
             )
         }
         queued = 0
+        ignored = {path.lower() for path in self.settings.ignored_files}
         seen: set[str] = set()
         for file in files:
             seen.add(file.path)
+            if f"{name}/{file.path}".lower() in ignored:
+                continue
             current = known.get(file.path)
             if current and not current.get("removed") and current["revision"] == file.sha256:
                 continue
