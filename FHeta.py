@@ -1057,7 +1057,7 @@ class FHeta(loader.Module):
         sha = hashlib.sha256(source.encode()).hexdigest()
         if revision and sha != revision or not await self.trusted(module_id, sha):
             return "unsigned", []
-        return await self.load_source(source, module_id, sha), []
+        return await self.load_source(source, module_id), []
 
     async def trusted(self, module_id: str, sha: str) -> bool:
         trusted = {
@@ -1097,9 +1097,9 @@ class FHeta(loader.Module):
                     signed.add(key)
         return len(signed) >= 5
 
-    async def load_source(self, source: str, module_id: str, sha: str) -> str:
+    async def load_source(self, source: str, module_id: str) -> str:
         old = {id(mod) for mod in self.allmodules.modules}
-        origin = f"fheta://{module_id}/{sha}"
+        origin = "<string>"
         options = {} if self.platform() == "ataraxia" else {"save_fs": True}
         try:
             done = await self.lookup("loader").load_module(source, None, origin=origin, **options)
