@@ -144,7 +144,7 @@ class Settings(BaseSettings):
     crawl_repo_pause: float = 1
     crawl_max_files: int = 2000
     crawl_archive_max_bytes: int = 60 * 1024 * 1024
-    module_max_bytes: int = 2 * 1024 * 1024
+    module_max_bytes: int = 5 * 1024 * 1024
 
     banners_batch: int = 8
     banners_recheck: int = 86400

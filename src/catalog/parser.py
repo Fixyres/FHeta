@@ -1,6 +1,7 @@
 import ast
 import json
 import re
+import sys
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -349,6 +350,21 @@ def _commands(cls: ast.ClassDef, tables: dict[str, dict[str, str]]) -> list[Comm
 
 def _is_module_class(cls: ast.ClassDef) -> bool:
     return any(isinstance(base, ast.Attribute) and base.attr == "Module" for base in cls.bases)
+
+
+def local_imports(source: str, path: str, paths: set[str]) -> set[str]:
+    folder = path[: path.rfind("/") + 1]
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
+    return {
+        name
+        for name in names - sys.stdlib_module_names
+        if any(p == f"{folder}{name}.py" or p.startswith(f"{folder}{name}/") for p in paths)
+    }
 
 
 def parse_module(source: str) -> ParsedModule | None:

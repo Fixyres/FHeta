@@ -13,7 +13,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
 from src.catalog.models import clean_source, source_sha
-from src.catalog.parser import parse_module
+from src.catalog.parser import local_imports, parse_module
 from src.config import Settings
 from src.db import Database
 from src.security import Vault
@@ -45,6 +45,19 @@ def _extract(blob: bytes, settings: Settings) -> list[RepoFile]:
             if len(files) >= settings.crawl_max_files:
                 break
     return files
+
+
+def _has_standalone(files: list[RepoFile], file: RepoFile, name: str) -> bool:
+    paths = {f.path for f in files}
+    if not local_imports(file.source, file.path, paths):
+        return False
+    return any(
+        other.path != file.path
+        and (parsed := parse_module(other.source)) is not None
+        and parsed.name.lower() == name.lower()
+        and not local_imports(other.source, other.path, paths)
+        for other in files
+    )
 
 
 class Crawler:
@@ -152,6 +165,9 @@ class Crawler:
             if parsed is None:
                 continue
             kind = "update" if current and not current.get("removed") else "new"
+            if kind == "new" and await asyncio.to_thread(_has_standalone, files, file, parsed.name):
+                log.info("%s: %s skipped, a standalone file exists", name, file.path)
+                continue
             queued += await self._queue(
                 {
                     "kind": kind,

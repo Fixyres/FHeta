@@ -88,8 +88,9 @@ class Handles:
         if time.monotonic() < self.paused:
             return
         rows = await self.db.fetch(
-            "select h.username from (select distinct author_handles(author) username from modules "
-            "where not removed) h left join telegram_handles t using (username) "
+            "select h.username from (select author_handles(author) username from modules where not removed "
+            "union select author_handles(author) from moderation where status = 'pending') h "
+            "left join telegram_handles t using (username) "
             "where t.username is null or (t.tried_at < now() - make_interval(secs => %s) "
             "and (t.kind is null or t.checked_at < now() - make_interval(secs => %s))) "
             "order by t.tried_at nulls first, h.username limit %s",
