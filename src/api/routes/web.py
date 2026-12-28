@@ -27,6 +27,8 @@ def index(request: Request) -> HTMLResponse:
 
 @router.get("/app/assets/{name}")
 def asset(name: str) -> FileResponse:
+    if "\x00" in name:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "asset not found")
     folder = (_dist() / "assets").resolve()
     file = (folder / name).resolve()
     if file.parent != folder or not file.is_file():

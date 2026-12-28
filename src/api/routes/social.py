@@ -73,7 +73,7 @@ async def _encoded(svc: ServicesDep, value: str) -> tuple[bytes, str]:
 
 
 def _text(value: str) -> str:
-    text = value.strip()
+    text = value.replace("\x00", " ").strip()
     if not text:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty text")
     return text
@@ -114,7 +114,7 @@ async def comments(
     user: OptionalUser,
     module_id: ModuleId,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> dict:
     await _module(svc, module_id)
     return await svc.social.comments(module_id, user["uid"] if user else None, limit, offset)
@@ -132,7 +132,7 @@ async def collection_comments(
     user: OptionalUser,
     cid: CollectionId,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> dict:
     await _visible(svc, user, cid)
     if not await svc.social.public(cid):

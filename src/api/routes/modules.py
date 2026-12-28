@@ -1,6 +1,7 @@
 import asyncio
 import difflib
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
@@ -27,6 +28,12 @@ router = APIRouter(prefix="/v1", tags=["modules"])
 
 ModuleId = Annotated[str, Path(pattern=r"^[a-z2-7]{12}$")]
 RevisionSha = Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _disposition(download: bool, filename: str) -> str:
+    disposition = "attachment" if download else "inline"
+    ascii_name = "".join(c for c in filename if 32 <= ord(c) < 127 and c not in '"\\') or "file"
+    return f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 async def _module(svc: ServicesDep, module_id: str) -> dict:
@@ -63,7 +70,7 @@ async def search(
     official_only: bool = False,
     preview: bool = False,
 ) -> dict:
-    text = " ".join(query.split())
+    text = " ".join(query.replace("\x00", " ").split())
     if not text:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty query")
     if len(text) > svc.settings.query_max_length:
@@ -116,7 +123,7 @@ async def source(
     found = await _source(svc, module_id, revision)
     filename = module["path"].rsplit("/", 1)[-1]
     headers = {
-        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{filename}"',
+        "Content-Disposition": _disposition(download, filename),
         "Cache-Control": "no-cache",
     }
     if download:
@@ -181,7 +188,7 @@ async def raw_diff(
     )
     filename = f"{name.removesuffix('.py')}-{old['sha256'][:10]}-{new['sha256'][:10]}.diff"
     headers = {
-        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{filename}"',
+        "Content-Disposition": _disposition(download, filename),
         "Cache-Control": "no-cache",
     }
     if download:

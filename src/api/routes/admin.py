@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from src.admin import AdminError
 from src.api.deps import AdminApp, AdminUser, ServicesDep
+from src.api.routes.modules import _disposition
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -43,7 +44,7 @@ async def reviews(
     user: AdminApp,
     state: Status = "pending",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[dict]:
     return await svc.admin.reviews(state, user["tg_id"], limit, offset)
 
@@ -106,7 +107,7 @@ async def download_diff(
         media_type="application/octet-stream",
         headers={
             "Cache-Control": "private, no-store",
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": _disposition(True, filename),
             "Access-Control-Allow-Origin": "https://web.telegram.org",
         },
     )
@@ -123,7 +124,7 @@ async def review_source(svc: ServicesDep, user: AdminUser, review_id: ReviewId) 
         media_type="text/plain; charset=utf-8",
         headers={
             "Cache-Control": "no-store",
-            "Content-Disposition": f'inline; filename="{item["path"].rsplit("/", 1)[-1]}"',
+            "Content-Disposition": _disposition(False, item["path"].rsplit("/", 1)[-1]),
         },
     )
 
@@ -226,7 +227,7 @@ async def binds(
     user: AdminApp,
     state: Status = "pending",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[dict]:
     return await svc.admin.binds(state, user["tg_id"], limit, offset)
 
@@ -269,7 +270,7 @@ async def bans(
     svc: ServicesDep,
     user: AdminApp,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[dict]:
     return await svc.admin.bans(limit, offset)
 

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field
 
 from src import installs
@@ -221,10 +221,9 @@ async def inbox(
 
 
 @router.post("/modules/{module_id}/views", status_code=status.HTTP_204_NO_CONTENT)
-async def view(svc: ServicesDep, request: Request, user: OptionalUser, module_id: ModuleId) -> None:
+async def view(svc: ServicesDep, user: OptionalUser, module_id: ModuleId) -> None:
     await _module(svc, module_id)
-    viewer = user["uid"].hex() if user else request.client.host if request.client else "unknown"
-    if svc.views.allow(f"{viewer}:{module_id}"):
+    if user and svc.views.allow(f"{user['uid'].hex()}:{module_id}"):
         await svc.social.view(module_id)
 
 
@@ -319,7 +318,7 @@ async def feed(
     userbot: Platform = "heroku",
     official_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[dict]:
     rows = await svc.db.fetch(
         {
