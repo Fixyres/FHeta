@@ -216,8 +216,7 @@ class Users:
             await self.db.bump_catalog(conn)
         await conn.execute("delete from notifications where %s in (uid, actor)", (uid,))
         await conn.execute(
-            "update users set name = null, username = null, photo = null, photo_id = null, profile_at = null, "
-            "profile_tried_at = null, platform = null, connected_at = null, userbot_prefix = null, "
+            "update users set platform = null, connected_at = null, userbot_prefix = null, "
             "userbot_bot = null, token = null, token_hash = null where uid = %s",
             (uid,),
         )
