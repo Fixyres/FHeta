@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     heroku_url: str = "https://github.com/Heroku-userbot/Heroku"
     ataraxia_url: str = "https://git.break.wtf/xenside/ataraxia"
     hikka_url: str = "https://github.com/hikariatama/Hikka"
+    mcub_url: str = "https://github.com/hairpin01/MCUB-fork"
+    hotaru_url: str = "https://github.com/HotaruProject/Hotaru"
     legacy_api_url: str = "https://api.fixyres.com"
     update_module: str = "fhetaupdate2"
     update_source_url: str = "https://raw.githubusercontent.com/Fixyres/FHeta/refs/heads/main/FHeta.py"
@@ -146,6 +148,7 @@ class Settings(BaseSettings):
     crawl_max_files: int = 2000
     crawl_archive_max_bytes: int = 60 * 1024 * 1024
     module_max_bytes: int = 5 * 1024 * 1024
+    package_max_bytes: int = 64 * 1024 * 1024
 
     banners_batch: int = 8
     banners_recheck: int = 86400

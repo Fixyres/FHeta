@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n";
 import { authors } from "@/lib/authors";
 import { cn } from "@/lib/cn";
 import { imageState, loadImage } from "@/lib/images";
+import { exclusive, platformNames } from "@/lib/platforms";
 import type { ModuleCard } from "@/lib/types";
 import { useProfile } from "@/screens/admin/Link";
 import { Badge } from "@/ui/Badge";
@@ -101,7 +102,7 @@ export function Hero({ module }: { module: Shown }) {
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-5 text-fg-2 tabular-nums">
               {module.version && <span className="max-w-full truncate">v{module.version}</span>}
               {module.official && <Badge icon={BadgeCheck}>{s.common.official}</Badge>}
-              {module.platform === "ataraxia" && <span>Ataraxia</span>}
+              {exclusive(module.platform) && <span>{platformNames[module.platform]}</span>}
               {module.updated_at && <span>{ago(module.updated_at)}</span>}
             </div>
           </div>

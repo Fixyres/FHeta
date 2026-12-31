@@ -9,7 +9,7 @@ import { ModuleCard } from "@/blocks/ModuleCard";
 import { useI18n } from "@/i18n";
 import { idle } from "@/lib/idle";
 import { crawlAll, feedOptions, popularCollectionsOptions } from "@/lib/queries";
-import type { Collection, Kind, ModuleCard as Module, Platform } from "@/lib/types";
+import type { Collection, Kind, ModuleCard as Module } from "@/lib/types";
 import { useScroller } from "@/nav/layer";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
@@ -135,11 +135,11 @@ export function NextPage({ load }: { load: () => void }) {
   return <div ref={sentinel} />;
 }
 
-export const Feed = memo(function Feed({ kind, platform, active }: { kind: Kind; platform: Platform | null; active: boolean }) {
+export const Feed = memo(function Feed({ kind, platforms, active }: { kind: Kind; platforms: string | null; active: boolean }) {
   const { s } = useI18n();
   const wantsModules = kind !== "collections";
   const wantsCollections = kind !== "modules";
-  const feed = useInfiniteQuery({ ...feedOptions("popular", platform), placeholderData: keepPreviousData, enabled: platform !== null && wantsModules });
+  const feed = useInfiniteQuery({ ...feedOptions("popular", platforms), placeholderData: keepPreviousData, enabled: platforms !== null && wantsModules });
   const collections = useQuery({ ...popularCollectionsOptions(), enabled: wantsCollections });
   const { hasNextPage, isFetchNextPageError, fetchNextPage } = feed;
   if ((wantsModules && feed.isPending) || (wantsCollections && collections.isPending)) return <Pending className="mt-4" />;
@@ -153,8 +153,8 @@ export const Feed = memo(function Feed({ kind, platform, active }: { kind: Kind;
   return (
     <div inert={feed.isPlaceholderData} className="mt-4 grid grid-cols-1 gap-2 [&[inert]]:opacity-50">
       <FeedList items={items} more={more} active={active} />
-      {more && platform && !feed.isPlaceholderData && !feed.isFetching && !isFetchNextPageError ? (
-        <NextPage key={`${platform}:${kind}:${feed.data?.pages.length}`} load={fetchNextPage} />
+      {more && platforms && !feed.isPlaceholderData && !feed.isFetching && !isFetchNextPageError ? (
+        <NextPage key={`${platforms}:${kind}:${feed.data?.pages.length}`} load={fetchNextPage} />
       ) : (
         <div />
       )}

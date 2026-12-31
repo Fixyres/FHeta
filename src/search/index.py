@@ -69,8 +69,8 @@ class Snapshot:
     authors: dict[str, list[int]] = field(default_factory=dict)
     has_hints: bool = False
 
-    def view(self, userbot: Platform, official_only: bool) -> list[int]:
-        allowed = set(platforms(userbot))
+    def view(self, userbots: tuple[Platform, ...], official_only: bool) -> list[int]:
+        allowed = set(platforms(*userbots))
         return [
             i
             for i, e in enumerate(self.entries)

@@ -16,8 +16,9 @@ export function About({ module }: { module: ModuleCard }) {
         {module.commands.map((command) => {
           const about = text(command.description);
           const line = commandText(command, userbot);
+          const label = command.kind ? s.module[command.kind] : command.inline && !userbot?.bot && s.module.inline;
           return (
-            <li key={`${command.inline}${command.name}`}>
+            <li key={`${command.kind}${command.inline}${command.name}`}>
               <Pressable
                 flat
                 onClick={() => copy(line).then(() => haptic("success"))}
@@ -25,7 +26,7 @@ export function About({ module }: { module: ModuleCard }) {
               >
                 <span className="flex max-w-full min-w-0 items-baseline gap-2">
                   <code className="min-w-0 truncate rounded-xs bg-accent-soft px-2 font-mono text-meta text-fg">{line}</code>
-                  {command.inline && !userbot?.bot && <span className="shrink-0 text-footnote text-fg-3">{s.module.inline}</span>}
+                  {label && <span className="shrink-0 text-footnote text-fg-3">{label}</span>}
                 </span>
                 {about && <span className="text-subhead text-fg-2 wrap-anywhere">{about}</span>}
               </Pressable>

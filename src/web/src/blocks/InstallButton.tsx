@@ -7,9 +7,10 @@ import { i18n, useI18n } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { duration, tween } from "@/lib/motion";
+import { exclusive, platformNames } from "@/lib/platforms";
 import { useMe } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
-import type { InstallStatus, Me } from "@/lib/types";
+import type { InstallStatus, Me, Platform } from "@/lib/types";
 import { Button } from "@/ui/Button";
 
 type Target = { module_id: string; revision?: string } | { collection_id: string };
@@ -18,8 +19,8 @@ type Phase = "idle" | "update" | "installing" | "installed" | "failed" | "remove
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function watch(id: number, alive: () => boolean, first: boolean): Promise<Pick<InstallStatus, "status" | "detail"> | null> {
-  for (let attempt = 0; attempt < 40 && alive(); attempt += 1) {
+async function watch(id: number, alive: () => boolean, first: boolean, attempts: number): Promise<Pick<InstallStatus, "status" | "detail"> | null> {
+  for (let attempt = 0; attempt < attempts && alive(); attempt += 1) {
     if (attempt || first) await pause(attempt < 10 ? 700 : 1500);
     try {
       const row = await api.installStatus(id);
@@ -53,7 +54,7 @@ const icons: Record<Phase, LucideIcon> = {
 };
 
 export function InstallButton({ target, modules, label, done }: { target: Target; modules: string[]; label: string; done: string }) {
-  const { s } = useI18n();
+  const { s, list } = useI18n();
   const me = useMe();
   const client = useQueryClient();
   const [state, setPhase] = useState<Phase>("idle");
@@ -81,6 +82,8 @@ export function InstallButton({ target, modules, label, done }: { target: Target
   }, []);
 
   const alive = () => mounted.current;
+
+  const patience = me.data?.platforms.includes("hotaru") ? 170 : 40;
 
   const settle = () => setTimeout(() => alive() && setPhase("idle"), 3000);
 
@@ -124,7 +127,14 @@ export function InstallButton({ target, modules, label, done }: { target: Target
       void client.invalidateQueries({ queryKey: ["me"] });
     } else if (error instanceof ApiError && error.status === 409) {
       haptic("error");
-      setProblem(error.detail === "unsigned" ? s.module.unsigned : error.detail === "module needs heroku" ? s.module.notOnHikka : s.module.ataraxiaOnly);
+      const needed = error.detail?.replace("module needs ", "") as Platform;
+      setProblem(
+        error.detail === "unsigned"
+          ? s.module.unsigned
+          : exclusive(needed)
+            ? s.module.platformOnly(platformNames[needed])
+            : s.module.platformUnfit(list((me.data?.platforms ?? []).map((item) => platformNames[item]))),
+      );
       setPhase("failed");
       settle();
     } else haptic("error");
@@ -137,7 +147,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
     try {
       const { ids } = await api.install(target);
       const results = [];
-      for (const [index, id] of ids.entries()) results.push(await watch(id, alive, index === 0));
+      for (const [index, id] of ids.entries()) results.push(await watch(id, alive, index === 0, patience));
       if (!alive()) return;
       const bad = results.find((row) => !row || row.status === "failed");
       if (bad !== undefined || !ids.length) {
@@ -170,7 +180,7 @@ export function InstallButton({ target, modules, label, done }: { target: Target
     if (!(await connected())) return;
     setPhase("removing");
     try {
-      const rows = await Promise.all((await api.uninstall(id)).ids.map((item) => watch(item, alive, true)));
+      const rows = await Promise.all((await api.uninstall(id)).ids.map((item) => watch(item, alive, true, patience)));
       if (!alive()) return;
       const row = rows.find((item) => item?.status !== "removed");
       if (rows.length && !row) {

@@ -1,5 +1,6 @@
 import asyncio
 import difflib
+from pathlib import PurePosixPath
 from typing import Annotated
 from urllib.parse import quote
 
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/v1", tags=["modules"])
 
 ModuleId = Annotated[str, Path(pattern=r"^[a-z2-7]{12}$")]
 RevisionSha = Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")]
+Userbots = Annotated[tuple[Platform, ...], Query(min_length=1, max_length=6)]
 
 
 def _disposition(download: bool, filename: str) -> str:
@@ -66,7 +68,7 @@ async def search(
     request: Request,
     user: OptionalUser,
     query: Annotated[str, Query(min_length=1)],
-    userbot: Platform = "heroku",
+    userbot: Userbots = ("heroku",),
     official_only: bool = False,
     preview: bool = False,
 ) -> dict:
@@ -76,7 +78,7 @@ async def search(
     if len(text) > svc.settings.query_max_length:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "query too long")
     if _outdated(request):
-        return {"query": text, "mode": "text", "collections": [], "results": [update_card(svc.settings, userbot)]}
+        return {"query": text, "mode": "text", "collections": [], "results": [update_card(svc.settings, userbot[0])]}
 
     async def modules() -> SearchResult:
         semantic = not preview and user is not None and await svc.users.consume_semantic(user["tg_id"], svc.quota)
@@ -129,8 +131,8 @@ async def source(
     if download:
         headers["Access-Control-Allow-Origin"] = "https://web.telegram.org"
     return PlainTextResponse(
-        found["source"],
-        media_type="application/octet-stream" if download else "text/x-python; charset=utf-8",
+        found["package"] or found["source"],
+        media_type="application/octet-stream" if download or found["package"] else "text/x-python; charset=utf-8",
         headers=headers,
     )
 
@@ -186,7 +188,7 @@ async def raw_diff(
             f"b/{name}@{new['sha256'][:10]}",
         )
     )
-    filename = f"{name.removesuffix('.py')}-{old['sha256'][:10]}-{new['sha256'][:10]}.diff"
+    filename = f"{PurePosixPath(name).stem}-{old['sha256'][:10]}-{new['sha256'][:10]}.diff"
     headers = {
         "Content-Disposition": _disposition(download, filename),
         "Cache-Control": "no-cache",
@@ -221,10 +223,10 @@ async def unrate(svc: ServicesDep, user: CurrentUser, module_id: ModuleId) -> di
 
 
 @router.get("/ratings")
-async def ratings(svc: ServicesDep, userbot: Platform = "heroku") -> list[dict]:
+async def ratings(svc: ServicesDep, userbot: Userbots = ("heroku",)) -> list[dict]:
     return await svc.db.fetch(
         "select id, name, author, likes, dislikes from modules where not removed and platform = any(%s) order by id",
-        platforms(userbot),
+        platforms(*userbot),
     )
 
 

@@ -6,7 +6,12 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from src.catalog.models import Command, ParsedModule, Placeholder, Platform
+from src.catalog.ethene import parse_atx
+from src.catalog.hotaru import parse_package, parse_text
+from src.catalog.mcub import parse_native
+from src.catalog.models import Command, ParsedModule, Placeholder, Platform, media_url
+from src.catalog.nodes import chain as _chain
+from src.catalog.package import is_listing
 from src.config import get_settings
 
 
@@ -17,13 +22,9 @@ def _unquote(value: str) -> str:
     return value
 
 
-def _media_url(match: re.Match | None) -> str | None:
-    if not match:
-        return None
-    url = _unquote(match.group(1))
-    if url.startswith(("https://t.me", "http://t.me")):
-        return None
-    return url if url.startswith(("http://", "https://")) else None
+def _media(source: str, name: str) -> str | None:
+    found = re.search(rf"#\s*meta\s*{name}\s*[:=]\s*(.+)", source, re.IGNORECASE)
+    return media_url(found.group(1)) if found else None
 
 
 def _version(source: str) -> str | None:
@@ -71,6 +72,19 @@ def _is_ataraxia(source: str, tree: ast.Module) -> bool:
     return False
 
 
+def _is_ethene(tree: ast.Module) -> bool:
+    optional = _optional(tree)
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if id(node) in optional:
+            continue
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return any(f"{name}.".startswith("ataraxia.api.") for name in names)
+
+
 def _optional(tree: ast.Module) -> set[int]:
     return {
         id(node)
@@ -94,14 +108,6 @@ def _optional(tree: ast.Module) -> set[int]:
 @cache
 def _hikka() -> dict[str, Any]:
     return json.loads(Path(__file__).with_name("hikka.json").read_text())
-
-
-def _chain(node: ast.expr) -> list[str]:
-    parts = []
-    while isinstance(node, ast.Attribute):
-        parts.append(node.attr)
-        node = node.value
-    return [node.id, *reversed(parts)] if isinstance(node, ast.Name) else []
 
 
 def _tl_path(parts: list[str]) -> str:
@@ -319,7 +325,8 @@ def _commands(cls: ast.ClassDef, tables: dict[str, dict[str, str]]) -> list[Comm
         decorators = _decorators(func)
         is_command = "command" in decorators or func.name.endswith("cmd")
         is_inline = "inline_handler" in decorators or func.name.endswith("_inline_handler")
-        if not (is_command or is_inline):
+        is_guest = "guest_command" in decorators
+        if not (is_command or is_inline or is_guest):
             continue
         name = func.name[:-3] if func.name.endswith("cmd") else func.name
         if is_inline and func.name.endswith("_inline_handler"):
@@ -340,7 +347,11 @@ def _commands(cls: ast.ClassDef, tables: dict[str, dict[str, str]]) -> list[Comm
                 docs[lang] = table[inline_key]
             if is_inline and cmd_key in table:
                 docs[lang] = table[cmd_key]
-        if is_command and is_inline:
+            if is_guest and f"_ghandle_doc_{name}" in table:
+                docs[lang] = table[f"_ghandle_doc_{name}"]
+        if is_guest:
+            commands.append(Command(name=name, inline=True, kind="guest", description=docs))
+        elif is_command and is_inline:
             commands.append(Command(name=func.name, inline=False, description=docs))
             commands.append(Command(name=name, inline=True, description=docs))
         else:
@@ -353,6 +364,8 @@ def _is_module_class(cls: ast.ClassDef) -> bool:
 
 
 def local_imports(source: str, path: str, paths: set[str]) -> set[str]:
+    if is_listing(source):
+        return set()
     folder = path[: path.rfind("/") + 1]
     names: set[str] = set()
     for node in ast.walk(ast.parse(source)):
@@ -367,18 +380,27 @@ def local_imports(source: str, path: str, paths: set[str]) -> set[str]:
     }
 
 
-def parse_module(source: str) -> ParsedModule | None:
+def parse_module(source: str, path: str = "") -> ParsedModule | None:
     if len(source.encode()) > get_settings().module_max_bytes:
         return None
+    if is_listing(source):
+        return parse_atx(source) if source.startswith("# ===== module.toml, ") else parse_package(source)
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return None
 
+    if path.endswith(".atx") or _is_ethene(tree):
+        return None
+    classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and _is_module_class(n)]
+    if path.endswith(".hmod"):
+        return parse_text(source, tree)
+    if not classes and (native := parse_text(source, tree) or parse_native(source, tree, path)):
+        return native
     title, tables = _strings(tree)
     descriptions: dict[str, str] = {}
     commands: list[Command] = []
-    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and _is_module_class(n)):
+    for cls in classes:
         if not title:
             title = cls.name[:-3] if cls.name.endswith(("Mod", "mod")) else cls.name
         if docstring := ast.get_docstring(cls):
@@ -407,8 +429,8 @@ def parse_module(source: str) -> ParsedModule | None:
         description=descriptions,
         commands=commands,
         placeholders=placeholders,
-        icon=_media_url(re.search(r"#\s*meta\s*pic\s*[:=]\s*(.+)", source, re.IGNORECASE)),
-        banner=_media_url(re.search(r"#\s*meta\s*banner\s*[:=]\s*(.+)", source, re.IGNORECASE)),
+        icon=_media(source, "pic"),
+        banner=_media(source, "banner"),
         tags=tags.group(1).strip() if tags else None,
         platform=_platform(source, tree, bool(placeholders)),
     )

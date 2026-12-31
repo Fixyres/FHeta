@@ -12,7 +12,7 @@ import httpx
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
-from src.catalog.models import clean_source, source_sha
+from src.catalog.package import Artifact, is_module_file, read_artifact
 from src.catalog.parser import local_imports, parse_module
 from src.config import Settings
 from src.db import Database
@@ -24,24 +24,25 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True)
 class RepoFile:
     path: str
-    source: str
-    sha256: str
+    artifact: Artifact
 
 
 def _extract(blob: bytes, settings: Settings) -> list[RepoFile]:
     files: list[RepoFile] = []
     with zipfile.ZipFile(io.BytesIO(blob)) as archive:
         for info in archive.infolist():
-            if info.is_dir() or not info.filename.endswith(".py") or info.file_size > settings.module_max_bytes:
+            if info.is_dir() or not is_module_file(info.filename) or info.file_size > settings.module_max_bytes:
                 continue
             parts = info.filename.split("/", 1)
             if len(parts) != 2 or ".." in parts[1].split("/"):
                 continue
             try:
-                source = clean_source(archive.read(info).decode("utf-8"))
-            except (UnicodeDecodeError, zipfile.BadZipFile):
+                artifact = read_artifact(archive.read(info))
+            except zipfile.BadZipFile:
                 continue
-            files.append(RepoFile(parts[1], source, source_sha(source)))
+            if artifact is None:
+                continue
+            files.append(RepoFile(parts[1], artifact))
             if len(files) >= settings.crawl_max_files:
                 break
     return files
@@ -49,13 +50,13 @@ def _extract(blob: bytes, settings: Settings) -> list[RepoFile]:
 
 def _has_standalone(files: list[RepoFile], file: RepoFile, name: str) -> bool:
     paths = {f.path for f in files}
-    if not local_imports(file.source, file.path, paths):
+    if not local_imports(file.artifact.source, file.path, paths):
         return False
     return any(
         other.path != file.path
-        and (parsed := parse_module(other.source)) is not None
+        and (parsed := parse_module(other.artifact.source, other.path)) is not None
         and parsed.name.lower() == name.lower()
-        and not local_imports(other.source, other.path, paths)
+        and not local_imports(other.artifact.source, other.path, paths)
         for other in files
     )
 
@@ -104,10 +105,10 @@ class Crawler:
         return bytes(chunks)
 
     async def _queue(self, item: dict[str, Any]) -> bool:
-        source = item.get("source")
+        artifact = item.get("artifact")
         sealed = (
-            self.vault.seal(source, f"mod:{item['repo']}/{item['path']}:{item['sha256']}")
-            if source is not None
+            self.vault.seal(artifact.stored(), f"mod:{item['repo']}/{item['path']}:{item['sha256']}")
+            if artifact is not None
             else None
         )
         try:
@@ -162,9 +163,9 @@ class Crawler:
             if f"{name}/{file.path}".lower() in ignored:
                 continue
             current = known.get(file.path)
-            if current and not current.get("removed") and current["revision"] == file.sha256:
+            if current and not current.get("removed") and current["revision"] == file.artifact.sha256:
                 continue
-            parsed = parse_module(file.source)
+            parsed = parse_module(file.artifact.source, file.path)
             if parsed is None:
                 continue
             kind = "update" if current and not current.get("removed") else "new"
@@ -176,8 +177,8 @@ class Crawler:
                     "kind": kind,
                     "repo": name,
                     "path": file.path,
-                    "sha256": file.sha256,
-                    "source": file.source,
+                    "sha256": file.artifact.sha256,
+                    "artifact": file.artifact,
                     "name": parsed.name,
                     "author": parsed.author,
                     "official": repo.get("official", False),

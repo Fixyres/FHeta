@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Failure } from "@/blocks/Failure";
 import { useI18n } from "@/i18n";
-import { usePlatform } from "@/lib/queries";
+import { usePlatforms } from "@/lib/queries";
 import type { Kind } from "@/lib/types";
 import { useModuleSearch } from "@/lib/useModuleSearch";
 import { useNav } from "@/nav/store";
@@ -16,12 +16,12 @@ import { Panes } from "@/ui/Panes";
 export function FeedScreen() {
   const kinds: Kind[] = ["modules", "all", "collections"];
   const { s } = useI18n();
-  const platform = usePlatform();
+  const platforms = usePlatforms();
   const [view, setView] = useState<{ pane: Kind; previous: Kind }>({ pane: "all", previous: "all" });
   const kind = view.pane;
   const { tab, stacks } = useNav();
-  const { field, found, busy, failed, search } = useModuleSearch(platform, tab === "modules" && !stacks.modules.length);
-  const content = (value: Kind) => found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platform={platform} active={value === kind} />;
+  const { field, found, busy, failed, search } = useModuleSearch(platforms, tab === "modules" && !stacks.modules.length);
+  const content = (value: Kind) => found ? <SearchResults found={found} kind={value} busy={busy} /> : <Feed kind={value} platforms={platforms} active={value === kind} />;
   return (
     <Screen
       scrollKey={found?.query ?? ""}

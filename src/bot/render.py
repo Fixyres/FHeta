@@ -6,6 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LinkPrevie
 
 from src.bot.context import Context
 from src.bot.texts import emoji
+from src.catalog.models import platform_name
 
 
 def _pick(texts: dict[str, str] | str | None) -> str:
@@ -36,10 +37,15 @@ def _section(text: str, title: str, lines: list[str], more: str) -> str:
 
 
 def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version: str | None = None) -> str:
-    platform = {
-        "ataraxia": f'<a href="{ctx.settings.ataraxia_url}">Ataraxia</a>',
-        "hikka": f'<a href="{ctx.settings.hikka_url}">Hikka</a>',
-    }.get(module["platform"], f'<a href="{ctx.settings.heroku_url}">Heroku</a>')
+    links = {
+        "heroku": ctx.settings.heroku_url,
+        "ataraxia": ctx.settings.ataraxia_url,
+        "ethene": ctx.settings.ataraxia_url,
+        "hikka": ctx.settings.hikka_url,
+        "mcub": ctx.settings.mcub_url,
+        "hotaru": ctx.settings.hotaru_url,
+    }
+    platform = f'<a href="{links[module["platform"]]}">{platform_name(module["platform"])}</a>'
     name = escape(module.get("name") or "???")
     author = escape(module.get("author") or "???")
     version = escape(module.get("version") or "")
@@ -63,17 +69,17 @@ def post_text(ctx: Context, module: dict[str, Any], kind: str, previous_version:
     if description := escape(_pick(module.get("description")).strip()):
         text += f"\n\n<b>{emoji(6024110353296660793, '📝')} Description:</b>"
         text += f"\n<blockquote expandable>{description}</blockquote>"
-    inline = {"ataraxia": "@your_ataraxia_bot", "hikka": "@your_hikka_bot"}.get(
-        module["platform"], "@your_heroku_userbot"
-    )
-    commands = []
+    userbot = "ataraxia" if module["platform"] == "ethene" else module["platform"]
+    inline = "@your_heroku_userbot" if userbot == "heroku" else f"@your_{userbot}_bot"
+    commands: dict[str | None, list[str]] = {None: [], "guest": [], "bot": []}
     for command in module.get("commands") or []:
         cmd = escape(command.get("name") or "")
         desc = escape(_pick(command.get("description")).split("\n")[0])
-        commands.append(
-            f"<code>{inline} {cmd}</code> {desc}" if command.get("inline") else f"<code>.{cmd}</code> {desc}"
-        )
-    text = _section(text, f"{emoji(6021582331251268218, '⚙️')} Commands:", commands, "commands")
+        kind = command.get("kind")
+        line = f"{inline} {cmd}" if command.get("inline") else f"/{cmd}" if kind == "bot" else f".{cmd}"
+        commands[kind].append(f"<code>{line}</code> {desc}")
+    for kind, title in ((None, "Commands"), ("guest", "Guest commands"), ("bot", "Bot commands")):
+        text = _section(text, f"{emoji(6021582331251268218, '⚙️')} {title}:", commands[kind], "commands")
     placeholders = []
     for placeholder in module.get("placeholders") or []:
         line = f"<code>{{{escape(placeholder.get('name') or '')}}}</code>"

@@ -16,7 +16,7 @@ const tones = { accepted: "good", rejected: "bad", pending: "neutral", deciding:
 export function ReviewCard({ review }: { review: Review }) {
   const { s, ago } = useI18n();
   const kind = useKind();
-  const name = review.name ?? review.path.split("/").pop()!.replace(/\.py$/, "");
+  const name = review.name ?? review.path.split("/").pop()!.replace(/\.(py|hmod|atx)$/, "");
   const admin = useMe((me) => me.admin).data;
   const link = useTarget(admin ? { kind: "review", id: review.id } : null);
   const lone = !review.votes.length && review.decided_by ? { voter: review.decided_by, verdict: review.status === "accepted" ? ("accept" as const) : ("reject" as const) } : null;

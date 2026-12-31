@@ -56,7 +56,8 @@ class Hinter:
 
     async def generate(self, modules: list[dict[str, Any]]) -> dict[str, str]:
         batch = [hint_input(m) for m in modules]
-        prompt = """You write hidden search hints for a catalog of Telegram userbot modules (Hikka/Heroku).
+        prompt = """You write hidden search hints for a catalog of Telegram userbot modules
+(Heroku, Hikka, Ataraxia, MCUB, Hotaru).
 A user types a short query and search compares it with the module text. The hint is appended to the module text
 so the module is found by the words people actually search with. The user never sees it.
 

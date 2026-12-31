@@ -126,9 +126,11 @@ class SearchEngine:
         self.limit = settings.search_limit
         self.candidates = settings.semantic_candidates
 
-    async def search(self, query: str, userbot: Platform, official_only: bool, semantic: bool) -> SearchResult:
+    async def search(
+        self, query: str, userbots: tuple[Platform, ...], official_only: bool, semantic: bool
+    ) -> SearchResult:
         snap = self.index.snapshot
-        view = snap.view(userbot, official_only)
+        view = snap.view(userbots, official_only)
         authors = self._authors(snap, view, query)
         if authors:
             items = await self._with_votes(authors)

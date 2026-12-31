@@ -1,8 +1,84 @@
-from __future__ import annotations
+HOTARU = {
+    "id": "fheta",
+    "name": "FHeta",
+    "version": "9.5.3",
+    "developer": "@NFModules",
+    "banner": "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/fheta.png",
+    "commands": ["fheta"],
+    "inline_commands": ["fheta"],
+    "capabilities": ["net", "state", "mt", "modules"],
+    "rise": "rise_fheta",
+    "watchers": ["sent"],
+    "tasks": {"inbox": {"interval": 1, "autostart": True}},
+    "config_schema": {
+        "install_via_fheta": {"type": "bool", "default": True, "description": "Enable Install via FHeta?"},
+        "theme": {
+            "type": "choice",
+            "default": "default",
+            "options": ["default", "winter", "summer", "spring", "autumn"],
+            "description": "Theme for emojis.",
+        },
+    },
+    "lexicon": {
+        "en": {
+            "description": "Module for searching modules and collections! Watch all FHeta news in @NFHeta_Updates!",
+            "commands": {"fheta": {"description": "(query) - search modules and collections."}},
+            "inline_commands": {
+                "fheta": {"title": "FHeta", "description": "(query) - search modules and collections."}
+            },
+            "config_fields": {
+                "install_via_fheta": "Enable Install via FHeta?",
+                "theme": "Theme for emojis.",
+            },
+        },
+        "ru": {
+            "description": "Модуль для поиска модулей и коллекций! Следите за всеми новостями FHeta в @NFHeta_Updates!",
+            "commands": {"fheta": {"description": "(запрос) - поиск модулей и коллекций."}},
+            "inline_commands": {"fheta": {"title": "FHeta", "description": "(запрос) - поиск модулей и коллекций."}},
+            "config_fields": {
+                "install_via_fheta": "Включить Install via FHeta?",
+                "theme": "Тема для эмодзи.",
+            },
+        },
+        "uk": {
+            "description": "Модуль для пошуку модулів і колекцій! Слідкуйте за всіма новинами FHeta в @NFHeta_Updates!",
+            "commands": {"fheta": {"description": "(запит) - пошук модулів і колекцій."}},
+            "inline_commands": {"fheta": {"title": "FHeta", "description": "(запит) - пошук модулів і колекцій."}},
+            "config_fields": {
+                "install_via_fheta": "Увімкнути Install via FHeta?",
+                "theme": "Тема для емодзі.",
+            },
+        },
+        "kz": {
+            "description": "Модульдер мен жинақтарды іздеу модулі! FHeta барлық жаңалықтарын @NFHeta_Updates арнасында қадағалаңыз!",
+            "commands": {"fheta": {"description": "(сұрау) - модульдер мен жинақтарды іздеу."}},
+            "inline_commands": {
+                "fheta": {"title": "FHeta", "description": "(сұрау) - модульдер мен жинақтарды іздеу."}
+            },
+            "config_fields": {
+                "install_via_fheta": "Install via FHeta қосу керек пе?",
+                "theme": "Эмодзилер үшін тақырып.",
+            },
+        },
+        "ja": {
+            "description": "モジュールとコレクション検索用モジュール！@NFHeta_UpdatesでFHetaのすべてのニュースをフォローしてください！",
+            "commands": {"fheta": {"description": "(クエリ) - モジュールとコレクションを検索します。"}},
+            "inline_commands": {
+                "fheta": {"title": "FHeta", "description": "(クエリ) - モジュールとコレクションを検索します。"}
+            },
+            "config_fields": {
+                "install_via_fheta": "Install via FHetaを有効にしますか？",
+                "theme": "絵文字のテーマ。",
+            },
+        },
+    },
+}
 
-__version__ = (9, 5, 2)
+__version__ = (9, 5, 3)
 
 # meta developer: @NFModules
+# meta version: 9.5.3
+# meta description: en: Module for searching modules and collections! Watch all FHeta news in @NFHeta_Updates! | ru: Модуль для поиска модулей и коллекций! Следите за всеми новостями FHeta в @NFHeta_Updates! | uk: Модуль для пошуку модулів і колекцій! Слідкуйте за всіма новинами FHeta в @NFHeta_Updates!
 # meta pic: https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/logo.png
 # meta banner: https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/logo.png
 # scope: hikka_min 1.6.3
@@ -19,57 +95,90 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import html
 import importlib
+import inspect
 import json
-import logging.handlers
+import logging
 import re
+import secrets
+import shutil
 import sys
 import tempfile
+import threading
 import time
+import types
 import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-import aiohttp
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
-
 try:
-    import telethon
+    from .. import loader, utils
 except ImportError:
-    try:
-        import hikkatl as telethon
-    except ImportError:
-        import ataraxiatl as telethon
 
-from .. import loader, utils
+    class loader:
+        Module = object
+
+        @staticmethod
+        def tds(cls: Any) -> Any:
+            return cls
+
+        @staticmethod
+        def command(**docs: str) -> Any:
+            def keep(method: Any) -> Any:
+                method.docs = docs
+                return method
+
+            return keep
+
+        inline_handler = command
+
+    class utils:
+        @staticmethod
+        def escape_html(text: Any) -> str:
+            return html.escape(str(text))
+
+        @staticmethod
+        def get_args_raw(message: Any) -> str:
+            return importlib.import_module("ataraxia.api").utils.get_args_raw(message)
+
+        @staticmethod
+        async def answer(message: Any, text: str) -> Any:
+            return await importlib.import_module("ataraxia.api").utils.answer(message, text)
+
+        @staticmethod
+        async def dnd(client: Any, peer: str, archive: bool) -> Any:
+            return await importlib.import_module("ataraxia.api").utils.dnd(client, peer, archive)
 
 
 class FHetaAPI:
-    def __init__(self, main: FHeta) -> None:
+    def __init__(self, main: "FHeta") -> None:
         self.main = main
-        self.session: aiohttp.ClientSession | None = None
+        self.session: Any = None
 
-    async def connect(self) -> aiohttp.ClientSession:
+    async def connect(self) -> Any:
         if self.session is None or self.session.closed:
-            self.session = aiohttp.ClientSession()
+            self.session = importlib.import_module("aiohttp").ClientSession()
         return self.session
+
+    def headers(self) -> dict[str, str]:
+        return {
+            "X-FHeta": ".".join(map(str, __version__)),
+            "X-Userbot": self.main.userbot,
+            **({"Authorization": f"Bearer {self.main.token}"} if self.main.token else {}),
+        }
 
     async def send(
         self, method: str, path: str, timeout: float = 10, retry: bool = True, raw: bool = False, **kwargs: Any
     ) -> tuple[int, Any]:
+        aiohttp = importlib.import_module("aiohttp")
         session = await self.connect()
         try:
             async with session.request(
                 method,
                 f"https://api.fixyres.com/v1/{path}",
-                headers={
-                    "X-FHeta": ".".join(map(str, __version__)),
-                    "X-Userbot": self.main.userbot,
-                    **({"Authorization": f"Bearer {self.main.token}"} if self.main.token else {}),
-                },
+                headers=self.headers(),
                 timeout=aiohttp.ClientTimeout(total=timeout),
                 **kwargs,
             ) as response:
@@ -78,7 +187,7 @@ class FHetaAPI:
                 if response.status == 204:
                     return 204, {}
                 if raw:
-                    return response.status, await response.text()
+                    return response.status, await response.read()
                 return response.status, await response.json(content_type=None)
         except (TimeoutError, aiohttp.ClientError, ValueError):
             return 0, None
@@ -89,19 +198,24 @@ class FHetaAPI:
 
 
 class FHetaSign:
+    def curve(self) -> Any:
+        return importlib.import_module("cryptography.hazmat.primitives.asymmetric.ed25519")
+
     def create(self) -> bytes:
-        return Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+        return secrets.token_bytes(32)
 
     def public(self, seed: bytes) -> bytes:
-        return Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        raw = importlib.import_module("cryptography.hazmat.primitives.serialization")
+        key = self.curve().Ed25519PrivateKey.from_private_bytes(seed).public_key()
+        return key.public_bytes(raw.Encoding.Raw, raw.PublicFormat.Raw)
 
     def sign(self, seed: bytes, message: bytes) -> bytes:
-        return Ed25519PrivateKey.from_private_bytes(seed).sign(message)
+        return self.curve().Ed25519PrivateKey.from_private_bytes(seed).sign(message)
 
     def verify(self, public: bytes, message: bytes, signature: bytes) -> bool:
         try:
-            Ed25519PublicKey.from_public_bytes(public).verify(signature, message)
-        except (InvalidSignature, ValueError):
+            self.curve().Ed25519PublicKey.from_public_bytes(public).verify(signature, message)
+        except Exception:
             return False
         return True
 
@@ -113,7 +227,7 @@ class FHetaSign:
 
 
 class FHetaUI:
-    def __init__(self, main: FHeta) -> None:
+    def __init__(self, main: "FHeta") -> None:
         self.main = main
 
     def emoji(self, key: str) -> str:
@@ -135,7 +249,9 @@ class FHetaUI:
         description = self.text(data.get("description"))
         if description:
             text += f"\n\n{self.emoji('description')} <b>{self.main.strings['description']}:</b>\n<blockquote expandable>{utils.escape_html(description)}</blockquote>"
-        text += self.render(data.get("commands") or [], "cmd", 3700 - len(re.sub(r"<[^>]+>", "", text)))
+        for kind in (None, "guest", "bot"):
+            commands = [item for item in data.get("commands") or [] if item.get("kind") == kind]
+            text += self.render(commands, kind or "cmd", 3700 - len(re.sub(r"<[^>]+>", "", text)))
         text += self.render(data.get("placeholders") or [], "ph", 3700 - len(re.sub(r"<[^>]+>", "", text)))
         return text
 
@@ -162,15 +278,18 @@ class FHetaUI:
         if not items:
             return ""
         lines = []
-        more = "morecommands" if kind == "cmd" else "moreplaceholders"
+        more = "moreplaceholders" if kind == "ph" else "morecommands"
         for index, item in enumerate(items):
             description = self.text(item.get("description"))
             description = utils.escape_html(description).split("\n")[0] if description else ""
             name = utils.escape_html(item.get("name") or "")
             if item.get("inline"):
-                shown = f"@{self.main.inline.bot_username} {name}"
+                bot = self.main.inline.bot_username
+                shown = f"@{bot} {name}" if bot else name
             elif kind == "ph":
                 shown = f"{{{name}}}"
+            elif kind == "bot":
+                shown = f"/{name}"
             else:
                 shown = f"{self.main.get_prefix()}{name}"
             row = f"<code>{shown}</code> {description}".strip()
@@ -179,8 +298,8 @@ class FHetaUI:
                 lines.append(extra)
                 break
             lines.append(row)
-        title = "commands" if kind == "cmd" else "placeholders"
-        return f"\n\n{self.emoji('command' if kind == 'cmd' else 'placeholder')} <b>{self.main.strings[title]}:</b>\n<blockquote expandable>{chr(10).join(lines)}</blockquote>"
+        title = {"cmd": "commands", "ph": "placeholders"}.get(kind, f"{kind}commands")
+        return f"\n\n{self.emoji('placeholder' if kind == 'ph' else 'command')} <b>{self.main.strings[title]}:</b>\n<blockquote expandable>{chr(10).join(lines)}</blockquote>"
 
     def buttons(self, index: int, modules: list[dict[str, Any]], query: str) -> list[list[dict[str, Any]]]:
         data = modules[index]
@@ -268,6 +387,8 @@ class FHeta(loader.Module):
         "author": "by",
         "description": "Description",
         "commands": "Commands",
+        "guestcommands": "Guest commands",
+        "botcommands": "Bot commands",
         "placeholders": "Placeholders",
         "morecommands": "...and {remaining} more commands.",
         "moreplaceholders": "...and {remaining} more placeholders.",
@@ -319,6 +440,8 @@ class FHeta(loader.Module):
         "author": "от",
         "description": "Описание",
         "commands": "Команды",
+        "guestcommands": "Гостевые команды",
+        "botcommands": "Команды бота",
         "placeholders": "Плейсхолдеры",
         "morecommands": "...и еще {remaining} команд.",
         "moreplaceholders": "...и еще {remaining} плейсхолдеров.",
@@ -370,6 +493,8 @@ class FHeta(loader.Module):
         "author": "від",
         "description": "Опис",
         "commands": "Команды",
+        "guestcommands": "Гостьові команди",
+        "botcommands": "Команди бота",
         "placeholders": "Плейсхолдери",
         "morecommands": "...і ще {remaining} команд.",
         "moreplaceholders": "...і ще {remaining} плейсхолдерів.",
@@ -421,6 +546,8 @@ class FHeta(loader.Module):
         "author": "авторы",
         "description": "Сипаттама",
         "commands": "Командалар",
+        "guestcommands": "Қонақ командалары",
+        "botcommands": "Бот командалары",
         "placeholders": "Плейсхолдерлер",
         "morecommands": "...және тағы {remaining} команда.",
         "moreplaceholders": "...және тағы {remaining} плейсхолдер.",
@@ -472,6 +599,8 @@ class FHeta(loader.Module):
         "author": "muallif",
         "description": "Tavsif",
         "commands": "Buyruqlar",
+        "guestcommands": "Mehmon buyruqlari",
+        "botcommands": "Bot buyruqlari",
         "placeholders": "Pleysholderlar",
         "morecommands": "...va yana {remaining} ta buyruq.",
         "moreplaceholders": "...va yana {remaining} ta pleysholder.",
@@ -523,6 +652,8 @@ class FHeta(loader.Module):
         "author": "par",
         "description": "Description",
         "commands": "Commandes",
+        "guestcommands": "Commandes invité",
+        "botcommands": "Commandes du bot",
         "placeholders": "Espaces réservés",
         "morecommands": "...et {remaining} commandes supplémentaires.",
         "moreplaceholders": "...et {remaining} espaces réservés supplémentaires.",
@@ -574,6 +705,8 @@ class FHeta(loader.Module):
         "author": "von",
         "description": "Beschreibung",
         "commands": "Befehle",
+        "guestcommands": "Gastbefehle",
+        "botcommands": "Bot-Befehle",
         "placeholders": "Platzhalter",
         "morecommands": "...und {remaining} weitere Befehle.",
         "moreplaceholders": "...und {remaining} weitere Platzhalter.",
@@ -625,6 +758,8 @@ class FHeta(loader.Module):
         "author": "作成者",
         "description": "説明",
         "commands": "コマンド",
+        "guestcommands": "ゲストコマンド",
+        "botcommands": "ボットコマンド",
         "placeholders": "プレースホルダー",
         "morecommands": "...さらに {remaining} 個のコマンド。",
         "moreplaceholders": "...さらに {remaining} 個のプレースホルダー。",
@@ -669,6 +804,9 @@ class FHeta(loader.Module):
         "sign_empty": "理由なしでは却下できません",
         "sign_conflict": "サーバーに別の署名キーがあります。FHetaアプリの管理、チームでリセットすると、FHetaが新しいキーを作成します",
     }
+
+    strings_uk = strings_ua
+    strings_ja = strings_jp
 
     THEMES = {
         "default": {
@@ -732,9 +870,8 @@ class FHeta(loader.Module):
         self.cache: dict[str, dict[str, Any]] = {}
         self.token: str | None = None
         self.userbot = ""
-        self.synced_lang: str | None = None
-        self.synced_userbot: dict[str, str | None] | None = None
-        self.synced_modules: list[dict[str, str | None]] | None = None
+        self.synced: dict[str, Any] = {}
+        self.mcub = FHetaMCUB(self)
         self.inbox_task: asyncio.Task | None = None
         self.sign_task: asyncio.Task | None = None
         self.ballots: dict[str, dict[str, Any]] = {}
@@ -743,8 +880,10 @@ class FHeta(loader.Module):
         self.key_ok = False
         self.installing: set[str] = set()
         self.token_lock = asyncio.Lock()
-        self.load_lock = asyncio.Lock()
-        self.config = loader.ModuleConfig(
+        self.config = self.make_config()
+
+    def make_config(self) -> Any:
+        return loader.ModuleConfig(
             loader.ConfigValue(
                 "install_via_fheta",
                 True,
@@ -760,16 +899,20 @@ class FHeta(loader.Module):
         )
 
     def platform(self) -> str:
+        if hasattr(loader.Module, "_mcub_bind"):
+            return "mcub"
         if loader.__name__.startswith("ataraxia."):
             return "ataraxia"
         return "hikka" if loader.__name__.startswith("hikka.") else "heroku"
 
     def tl(self, client: Any, path: str) -> Any:
         root = next(
-            (cls.__module__.split(".")[0] for cls in type(client).__mro__ if cls.__name__ == "TelegramClient"),
-            telethon.__name__,
+            (cls.__module__.split(".")[0] for cls in type(client).__mro__ if cls.__name__ == "TelegramClient"), None
         )
-        return importlib.import_module(f"{root}.{path}")
+        for name in (root,) if root else ("telethon", "hikkatl", "ataraxiatl"):
+            with contextlib.suppress(ImportError):
+                return importlib.import_module(f"{name}.{path}")
+        return None
 
     async def on_unload(self) -> None:
         if self.inbox_task and self.inbox_task is not asyncio.current_task():
@@ -837,11 +980,15 @@ class FHeta(loader.Module):
         if self.platform() == "ataraxia" and task:
             task.add_done_callback(lambda _: self.detach_url(origin))
 
-    async def on_dlmod(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
+    async def on_dlmod(self, client: Any, _database: Any) -> None:
         await utils.dnd(client, "@FHeta_app", archive=True)
 
-    async def client_ready(self, client: telethon.TelegramClient, _database: loader.Database) -> None:
+    async def client_ready(self, client: Any, _database: Any) -> None:
         await client(self.tl(client, "tl.functions.contacts").UnblockRequest("@FHeta_app"))
+        if self.platform() == "mcub":
+            self.mcub.translate()
+            if not self.get("userbot"):
+                await self.on_dlmod(client, _database)
         self.userbot = self.get("userbot") or uuid.uuid4().hex
         self.set("userbot", self.userbot)
         self.api = FHetaAPI(self)
@@ -885,62 +1032,56 @@ class FHeta(loader.Module):
             self.set("token", value)
             return True
 
-    async def inbox(self) -> None:
-        while True:
-            lang = self.strings["lang"]
-            if (
-                self.token
-                and lang != self.synced_lang
-                and await self.api.call("PUT", "me/lang", json={"lang": lang}) is not None
-            ):
-                self.synced_lang = lang
-            userbot = {"prefix": self.get_prefix(), "bot": getattr(self.inline, "bot_username", None)}
-            if (
-                self.token
-                and userbot != self.synced_userbot
-                and await self.api.call("PUT", "me/userbot", json=userbot) is not None
-            ):
-                self.synced_userbot = userbot
-            loaded = self.loaded()
-            if (
-                self.token
-                and loaded != self.synced_modules
-                and await self.api.call("PUT", "me/modules", json={"modules": loaded}) is not None
-            ):
-                self.synced_modules = loaded
-            if not self.token:
-                await asyncio.sleep(10)
-                continue
-            accept = self.config["install_via_fheta"]
-            items = await self.api.call(
-                "POST",
-                "me/inbox",
-                timeout=35,
-                params={
-                    "wait": 25 if accept else 0,
-                    "platform": self.platform(),
-                    "uninstall": "true",
-                    "accept": str(accept).lower(),
-                },
-            )
-            if items is None:
-                await asyncio.sleep(5)
-                continue
-            if not accept:
-                await asyncio.sleep(10)
-                continue
-            for item in items:
-                if item.get("action") == "uninstall":
-                    result, deps = await self.unload(item), []
-                else:
-                    result, deps = await self.fetch(item["module_id"], item["revision"])
-                await self.api.call("PATCH", f"me/installs/{item['id']}", json={"result": result, "deps": deps})
-                if self not in self.allmodules.modules:
-                    if self.api.session and not self.api.session.closed:
-                        await self.api.session.close()
-                    return
+    async def push(self, path: str, value: dict[str, Any]) -> None:
+        if self.synced.get(path) != value and await self.api.call("PUT", f"me/{path}", json=value) is not None:
+            self.synced[path] = value
 
-    def described(self) -> list[tuple[loader.Module, dict[str, str | None]]]:
+    def alive(self) -> bool:
+        return self in self.allmodules.modules
+
+    async def inbox(self) -> None:
+        while await self.sync():
+            pass
+        if self.api.session and not self.api.session.closed:
+            await self.api.session.close()
+
+    async def sync(self) -> bool:
+        if self.platform() == "mcub":
+            self.mcub.translate()
+        if not self.token:
+            await asyncio.sleep(10)
+            return True
+        await self.push("lang", {"lang": self.strings["lang"]})
+        await self.push("userbot", {"prefix": self.get_prefix(), "bot": getattr(self.inline, "bot_username", None)})
+        await self.push("modules", {"modules": self.loaded()})
+        accept = self.config["install_via_fheta"]
+        items = await self.api.call(
+            "POST",
+            "me/inbox",
+            timeout=35,
+            params={
+                "wait": 25 if accept else 0,
+                "platform": self.platform(),
+                "uninstall": "true",
+                "accept": str(accept).lower(),
+            },
+        )
+        if items is None or not accept:
+            await asyncio.sleep(5 if items is None else 10)
+            return True
+        for item in items:
+            if item.get("action") == "uninstall":
+                result, deps = await self.unload(item), []
+            else:
+                result, deps = await self.fetch(item["module_id"], item["revision"])
+            await self.api.call("PATCH", f"me/installs/{item['id']}", json={"result": result, "deps": deps})
+            if not self.alive():
+                return False
+        return True
+
+    def described(self) -> list[tuple[Any, dict[str, str | None]]]:
+        if self.platform() == "mcub":
+            return self.mcub.described()
         found = []
         for mod in self.allmodules.modules:
             origin = str(getattr(mod, "__origin__", "") or "")
@@ -979,85 +1120,35 @@ class FHeta(loader.Module):
             return "error"
         try:
             for mod in targets:
-                if self.platform() == "hikka":
-                    worked = await self.allmodules.unload_module(type(mod).__name__)
-                    keeper = self.lookup("loader")
-                    keeper.set(
-                        "loaded_modules",
-                        {name: link for name, link in keeper.get("loaded_modules", {}).items() if name not in worked},
-                    )
-                else:
-                    await self.lookup("loader").unload_module(type(mod).__name__)
+                await self.remove(mod)
         except Exception:
             return "error"
-        return "error" if any(mod in self.allmodules.modules for mod in targets) else "success"
+        left = [mod for mod, _ in self.described()]
+        return "error" if any(mod in left for mod in targets) else "success"
 
-    def watched(self, method: Any, caught: list[Exception]) -> Any:
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            try:
-                return await method(*args, **kwargs)
-            except Exception as error:
-                caught.append(error)
-                raise
-
-        return wrapper
-
-    async def load(self, url: str) -> tuple[str, list[str]]:
-        async with self.load_lock:
-            modules = self.allmodules
-            hikka = self.platform() == "hikka"
-            caught: list[Exception] = []
-            records = logging.handlers.BufferingHandler(100000)
-            logging.getLogger().addHandler(records)
-            old = {id(mod) for mod in modules.modules}
-            if hikka:
-                for name in ("register_module", "send_ready_one"):
-                    setattr(modules, name, self.watched(getattr(modules, name), caught))
-            try:
-                status = await asyncio.wait_for(self.lookup("loader").download_and_install(url), 300)
-            except TimeoutError:
-                status = None
-            finally:
-                logging.getLogger().removeHandler(records)
-                if hikka:
-                    for name in ("register_module", "send_ready_one"):
-                        delattr(modules, name)
-            failed = {type(error).__name__ for error in caught}
-            if status == 1 or (
-                hikka
-                and "SelfSuspend" not in failed
-                and any(id(mod) not in old and str(getattr(mod, "__origin__", "")) == url for mod in modules.modules)
-            ):
-                return "success", []
-            logs = "\n".join(logging.Formatter().format(record) for record in records.buffer)
-            if "CoreOverwriteError" in failed or "overwrit" in logs.lower():
-                return "overwrite", []
-            deps = sorted(
-                {
-                    item.strip(" '\"")
-                    for found in re.findall(
-                        r"(?:dependency installation \(|missing dependency |installation failed: \[|"
-                        r"failed to install: \[|Module needs |install failed \(\[)([^)\]\n]+?)(?:\)|\]|, installing| after)",
-                        logs,
-                    )
-                    for item in found.split(",")
-                    if item.strip(" '\"")
-                }
+    async def remove(self, mod: Any) -> None:
+        if self.platform() == "mcub":
+            await self.mcub.uninstall(mod)
+        elif self.platform() == "hikka":
+            worked = await self.allmodules.unload_module(type(mod).__name__)
+            keeper = self.lookup("loader")
+            keeper.set(
+                "loaded_modules",
+                {name: link for name, link in keeper.get("loaded_modules", {}).items() if name not in worked},
             )
-            if deps or re.search(r"requirement|dependenc|module needs", logs, re.IGNORECASE):
-                return "requirements", deps[:50]
-            return "error", []
+        else:
+            await self.lookup("loader").unload_module(type(mod).__name__)
 
     async def fetch(self, module_id: str, revision: str | None = None) -> tuple[str, list[str]]:
         status, source = await self.api.send(
             "GET", f"modules/{module_id}/source", params={"revision": revision} if revision else {}, raw=True
         )
-        if status != 200 or not isinstance(source, str):
+        if status != 200 or not isinstance(source, bytes):
             return "error", []
-        sha = hashlib.sha256(source.encode()).hexdigest()
+        sha = hashlib.sha256(source).hexdigest()
         if revision and sha != revision or not await self.trusted(module_id, sha):
             return "unsigned", []
-        return await self.load_source(source, module_id), []
+        return await self.load_source(source, module_id, sha)
 
     async def trusted(self, module_id: str, sha: str) -> bool:
         trusted = {
@@ -1069,6 +1160,7 @@ class FHeta(loader.Module):
             "Cn4nfSzQaQGGSJdzh8_j4rX1u4bTgexn6c7isvwCMHA",
             "px2HE0Vh8RZa9EfOvJ7HTwRYyrfIwF15XXkJU6MtaKk",
             "oERylJK5_5T4ztVvq15Hdu7PlkFTfVXu1lCm2hRYsmk",
+            "rnzyiiOfoEI8pc_6yUDfXkKXWMN0aUFj59rxxCfYcec",
         }
         found = await self.api.call("GET", f"modules/{module_id}/signatures", params={"revision": sha})
         if not isinstance(found, dict) or not isinstance(found.get("signatures"), list):
@@ -1097,20 +1189,22 @@ class FHeta(loader.Module):
                     signed.add(key)
         return len(signed) >= 5
 
-    async def load_source(self, source: str, module_id: str) -> str:
+    async def load_source(self, source: bytes, module_id: str, sha: str) -> tuple[str, list[str]]:
+        if self.platform() == "mcub":
+            return await self.mcub.install(source, module_id, sha)
         old = {id(mod) for mod in self.allmodules.modules}
         origin = "<string>"
         options = {} if self.platform() == "ataraxia" else {"save_fs": True}
         try:
-            done = await self.lookup("loader").load_module(source, None, origin=origin, **options)
+            done = await self.lookup("loader").load_module(source.decode(), None, origin=origin, **options)
         except Exception:
             logging.exception("FHeta could not load %s", module_id)
             done = False
         if done or any(
             id(mod) not in old and str(getattr(mod, "__origin__", "")) == origin for mod in self.allmodules.modules
         ):
-            return "success"
-        return "error"
+            return "success", []
+        return "error", []
 
     async def signing(self) -> None:
         checked = 0.0
@@ -1119,18 +1213,26 @@ class FHeta(loader.Module):
             if not self.token:
                 continue
             if time.monotonic() - checked > 300:
-                me = await self.api.call("GET", "me")
-                if me is None:
+                if not await self.enroll():
                     continue
                 checked = time.monotonic()
-                self.admin = bool(me.get("admin"))
-                if self.admin:
-                    await self.register()
             if not self.admin or not self.key_ok:
                 continue
             for review in await self.api.call("GET", "admin/sign/inbox") or []:
                 with contextlib.suppress(Exception):
                     await self.present(review)
+
+    async def enroll(self) -> bool:
+        me = await self.api.call("GET", "me")
+        if me is None:
+            return False
+        self.admin = bool(me.get("admin"))
+        if self.admin:
+            await self.register()
+        return True
+
+    async def tell(self, text: str) -> None:
+        await self.inline.bot.send_message(self.tg_id, f"{self.ui.emoji('warn')} <b>{text}</b>", parse_mode="HTML")
 
     async def register(self) -> None:
         for _ in range(2):
@@ -1146,9 +1248,7 @@ class FHeta(loader.Module):
                 continue
             if status == 409 and (body or {}).get("detail") == "key_exists" and self.get("sign_warned") != public:
                 self.set("sign_warned", public)
-                await self.inline.bot.send_message(
-                    self.tg_id, f"{self.ui.emoji('warn')} <b>{self.strings['sign_conflict']}</b>", parse_mode="HTML"
-                )
+                await self.tell(self.strings["sign_conflict"])
             return
 
     def href(self, url: str, label: str) -> str:
@@ -1212,7 +1312,10 @@ class FHeta(loader.Module):
                     for row in buttons
                 ]
             )
-            built = ready.to_python() if hasattr(ready, "to_python") else ready.model_dump(exclude_none=True)
+            if isinstance(ready, dict):
+                built = ready
+            else:
+                built = ready.to_python() if hasattr(ready, "to_python") else ready.model_dump(exclude_none=True)
         except Exception:
             return None
         for row, line in zip(buttons, built["inline_keyboard"], strict=False):
@@ -1228,8 +1331,11 @@ class FHeta(loader.Module):
 
     async def bot_api(self, method: str, body: dict[str, Any]) -> Any:
         token = getattr(self.inline, "_token", None) or getattr(self.inline.bot, "token", None)
+        if self.platform() == "mcub":
+            token = self.mcub.kernel().config.get("inline_bot_token")
         if not token:
             return None
+        aiohttp = importlib.import_module("aiohttp")
         session = await self.api.connect()
         with contextlib.suppress(asyncio.TimeoutError, aiohttp.ClientError, ValueError):
             async with session.post(
@@ -1259,9 +1365,9 @@ class FHeta(loader.Module):
             return
         state["form"] = await self.inline.form(
             text,
-            self.inline.bot_id,
+            self.inline.bot_id or self.tg_id,
             reply_markup=self.bare(buttons),
-            force_me=True,
+            **({"allow": "owner"} if self.platform() == "ethene" else {"force_me": True}),
         )
 
     def bare(self, buttons: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
@@ -1284,9 +1390,9 @@ class FHeta(loader.Module):
 
     async def present(self, review: dict[str, Any]) -> None:
         status, source = await self.api.send("GET", f"admin/reviews/{review['id']}/source", raw=True, timeout=30)
-        if status != 200 or not isinstance(source, str):
+        if status != 200 or not isinstance(source, bytes):
             return
-        sha = hashlib.sha256(source.encode()).hexdigest()
+        sha = hashlib.sha256(source).hexdigest()
         state = {"review": review, "sha": sha}
         text = self.card(review, sha)
         if sha != review["sha256"]:
@@ -1353,6 +1459,10 @@ class FHeta(loader.Module):
         )
         title = self.strings["sign_accept" if parts[0] == "sign" else "sign_reject"]
         description = reason or self.strings["sign_note"]
+        if self.platform() == "mcub":
+            confirm = [[{"text": "🪐", "callback": self.cast, "args": (self.cache[key],)}]]
+            self.mcub.expect(f"fh_{key}_0")
+            return [await self.mcub.article(event, f"fh_{key}_0", title, description, None, "🪐", confirm)]
         if hasattr(event, "builder"):
             await event.answer(
                 [
@@ -1439,7 +1549,7 @@ class FHeta(loader.Module):
         return text, True
 
     async def put(self, event: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None) -> None:
-        if self.platform() == "hikka":
+        if self.platform() in ("hikka", "mcub"):
             await self.edit(event, text, buttons, banner)
             return
         markup = self.inline.generate_markup(buttons)
@@ -1502,7 +1612,14 @@ class FHeta(loader.Module):
         self.cache[key] = entry
         return key
 
-    async def stub(self, event: Any, result: dict[str, str]) -> dict[str, str] | None:
+    async def stub(self, event: Any, result: dict[str, str]) -> Any:
+        if self.platform() == "mcub":
+            key = f"fh_{uuid.uuid4().hex[:8]}_0"
+            return [
+                await self.mcub.article(
+                    event, key, result["title"], result["description"], result["thumb"], result["message"], []
+                )
+            ]
         if self.platform() != "hikka":
             return result
         await event.answer(
@@ -1524,9 +1641,13 @@ class FHeta(loader.Module):
     async def edit(
         self, target: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None = None
     ) -> None:
+        if self.platform() == "mcub":
+            await self.mcub.edit(target, text, buttons, banner)
+            return
         if self.platform() == "hikka":
             inline_id = getattr(target, "inline_message_id", None)
             message = getattr(target, "message", None)
+            aiohttp = importlib.import_module("aiohttp")
             session = await self.api.connect()
             with contextlib.suppress(asyncio.TimeoutError, aiohttp.ClientError):
                 async with session.post(
@@ -1701,7 +1822,7 @@ class FHeta(loader.Module):
         de_doc="(anfrage) - module und sammlungen suchen.",
         jp_doc="(クエリ) - モジュールとコレクションを検索します。",
     )
-    async def fheta(self, event: loader.InlineCall) -> dict[str, str] | None:
+    async def fheta(self, event: Any) -> Any:
         """(query) - search modules and collections."""
         query = event.args
         if query.startswith(("sign ", "reject ")) and self.ballots:
@@ -1748,6 +1869,15 @@ class FHeta(loader.Module):
                 or "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta/empty_pic.png"
             )
             name = data.get("name") or ""
+            if self.platform() == "mcub":
+                text = self.banner(self.ui.format(data), data)
+                buttons = self.ui.buttons(0, [data], query)
+                results.append(
+                    await self.mcub.article(
+                        event, f"fh_{key}_{index}", name, description, thumb, text, buttons, data.get("banner")
+                    )
+                )
+                continue
             if not hasattr(event, "builder"):
                 self.watch()
                 results.append(
@@ -1773,6 +1903,8 @@ class FHeta(loader.Module):
                     buttons=self.inline.generate_markup(self.ui.buttons(0, [data], query)),
                 )
             )
+        if self.platform() == "mcub":
+            return results
         await event.answer(results, cache_time=0)
 
     @loader.command(
@@ -1784,7 +1916,7 @@ class FHeta(loader.Module):
         de_doc="(anfrage) - module und sammlungen suchen.",
         jp_doc="(クエリ) - モジュールとコレクションを検索します。",
     )
-    async def fhetacmd(self, message: telethon.types.Message) -> Any:
+    async def fhetacmd(self, message: Any) -> Any:
         """(query) - search modules and collections."""
         query = utils.get_args_raw(message)
         if not query:
@@ -1821,6 +1953,824 @@ class FHeta(loader.Module):
             reply_markup=self.plain(buttons) if self.platform() == "hikka" else buttons,
             silent=True,
         )
-        if form and (data.get("banner") or self.platform() == "hikka"):
+        if self.platform() == "mcub":
+            if not form:
+                return await utils.answer(message, text)
+            await message.delete()
+        if form and (data.get("banner") or self.platform() in ("hikka", "mcub")):
             await asyncio.sleep(0.4)
             await self.edit(form, text, buttons, data.get("banner"))
+
+
+class FHetaMCUB:
+    def __init__(self, main: "FHeta") -> None:
+        self.main = main
+
+    def kernel(self) -> Any:
+        return self.main.lookup("loader")._kernel
+
+    def translate(self) -> None:
+        lang = self.kernel().config.get("language", "ru")
+        self.main.strings.external_strings = getattr(self.main, f"strings_{lang}", {})
+
+    def expect(self, key: str) -> None:
+        self.kernel().cache.set(f"inline_temp_{key}", {"handler": self.main.chosen}, ttl=600)
+
+    async def article(
+        self,
+        event: Any,
+        key: str,
+        title: str,
+        description: str,
+        thumb: str | None,
+        text: str,
+        buttons: list[list[dict[str, Any]]],
+        banner: str | None = None,
+    ) -> Any:
+        document = self.main.tl(self.main._client, "tl.types").InputWebDocument
+        made = event._original_event.builder.article(
+            id=key,
+            title=title,
+            description=description,
+            text=text,
+            parse_mode="html",
+            thumb=document(url=thumb, size=0, mime_type="image/png", attributes=[]) if thumb else None,
+            buttons=self.main.inline._to_telethon_buttons(buttons),
+        )
+        if inspect.isawaitable(made):
+            made = await made
+        if hasattr(made, "send_message"):
+            made.send_message.no_webpage = not banner
+            made.send_message.invert_media = bool(banner)
+        else:
+            made.input_message_content.link_preview_options = importlib.import_module(
+                "aiogram.types"
+            ).LinkPreviewOptions(is_disabled=not banner, url=banner, show_above_text=bool(banner))
+        return made
+
+    def spot(self, target: Any) -> Any:
+        client = self.main._client
+        tl = self.main.tl(client, "tl.types")
+        call = getattr(target, "original_call", None)
+        for item in (target, call, getattr(call, "query", None), getattr(call, "_q", None)):
+            for name in ("inline_message_id", "msg_id", "message_id"):
+                value = getattr(item, name, None)
+                if hasattr(value, "dc_id"):
+                    return value
+                if not isinstance(value, str) or not value:
+                    continue
+                if ":" in value:
+                    parts = [int(part) for part in value.split(":")]
+                    kind = tl.InputBotInlineMessageID64 if len(parts) == 4 else tl.InputBotInlineMessageID
+                    return kind(*parts)
+                raw = self.main.signer.decode(value)
+                kind = tl.InputBotInlineMessageID64 if len(raw) == 24 else tl.InputBotInlineMessageID
+                return kind.from_reader(self.main.tl(client, "extensions").BinaryReader(raw))
+        return None
+
+    async def edit(self, target: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None) -> None:
+        spot = self.spot(target)
+        if spot is not None:
+            await self.main.inline.bot.edit_message(
+                spot,
+                None,
+                text,
+                parse_mode="html",
+                buttons=self.main.inline._to_telethon_buttons(buttons),
+                link_preview=banner is not None,
+                invert_media=banner is not None,
+            )
+
+    def described(self) -> list[tuple[str, dict[str, str | None]]]:
+        kernel = self.kernel()
+        found = []
+        for key, mod in list(kernel.loaded_modules.items()):
+            if mod is self.main:
+                continue
+            name = sha = None
+            with contextlib.suppress(Exception):
+                name = str(mod.strings["name"])
+            with contextlib.suppress(Exception):
+                sha = hashlib.sha256(Path(kernel._loader.get_module_path(key)).read_bytes()).hexdigest()
+            link = kernel._module_sources.get(key)
+            origin = str((link.get("url") if isinstance(link, dict) else link) or "")
+            found.append((key, {"name": name or key, "origin": origin[:2000], "sha256": sha}))
+        return found
+
+    async def stop(self, key: str) -> None:
+        kernel = self.kernel()
+        commands = [name for name, owner in kernel.command_owners.items() if owner == key]
+        await kernel.unregister_module_commands(key)
+        if getattr(kernel.loaded_modules.get(key), "_hikka_compat", False):
+            package = importlib.import_module("core.lib.loader.hikka_compat.fake_package")
+            await package.unload_hikka_module(kernel, key)
+        else:
+            kernel._loader.remove_module_aliases(key, commands)
+        kernel.loaded_modules.pop(key, None)
+        for name in [name for name in sys.modules if name == key or name.startswith(f"{key}.")]:
+            sys.modules.pop(name)
+
+    async def uninstall(self, key: str) -> None:
+        kernel = self.kernel()
+        path = Path(kernel._loader.get_module_path(key))
+        await self.stop(key)
+        if path.name == "__init__.py":
+            shutil.rmtree(path.parent)
+        else:
+            path.unlink(missing_ok=True)
+        kernel._module_sources.pop(key, None)
+        await kernel.save_module_sources()
+
+    async def install(self, source: bytes, module_id: str, sha: str) -> tuple[str, list[str]]:
+        kernel = self.kernel()
+        manager = kernel._loader
+        code = source.decode()
+        meta = await kernel.get_module_metadata(code)
+        name = manager._sanitize_module_name(
+            manager._parse_module_name_from_code(code) or meta.get("name") or meta.get("class_name") or module_id
+        )
+        same = {type(mod).__name__: key for key, mod in kernel.loaded_modules.items() if mod is not self.main}
+        name = same.get(meta.get("class_name"), name)
+        if name in kernel.system_modules:
+            return "overwrite", []
+        try:
+            await manager.pre_install_requirements(code, name)
+        except Exception:
+            return "requirements", sorted(manager.parse_requires(code))[:50]
+        path = Path(manager.get_user_module_install_path(name))
+        backup = path.read_bytes() if path.exists() else None
+        if name in kernel.loaded_modules:
+            await self.stop(name)
+        path.write_bytes(source)
+        try:
+            done, reason = (await manager.load_module_from_file(str(path), name, False))[:2]
+        except Exception as error:
+            done, reason = False, error
+        if done:
+            link = f"https://api.fixyres.com/v1/modules/{module_id}/source?revision={sha}"
+            kernel._module_sources[name] = {"url": link}
+            await kernel.save_module_sources()
+            return "success", []
+        logging.error("FHeta could not load %s: %s", module_id, reason)
+        path.unlink(missing_ok=True)
+        if backup is not None:
+            path.write_bytes(backup)
+            with contextlib.suppress(Exception):
+                await manager.load_module_from_file(str(path), name, False)
+        return "overwrite" if getattr(reason, "conflict_type", None) == "system" else "error", []
+
+
+class FHetaCurve(FHetaSign):
+    def __init__(self) -> None:
+        self.prime = 2**255 - 19
+        self.order = 2**252 + 27742317777372353535851937790883648493
+        self.edge = -121665 * pow(121666, -1, self.prime) % self.prime
+        self.base = self.point((4 * pow(5, -1, self.prime) % self.prime).to_bytes(32, "little"))
+
+    def point(self, raw: bytes) -> tuple[int, int, int, int]:
+        packed = int.from_bytes(raw, "little")
+        y, odd = packed & (1 << 255) - 1, packed >> 255
+        square = (y * y - 1) * pow(self.edge * y * y + 1, -1, self.prime) % self.prime
+        x = pow(square, (self.prime + 3) // 8, self.prime)
+        if x * x % self.prime != square:
+            x = x * pow(2, (self.prime - 1) // 4, self.prime) % self.prime
+        if len(raw) != 32 or y >= self.prime or x * x % self.prime != square or odd and not x:
+            raise ValueError
+        if x & 1 != odd:
+            x = self.prime - x
+        return x, y, 1, x * y % self.prime
+
+    def add(self, one: tuple[int, int, int, int], two: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        a = (one[1] - one[0]) * (two[1] - two[0]) % self.prime
+        b = (one[1] + one[0]) * (two[1] + two[0]) % self.prime
+        c = 2 * one[3] * two[3] * self.edge % self.prime
+        d = 2 * one[2] * two[2] % self.prime
+        e, f, g, h = b - a, d - c, d + c, b + a
+        return e * f % self.prime, g * h % self.prime, f * g % self.prime, e * h % self.prime
+
+    def times(self, number: int, point: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        total = (0, 1, 1, 0)
+        while number:
+            if number & 1:
+                total = self.add(total, point)
+            point = self.add(point, point)
+            number >>= 1
+        return total
+
+    def pack(self, point: tuple[int, int, int, int]) -> bytes:
+        turn = pow(point[2], -1, self.prime)
+        x, y = point[0] * turn % self.prime, point[1] * turn % self.prime
+        return (y | (x & 1) << 255).to_bytes(32, "little")
+
+    def digest(self, *parts: bytes) -> int:
+        return int.from_bytes(hashlib.sha512(b"".join(parts)).digest(), "little") % self.order
+
+    def split(self, seed: bytes) -> tuple[int, bytes]:
+        if len(seed) != 32:
+            raise ValueError
+        raw = hashlib.sha512(seed).digest()
+        return int.from_bytes(raw[:32], "little") & (1 << 254) - 8 | 1 << 254, raw[32:]
+
+    def public(self, seed: bytes) -> bytes:
+        return self.pack(self.times(self.split(seed)[0], self.base))
+
+    def sign(self, seed: bytes, message: bytes) -> bytes:
+        number, prefix = self.split(seed)
+        nonce = self.digest(prefix, message)
+        head = self.pack(self.times(nonce, self.base))
+        tail = (nonce + self.digest(head, self.public(seed), message) * number) % self.order
+        return head + tail.to_bytes(32, "little")
+
+    def verify(self, public: bytes, message: bytes, signature: bytes) -> bool:
+        tail = int.from_bytes(signature[32:], "little")
+        if len(signature) != 64 or tail >= self.order:
+            return False
+        try:
+            x, y, z, t = self.point(public)
+        except ValueError:
+            return False
+        back = self.times(self.digest(signature[:32], public, message), (-x % self.prime, y, z, -t % self.prime))
+        return self.pack(self.add(self.times(tail, self.base), back)) == signature[:32]
+
+
+class FHetaNet(FHetaAPI):
+    async def send(
+        self, method: str, path: str, timeout: float = 10, retry: bool = True, raw: bool = False, **kwargs: Any
+    ) -> tuple[int, Any]:
+        request = {
+            "url": f"https://api.fixyres.com/v1/{path}",
+            "method": method,
+            "headers": self.headers(),
+            "params": kwargs.get("params"),
+            "data": kwargs.get("json"),
+            "timeout": timeout,
+            "binary": True,
+            "max_bytes": 33554432,
+        }
+        try:
+            answer = self.main.cap("net", **{key: value for key, value in request.items() if value is not None})
+            if answer["status"] == 401 and retry and await self.main.refresh_token():
+                return await self.send(method, path, timeout, False, raw, **kwargs)
+            if answer["status"] == 204:
+                return 204, {}
+            body = base64.b64decode(answer["body"])
+            return (0, None) if answer["truncated"] else (answer["status"], body if raw else json.loads(body))
+        except (OSError, RuntimeError, ValueError, TypeError):
+            return 0, None
+
+
+class FHetaHotaru:
+    gate = threading.Lock()
+
+    def __init__(self, ctx: Any = None) -> None:
+        self.ctx = ctx
+        host = self.get("host", {"lang": "en", "prefix": "."})
+        if ctx is not None and host != (now := {"lang": ctx.i18n.language, "prefix": self.cap("$sys", op="prefix")}):
+            self.set("host", host := now)
+        self.host = host
+        self.strings = {**FHeta.strings, **getattr(FHeta, f"strings_{host['lang']}", {})}
+        self.config = {
+            "theme": self.get("theme", "default"),
+            "install_via_fheta": self.get("install_via_fheta", True),
+        }
+        self.inline = types.SimpleNamespace(bot_username=self.get("bot"))
+        self.token = self.get("token")
+        self.userbot = self.get("userbot") or uuid.uuid4().hex
+        self.synced = self.get("synced", {})
+        self.installing = set()
+        self.ballots = {}
+        self.signer = FHetaCurve()
+        self.api = FHetaNet(self)
+        self.ui = FHetaUI(self)
+        self.found = {}
+        self.reply = {}
+        self.reviewed = False
+        self.inside = False
+        self.form = None
+
+    def cap(self, name: str, **payload: Any) -> Any:
+        return globals()["cap"](name, payload)
+
+    def mt(self, method: str, **kwargs: Any) -> Any:
+        return self.cap("mt", method=method, kwargs=kwargs)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        value = self.cap("state", op="get", key=key)
+        return default if value is None else value
+
+    def set(self, key: str, value: Any) -> None:
+        self.cap("state", op="set", key=key, value=value)
+
+    def platform(self) -> str:
+        return "hotaru"
+
+    def get_prefix(self) -> str:
+        return self.host["prefix"]
+
+    def alive(self) -> bool:
+        return True
+
+    async def refresh_token(self) -> bool:
+        with self.gate:
+            stale, self.token = self.token, self.get("token")
+            if self.token and self.token != stale:
+                return True
+            if time.time() - self.get("asked", 0) < 300:
+                return False
+            self.set("asked", time.time())
+            try:
+                last = max((item["id"] for item in self.talk(0)), default=0)
+                self.mt("messages.sendMessage", peer="@FHeta_app", message="/token", random_id=secrets.randbits(63))
+                for _ in range(20):
+                    await asyncio.sleep(0.5)
+                    for item in self.talk(last):
+                        value = str(item.get("message") or "").strip()
+                        if value.startswith("fh_") and not item.get("out"):
+                            self.token = value
+                            self.set("token", value)
+                            return True
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+                logging.exception("FHeta could not get a token")
+            return False
+
+    def history(self, peer: Any, **bounds: int) -> dict[str, Any]:
+        empty = dict.fromkeys(("offset_id", "offset_date", "add_offset", "max_id", "min_id", "hash"), 0)
+        return self.mt("messages.getHistory", peer=peer, **{"limit": 5, **empty, **bounds})
+
+    def talk(self, last: int) -> list[dict[str, Any]]:
+        found = self.history("@FHeta_app", min_id=last)
+        return [item for item in found["messages"] if item.get("id", 0) > last]
+
+    async def greet(self) -> None:
+        with contextlib.suppress(OSError, RuntimeError, ValueError, TypeError):
+            self.mt("contacts.unblock", id="@FHeta_app")
+        if not self.get("userbot"):
+            self.set("userbot", self.userbot)
+            with contextlib.suppress(OSError, RuntimeError, ValueError, TypeError):
+                self.mt(
+                    "account.updateNotifySettings",
+                    peer={"_": "inputNotifyPeer", "peer": "@FHeta_app"},
+                    settings={"_": "inputPeerNotifySettings", "silent": True, "mute_until": 2147483647},
+                )
+                self.mt(
+                    "folders.editPeerFolders",
+                    folder_peers=[{"_": "inputFolderPeer", "peer": "@FHeta_app", "folder_id": 1}],
+                )
+
+    async def push(self, path: str, value: dict[str, Any]) -> None:
+        before = self.synced.get(path)
+        await super().push(path, value)
+        if self.synced.get(path) != before:
+            self.set("synced", self.synced)
+
+    async def turn(self) -> None:
+        if not self.get("awake"):
+            await self.greet()
+            self.set("awake", True)
+        if not self.token:
+            await self.refresh_token()
+        if self.token and time.time() - self.get("checked", 0) > 300 and await self.enroll():
+            self.set("checked", time.time())
+        await self.sync()
+
+    async def tell(self, text: str) -> None:
+        self.mt("messages.sendMessage", peer="me", message=text, random_id=secrets.randbits(63))
+
+    def builtin(self, item: dict[str, Any]) -> bool:
+        return "/constellations/" in str(item["path"])
+
+    def described(self) -> list[tuple[str, dict[str, str | None]]]:
+        links = self.get("links", {})
+        return [
+            (
+                item["module_id"],
+                {
+                    "name": item["module_id"],
+                    "origin": f"https://api.fixyres.com/v1/modules/{links[item['module_id']]}/source"
+                    if item["module_id"] in links
+                    else "",
+                    "sha256": item["digest"],
+                },
+            )
+            for item in self.cap("modules", op="list")
+            if item["active"] and item["module_id"] != "fheta" and not self.builtin(item)
+        ]
+
+    async def remove(self, mod: str) -> None:
+        self.cap("modules", op="unload", module_id=mod)
+
+    async def load_source(self, source: bytes, module_id: str, sha: str) -> tuple[str, list[str]]:
+        packed = source.startswith(b"(\xb5/\xfd")
+        body = {"package": base64.b64encode(source).decode()} if packed else {"text": source.decode()}
+        try:
+            done = self.cap("modules", op="load", edit=self.inside, **body)
+        except (OSError, RuntimeError, ValueError, TypeError) as error:
+            logging.exception("FHeta could not load %s", module_id)
+            kernel = [item["module_id"] for item in self.cap("modules", op="list") if self.builtin(item)]
+            if "is reserved" in str(error) or set(kernel) & set(re.findall(r"[\w-]+", str(error))):
+                return "overwrite", []
+            return "requirements" if re.search("DependencyError|ActivationError", str(error)) else "error", []
+        self.reviewed = True
+        if done["action"] not in ("loaded", "updated", "reloaded"):
+            return "cancelled" if self.inside and done["action"] == "cancelled" else "error", []
+        self.set("links", {**self.get("links", {}), done["module_id"]: module_id})
+        return "success", []
+
+    def remember(self, entry: dict[str, Any]) -> str:
+        key = uuid.uuid4().hex[:8]
+        recent = [*self.get("recent", []), key]
+        for old in recent[:-20]:
+            self.cap("state", op="delete", key=f"found:{old}")
+        self.set("recent", recent[-20:])
+        self.set(f"found:{key}", entry)
+        self.found = {**entry, "key": key}
+        return key
+
+    def rows(self, buttons: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+        ready = []
+        for row in buttons:
+            line = []
+            for button in row:
+                item = {"text": button["text"]}
+                if "copy" in button:
+                    item["copy_text"] = button["copy"]
+                elif "url" in button:
+                    item["url"] = button["url"]
+                else:
+                    values = [
+                        next((f"${name}" for name in ("mods", "query") if value is self.found.get(name)), value)
+                        for value in button["args"]
+                    ]
+                    item.update(
+                        k="input" if "hint" in button else "go",
+                        p=button.get("hint", ""),
+                        m="fheta",
+                        f="screen_fheta",
+                        a={"key": self.found.get("key"), "name": button["callback"].__name__, "args": values},
+                    )
+                line.append(item)
+            ready.append(line)
+        return ready
+
+    def banner(self, text: str, data: dict[str, Any]) -> str:
+        return text
+
+    async def answer(self, callback: Any, text: str | None = None, alert: bool = False) -> None:
+        if text:
+            self.reply.update(toast=text, alert=alert)
+
+    def tight(self, text: str) -> str:
+        text = re.sub(r"\n+(.+)\n<blockquote expandable>", r"<footer>\n\1</footer><blockquote expandable>", text)
+        return re.sub(r"</blockquote>\n+", "</blockquote>", text)
+
+    async def edit(
+        self, target: Any, text: str, buttons: list[list[dict[str, Any]]], banner: str | None = None
+    ) -> None:
+        link = re.sub(r"/([a-z])([a-z]*\.(?:png|mp4))$", lambda name: f"/%{ord(name[1]):02X}{name[2]}", banner or "")
+        picture = f'<img src="{utils.escape_html(link).replace("&amp;", "&")}"/>\n' if link else ""
+        self.reply.update(text=self.tight(text), rows=self.rows(buttons), banner=picture, rich=True)
+        if self.form is not None:
+            await self.ctx.screens.show({**self.reply, "form_id": self.form, "op": "edit"})
+
+    async def install(self, callback: Any, index: int, modules: list[dict[str, Any]], query: str) -> None:
+        self.strings["cancelled"] = ""
+        await super().install(callback, index, modules, query)
+        await self.navigate(callback, index, modules, query)
+        if self.reviewed and self.reply.get("toast"):
+            self.reply["notice"] = f"<b>{utils.escape_html(self.reply['toast'])}</b>\n"
+
+    async def press(self, nav: Any) -> Any:
+        found = self.get(f"found:{nav.arg('key')}")
+        if found is None:
+            return self.strings["retry"]
+        self.found = {**found, "key": nav.arg("key")}
+        self.inside = True
+        values = [self.found[value[1:]] if value in ("$mods", "$query") else value for value in nav.arg("args")]
+        if nav.is_input:
+            values.append(nav.text)
+        await getattr(self, nav.arg("name"))(nav, *values)
+        if nav.arg("name") == "rate":
+            self.set(f"found:{nav.arg('key')}", self.found)
+        if "text" in self.reply:
+            return self.reply
+        if self.reply:
+            await nav.answer(self.reply["toast"], alert=self.reply["alert"])
+        return None
+
+    def scout(self) -> None:
+        with contextlib.suppress(OSError, RuntimeError, ValueError, TypeError, KeyError):
+            found = self.history(self.ctx.chat_id)
+            saved = self.ctx.chat_id == self.ctx.message.from_id
+            bots = {item.get("via_bot_id") for item in found["messages"] if saved or item.get("out")}
+            name = next((user.get("username") for user in found["users"] if user.get("id") in bots), None)
+            if name:
+                self.inline.bot_username = name
+                self.set("bot", name)
+
+    async def command(self, query: str) -> Any:
+        if not query:
+            shown = self.strings["noquery"].format(prefix=f"<code>{utils.escape_html(self.get_prefix())}")
+            return await self.ctx.respond(f"{self.ui.emoji('error')} <b>{shown}</code></b>")
+        if len(query) > 168:
+            return await self.ctx.respond(f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>")
+        if query == "sign" and await self.reviews():
+            return None
+        shown = f"<code>{utils.escape_html(query)}</code>"
+        searching = f"{self.ui.emoji('search')} <b>{self.strings['search'].format(query=shown)}</b>"
+        self.form = await self.ctx.screens.show({"text": searching, "rows": [], "rich": True})
+        if not self.inline.bot_username:
+            self.scout()
+        modules = await self.search(query)
+        if not modules:
+            await self.edit(None, f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=shown)}</b>", [])
+            return None
+        self.remember({"query": query, "mods": modules})
+        await self.navigate(None, 0, self.found["mods"], self.found["query"])
+        return None
+
+    async def arm(self) -> None:
+        number = self.ctx.message_id
+        found = self.history(self.ctx.chat_id, offset_id=number + 1, limit=1)["messages"]
+        sent = next((item for item in found if item.get("id") == number), {})
+        if not sent.get("via_bot_id") or sent.get("fwd_from"):
+            return
+        rows = (sent.get("reply_markup") or {}).get("rows") or []
+        line = [button.get("type", button) for row in rows for button in row["buttons"]]
+        query = next((button["copy_text"] for button in line if button.get("copy_text")), None)
+        links = [str(button.get("url") or "").partition("https://t.me/FHeta_app?startapp=")[2] for button in line]
+        if not query or not any(links) or any(button.get("data") for button in line):
+            return
+        for data in await self.search(query) or []:
+            if f"{data.get('kind', 'module')}_{data['id']}" in links:
+                self.remember({"query": query, "mods": [data]})
+                await self.navigate(None, 0, self.found["mods"], self.found["query"])
+                await self.ctx.screens.show(self.reply)
+                break
+
+    async def pictures(self, links: list[str]) -> dict[str, float]:
+        now = time.time()
+        ready = {link: stamp for link, stamp in self.get("pictures", {}).items() if now - stamp < 3600}
+        for pause in (0, 1.5):
+            missing = [link for link in dict.fromkeys(links) if link not in ready]
+            if not missing:
+                break
+            await asyncio.sleep(pause)
+            for link in missing:
+                with contextlib.suppress(OSError, RuntimeError, ValueError, TypeError, KeyError):
+                    if self.mt("messages.getWebPagePreview", message=link)["media"]["webpage"].get("photo"):
+                        ready[link] = now
+        self.set("pictures", ready)
+        return ready
+
+    async def offer(self, query: str) -> list[dict[str, Any]]:
+        art = "https://raw.githubusercontent.com/Fixyres/FModules/refs/heads/main/assets/FHeta"
+        shown = f"<code>{utils.escape_html(query)}</code>"
+        modules = await self.search(query) if 0 < len(query) <= 168 else None
+        if modules:
+            ready = await self.pictures([data["banner"] for data in modules[:50] if data.get("banner")])
+            self.set("offered", time.time())
+            return [
+                self.card_of(
+                    data.get("name") or "",
+                    self.ui.text(data.get("description"))[:250],
+                    data.get("icon") or data.get("avatar") or f"{art}/empty_pic.png",
+                    self.ui.format(data),
+                    [button for button in self.ui.buttons(0, [data], query)[0] if "callback" not in button],
+                    data["banner"] if data.get("banner") in ready else None,
+                )
+                for data in modules[:50]
+            ]
+        if not query:
+            bot = f"@{self.inline.bot_username} " if self.inline.bot_username else self.get_prefix()
+            text = self.strings["noquery"].format(prefix=f"<code>{utils.escape_html(bot)}")
+            text = f"{self.ui.emoji('error')} <b>{text}</code></b>"
+            return [self.card_of(self.strings["prompt"], self.strings["hint"], f"{art}/magnifying_glass.png", text)]
+        if len(query) > 168:
+            text = f"{self.ui.emoji('warn')} <b>{self.strings['toolong']}</b>"
+            return [self.card_of(self.strings["toolong"], self.strings["retry"], f"{art}/try_other_query.png", text)]
+        text = f"{self.ui.emoji('error')} <b>{self.strings['notfound'].format(query=shown)}</b>"
+        return [self.card_of(self.strings["retry"], self.strings["hint"], f"{art}/try_other_query.png", text)]
+
+    def card_of(
+        self,
+        title: str,
+        description: str,
+        thumb: str,
+        text: str,
+        buttons: list[dict[str, Any]] | None = None,
+        banner: str | None = None,
+    ) -> dict[str, Any]:
+        line = [
+            {"text": button["text"], "copy_text": button["copy"]} if "copy" in button else button
+            for button in buttons or []
+        ]
+        picture = f'<img src="{utils.escape_html(banner)}"/>' if banner else ""
+        page = picture + self.tight(text).replace("\n", "<br>")
+        return {
+            "type": "article",
+            "id": secrets.token_hex(8),
+            "title": title,
+            "description": description,
+            "thumbnail_url": thumb,
+            "message": text,
+            "input_message_content": {"rich_message": {"_": "inputRichMessageHTML", "html": page}},
+            **({"reply_markup": {"inline_keyboard": [line]}} if line else {}),
+        }
+
+    async def reviews(self) -> bool:
+        if not self.token or not await self.enroll() or not self.admin:
+            return False
+        found = await self.api.call("GET", "admin/sign/inbox") or []
+        for review in found:
+            waiting = f"{self.ui.emoji('search')} <b>...</b>"
+            self.form = await self.ctx.screens.show({"text": waiting, "rows": [], "rich": True})
+            await self.present(review)
+        return bool(found)
+
+    async def post(self, state: dict[str, Any], text: str, buttons: list[list[dict[str, Any]]]) -> None:
+        self.remember({"mods": state, "query": ""})
+        votes = [
+            {"text": self.strings["sign_accept"], "hint": self.strings["sign_note"], "callback": self.accept},
+            {"text": self.strings["sign_reject"], "hint": self.strings["sign_reason"], "callback": self.decline},
+        ]
+        line = [{**vote, "args": (self.found["mods"],)} for vote in votes]
+        buttons = [line, *buttons[1:]] if len(buttons) > 1 else buttons
+        await self.edit(None, text, buttons, state["review"].get("banner"))
+
+    async def accept(self, target: Any, state: dict[str, Any], reason: str) -> None:
+        await self.settle(target, state, "accept", reason)
+
+    async def decline(self, target: Any, state: dict[str, Any], reason: str) -> None:
+        await self.settle(target, state, "reject", reason)
+
+    async def settle(self, target: Any, state: dict[str, Any], verdict: str, reason: str) -> None:
+        text, done = await self.vote(state, verdict, reason.strip()[:500] or None)
+        buttons = [[self.app_button(state["review"])]]
+        if done:
+            await self.edit(target, text, buttons, state["review"].get("banner"))
+        else:
+            await self.post(state, f"{self.card(state['review'], state['sha'])}\n\n{text}", [[], *buttons])
+
+
+class FHetaEthene:
+    def __init__(self, module: Any) -> None:
+        self.module = module
+        super().__init__()
+
+    @property
+    def strings(self) -> dict[str, str]:
+        names = ["strings" if lang == "en" else f"strings_{lang}" for lang in self.module.account.languages]
+        return {**FHeta.strings, **next((getattr(FHeta, name) for name in names if hasattr(FHeta, name)), {})}
+
+    @property
+    def inline(self) -> Any:
+        return self.module.inline
+
+    @property
+    def tg_id(self) -> int:
+        return self.module.account.id
+
+    @property
+    def _client(self) -> Any:
+        return self.module.client
+
+    def make_config(self) -> Any:
+        return self.module.config
+
+    def platform(self) -> str:
+        return "ethene"
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.module.store.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        self.module.store[key] = value
+
+    def get_prefix(self) -> str:
+        return self.module.account.prefix
+
+    def alive(self) -> bool:
+        return self.module.modules.get(self.module.meta.id) is self.module
+
+    async def request_join(self, peer: str, reason: str) -> None:
+        async def ask() -> None:
+            while not self.inline.init_complete:
+                await asyncio.sleep(5)
+            self.set("joined", await self.module.ask_join(peer, reason))
+
+        if self.get("joined") is None:
+            self.module.spawn(ask())
+
+    async def persist_install(self) -> None:
+        return None
+
+    def described(self) -> list[tuple[str, dict[str, str | None]]]:
+        found = []
+        for item in self.module.modules.all():
+            if item.core or item.meta.id == self.module.meta.id:
+                continue
+            origin = str(item.record.get("url") or "")
+            pinned = re.search(r"/source\?revision=([0-9a-f]{64})$", origin)
+            sha = pinned[1] if pinned else None
+            found.append((item.meta.id, {"name": item.meta.name, "origin": origin[:2000], "sha256": sha}))
+        return found
+
+    async def remove(self, mod: str) -> None:
+        await self.module.account.loader.uninstall(mod)
+
+    async def load_source(self, source: bytes, module_id: str, sha: str) -> tuple[str, list[str]]:
+        try:
+            package = await asyncio.to_thread(importlib.import_module("ataraxia.runtime.source").read, source)
+            if package.meta.id == self.module.meta.id:
+                return "overwrite", []
+            confirm = getattr(self.module.modules.get("loader"), "_package_confirm", None)
+            await self.module.account.loader.install(
+                package,
+                f"https://api.fixyres.com/v1/modules/{module_id}/source?revision={sha}",
+                confirm=confirm(None) if confirm else None,
+            )
+        except Exception as error:
+            logging.exception("FHeta could not load %s", module_id)
+            reason = getattr(error, "reason", None)
+            if reason in ("dependencies", "system_packages", "needs", "python", "no_package"):
+                names = getattr(package.meta, reason, None) or [error.detail]
+                return "requirements", [str(name)[:100] for name in names][:50]
+            return "overwrite" if reason == "core_id" else "error", []
+        return "success", []
+
+
+def ethene() -> Any:
+    api = importlib.import_module("ataraxia.api")
+    base: Any = api.Module
+
+    class Settings(api.Config):
+        install_via_fheta = api.Option(
+            True, lambda module: module.main.strings["install_via_fheta"], api.validators.Boolean()
+        )
+        theme = api.Option(
+            "default", lambda module: module.main.strings["doctheme"], api.validators.Choice(list(FHeta.THEMES))
+        )
+
+        def __getitem__(self, name: str) -> Any:
+            return getattr(self, name)
+
+    class Ethene(base):
+        config: Settings
+        strings = {
+            lang: {
+                "_cls_doc": FHeta.__doc__ if lang == "en" else getattr(FHeta, f"strings_{lang}")["_cls_doc"],
+                "_cmd_doc_fheta": FHeta.fhetacmd.docs.get(f"{lang}_doc", FHeta.fhetacmd.__doc__),
+                "_ihandle_doc_fheta": FHeta.fheta.docs.get(f"{lang}_doc", FHeta.fheta.__doc__),
+            }
+            for lang in ("en", "ru", "ua", "kz", "uz", "fr", "de", "jp")
+        }
+
+        def __init__(self) -> None:
+            self.main = type("FHeta", (FHetaEthene, FHeta), {})(self)
+
+        async def on_install(self) -> None:
+            if not self.store.get("userbot"):
+                await self.main.on_dlmod(self.client, None)
+
+        async def on_load(self) -> None:
+            await self.main.client_ready(self.client, None)
+
+        async def on_unload(self) -> None:
+            await self.main.on_unload()
+
+        @api.command("fheta")
+        async def find(self, message: Any, args: str) -> None:
+            await self.main.fhetacmd(message)
+
+        @api.inline_query("fheta")
+        async def find_inline(self, query: Any) -> Any:
+            return await self.main.fheta(query)
+
+    return Ethene
+
+
+async def rise_fheta(ctx: Any) -> None:
+    for key in ("awake", "asked", "checked", "synced"):
+        ctx.state.delete(key)
+
+
+async def task_inbox(ctx: Any) -> None:
+    await type("Hotaru", (FHetaHotaru, FHeta), {})(ctx).turn()
+
+
+async def command_fheta(ctx: Any, invocation: Any) -> None:
+    await type("Hotaru", (FHetaHotaru, FHeta), {})(ctx).command(invocation.raw_args.strip())
+
+
+async def screen_fheta(ctx: Any, nav: Any) -> Any:
+    return await type("Hotaru", (FHetaHotaru, FHeta), {})(ctx).press(nav)
+
+
+async def watcher_sent(ctx: Any, event: Any) -> None:
+    mine = ctx.message.out or ctx.chat_id == ctx.message.from_id
+    if mine and time.time() - (ctx.state.get("offered") or 0) < 600:
+        await type("Hotaru", (FHetaHotaru, FHeta), {})(ctx).arm()
+
+
+async def inline_fheta(query: Any, args: Any) -> list[dict[str, Any]]:
+    return await type("Hotaru", (FHetaHotaru, FHeta), {})().offer(query.query.strip().partition(" ")[2].strip())

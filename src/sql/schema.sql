@@ -19,7 +19,7 @@ create table if not exists modules (
     banner_height integer,
     banner_checked_at timestamptz,
     tags text,
-    platform text not null check (platform in ('heroku', 'ataraxia', 'hikka')),
+    platform text not null check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru')),
     official boolean not null default false,
     revision text not null,
     hint text,
@@ -32,7 +32,7 @@ create table if not exists modules (
 );
 create index if not exists modules_active on modules (platform) where not removed;
 alter table modules drop constraint if exists modules_platform_check;
-alter table modules add constraint modules_platform_check check (platform in ('heroku', 'ataraxia', 'hikka'));
+alter table modules add constraint modules_platform_check check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru'));
 alter table modules add column if not exists banner_width integer;
 alter table modules add column if not exists banner_height integer;
 alter table modules add column if not exists banner_checked_at timestamptz;
@@ -41,9 +41,11 @@ create table if not exists revisions (
     module_id text not null references modules (id) on delete cascade,
     sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
     source text not null,
+    package bytea,
     created_at timestamptz not null,
     primary key (module_id, sha256)
 );
+alter table revisions add column if not exists package bytea;
 create index if not exists revisions_history on revisions (module_id, created_at desc);
 
 create table if not exists embeddings (
@@ -65,7 +67,7 @@ create table if not exists users (
     username text,
     photo text,
     connected_at timestamptz,
-    platform text check (platform in ('heroku', 'ataraxia', 'hikka')),
+    platform text check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru')),
     userbot_prefix text,
     userbot_bot text,
     photo_id text,
@@ -77,9 +79,9 @@ alter table users add column if not exists name text;
 alter table users add column if not exists username text;
 alter table users add column if not exists photo text;
 alter table users add column if not exists connected_at timestamptz;
-alter table users add column if not exists platform text check (platform in ('heroku', 'ataraxia', 'hikka'));
+alter table users add column if not exists platform text check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru'));
 alter table users drop constraint if exists users_platform_check;
-alter table users add constraint users_platform_check check (platform in ('heroku', 'ataraxia', 'hikka'));
+alter table users add constraint users_platform_check check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru'));
 alter table users add column if not exists userbot_prefix text;
 alter table users drop column if exists accepts_installs;
 alter table users add column if not exists userbot_bot text;
@@ -360,11 +362,14 @@ alter table installs add column if not exists userbot text;
 create table if not exists userbots (
     uid bytea not null references users (uid) on delete cascade,
     id text not null,
-    platform text not null check (platform in ('heroku', 'ataraxia', 'hikka')),
+    platform text not null check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru')),
     accepts_installs boolean not null,
     connected_at timestamptz not null default now(),
     primary key (uid, id)
 );
+alter table userbots drop constraint if exists userbots_platform_check;
+alter table userbots add constraint userbots_platform_check
+    check (platform in ('heroku', 'ataraxia', 'ethene', 'hikka', 'mcub', 'hotaru'));
 
 create table if not exists user_modules (
     uid bytea not null references users (uid) on delete cascade,

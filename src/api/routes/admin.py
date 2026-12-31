@@ -1,5 +1,6 @@
 import base64
 import time
+from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
 from cryptography.exceptions import InvalidTag
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from src.admin import AdminError
 from src.api.deps import AdminApp, AdminUser, ServicesDep
 from src.api.routes.modules import _disposition
+from src.catalog.package import is_listing
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -98,9 +100,9 @@ async def download_diff(
     if not diff["available"] or not diff["text"]:
         raise HTTPException(404, "no_diff")
     filename = (
-        diff["name"]
+        diff["name"] + (".txt" if is_listing(diff["text"]) else "")
         if "revision" in diff
-        else f"{diff['name'].removesuffix('.py')}-{diff['from_revision'][:10]}-{diff['to_revision'][:10]}.diff"
+        else f"{PurePosixPath(diff['name']).stem}-{diff['from_revision'][:10]}-{diff['to_revision'][:10]}.diff"
     )
     return PlainTextResponse(
         diff["text"],
@@ -116,12 +118,12 @@ async def download_diff(
 @router.get("/reviews/{review_id}/source", response_class=PlainTextResponse)
 async def review_source(svc: ServicesDep, user: AdminUser, review_id: ReviewId) -> PlainTextResponse:
     try:
-        item, source = await svc.admin.candidate(review_id)
+        item, artifact = await svc.admin.candidate(review_id)
     except AdminError as exc:
         raise _fail(exc) from None
     return PlainTextResponse(
-        source,
-        media_type="text/plain; charset=utf-8",
+        artifact.content,
+        media_type="application/octet-stream" if artifact.package else "text/plain; charset=utf-8",
         headers={
             "Cache-Control": "no-store",
             "Content-Disposition": _disposition(False, item["path"].rsplit("/", 1)[-1]),

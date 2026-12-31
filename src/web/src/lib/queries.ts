@@ -4,11 +4,12 @@ import { api } from "@/lib/api";
 import { setBan } from "@/lib/banned";
 import { preload } from "@/lib/images";
 import { crawl } from "@/lib/crawl";
+import { platformNames } from "@/lib/platforms";
 import { nav } from "@/nav/store";
-import type { Collection, CommentTarget, Me, ModuleCard, Period, Platform, Sort } from "@/lib/types";
+import type { Collection, CommentTarget, Me, ModuleCard, Period, Sort } from "@/lib/types";
 
-const remembered = localStorage.getItem("fheta.platform");
-const cachedPlatform: Platform | null = remembered === "heroku" || remembered === "ataraxia" || remembered === "hikka" ? remembered : null;
+const remembered = localStorage.getItem("fheta.platform")?.split(",") ?? [];
+const cachedPlatforms = remembered.length && remembered.every((item) => item in platformNames) ? remembered.join(",") : null;
 
 export const useMe = <T = Me>(select?: (me: Me) => T) =>
   useQuery({
@@ -17,30 +18,30 @@ export const useMe = <T = Me>(select?: (me: Me) => T) =>
       const me = await api.me();
       setBan(null);
       setLang(me.lang);
-      if (me.platform) localStorage.setItem("fheta.platform", me.platform);
+      localStorage.setItem("fheta.platform", me.platforms.join(","));
       return me;
     },
     staleTime: 5 * 60_000,
     select,
   });
 
-export function usePlatform(): Platform | null {
+export function usePlatforms() {
   const me = useMe();
-  if (me.data) return me.data.platform ?? "heroku";
-  return cachedPlatform ?? (me.isError ? "heroku" : null);
+  if (me.data) return me.data.platforms.join(",");
+  return cachedPlatforms ?? (me.isError ? "heroku" : null);
 }
 
-export const feedOptions = (sort: Sort, platform: Platform | null) =>
+export const feedOptions = (sort: Sort, platforms: string | null) =>
   infiniteQueryOptions({
-    queryKey: ["feed", sort, platform],
+    queryKey: ["feed", sort, platforms],
     queryFn: async ({ pageParam }) => {
-      const items = await api.feed({ sort, userbot: platform ?? "heroku", limit: 20, offset: pageParam });
+      const items = await api.feed({ sort, platforms: platforms ?? "heroku", limit: 20, offset: pageParam });
       await preload(items.slice(0, pageParam === 0 ? 8 : 20).map((item) => item.icon), pageParam === 0 ? 400 : 250);
       return items;
     },
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length < 20 ? undefined : pages.length * 20),
-    enabled: platform !== null,
+    enabled: platforms !== null,
   });
 
 export const popularCollectionsOptions = () =>

@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "psycopg-pool>=3.2",
     "uvicorn[standard]>=0.32",
+    "zstandard>=0.23",
 ]
 
 [project.scripts]
@@ -39,5 +40,6 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/bot/texts.py" = ["E501"]
-"FHeta.py" = ["E501"]
+"FHeta.py" = ["E402", "E501"]
 "src/security.py" = ["S105"]
+"src/slim.py" = ["S603", "S607"]

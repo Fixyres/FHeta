@@ -15,7 +15,8 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from src.api.render import diff_view, highlighted
-from src.catalog.models import clean_source, module_id, source_sha
+from src.catalog.models import module_id
+from src.catalog.package import Artifact, read_artifact, restore
 from src.catalog.parser import parse_module
 from src.catalog.service import Catalog, InvalidModule
 from src.config import Settings
@@ -229,10 +230,10 @@ class Admin:
             )
             return True
 
-    def _source(self, item: dict[str, Any]) -> str | None:
+    def _artifact(self, item: dict[str, Any]) -> Artifact | None:
         if item["source"] is None:
             return None
-        return self.vault.open(item["source"], f"mod:{item['repo']}/{item['path']}:{item['sha256']}")
+        return restore(self.vault.open(item["source"], f"mod:{item['repo']}/{item['path']}:{item['sha256']}"))
 
     async def link(self, item: dict[str, Any]) -> str:
         if item.get("url"):
@@ -347,12 +348,12 @@ class Admin:
         review = await self._review(item, votes.get(review_id, []), me)
         return (await self.bindings.attach([review], include_handles=True))[0]
 
-    async def candidate(self, review_id: int) -> tuple[dict[str, Any], str]:
+    async def candidate(self, review_id: int) -> tuple[dict[str, Any], Artifact]:
         item = await self.item(review_id)
-        source = self._source(item)
-        if source is None:
+        artifact = self._artifact(item)
+        if artifact is None:
             raise AdminError("no_source", 404)
-        return item, source
+        return item, artifact
 
     async def diff(self, review_id: int, *, full: bool = False) -> dict[str, Any]:
         item = await self.item(review_id)
@@ -367,11 +368,12 @@ class Admin:
             target = None
         elif item["status"] in ("pending", "deciding"):
             current = await self.catalog.source(mid)
-            target = {"sha256": item["sha256"], "source": self._source(item)}
+            artifact = self._artifact(item)
+            target = {"sha256": item["sha256"], "source": artifact.source} if artifact else None
         else:
             target = await self.catalog.source(mid, item["sha256"]) if item["status"] == "accepted" else None
             current = await self.catalog.previous_revision(mid, item["sha256"]) if target else None
-        if item["kind"] != "remove" and (target is None or target["source"] is None):
+        if item["kind"] != "remove" and target is None:
             return {"available": False, "name": name}
         if current and target:
             return {
@@ -427,7 +429,8 @@ class Admin:
 
     async def _card(self, item: dict[str, Any], votes: list[dict[str, Any]], me: int) -> dict[str, Any]:
         review = await self._review(item, votes, me)
-        parsed = parse_module(bytes(item["source"]).decode(errors="replace")) if item["source"] else None
+        artifact = self._artifact(item)
+        parsed = parse_module(artifact.source, item["path"]) if artifact else None
         current = await self.catalog.get(review["module_id"], include_removed=True)
         bind = await self.db.fetchrow(
             "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", item["repo"]
@@ -435,6 +438,7 @@ class Admin:
         return review | {
             "version": parsed.version if parsed else None,
             "previous": current["version"] if current and not current["removed"] else None,
+            "platform": parsed.platform if parsed else (current or {}).get("platform"),
             "description": parsed.description if parsed else {},
             "banner": (parsed.banner if parsed else None) or (current or {}).get("banner"),
             "developer": person(await self.users.by_uid(bind["uid"])) if bind else None,
@@ -527,10 +531,11 @@ class Admin:
         if not item:
             return
         status = "rejected"
-        if accepts >= self.needed():
+        artifact = self._artifact(item)
+        if accepts >= self.needed() and artifact:
             try:
                 await self.catalog.apply_revision(
-                    item["repo"], item["path"], self._source(item), official=item["official"], expected=item["sha256"]
+                    item["repo"], item["path"], artifact.content, official=item["official"], expected=item["sha256"]
                 )
                 status = "accepted"
             except InvalidModule:
@@ -602,11 +607,11 @@ class Admin:
             response = await client.get(f"{self.settings.github_raw_url}/{repo}/{branch}/{quote(path)}")
         if response.status_code != 200 or len(response.content) > self.settings.module_max_bytes:
             raise AdminError("not_found", 404)
-        source = clean_source(response.text)
-        parsed = parse_module(source)
-        if parsed is None:
+        artifact = read_artifact(response.content)
+        parsed = parse_module(artifact.source, path) if artifact else None
+        if artifact is None or parsed is None:
             raise AdminError("not_a_module", 422)
-        sha = source_sha(source)
+        sha = artifact.sha256
         mid = module_id(repo, path)
         current = await self.catalog.get(mid)
         if current and current["revision"] == sha:
@@ -619,7 +624,7 @@ class Admin:
             repo,
             path,
             sha,
-            self.vault.seal(source, f"mod:{repo}/{path}:{sha}"),
+            self.vault.seal(artifact.stored(), f"mod:{repo}/{path}:{sha}"),
             official,
             f"{self.settings.github_url}/{repo}/blob/{quote(branch)}/{quote(path)}",
             parsed.name,

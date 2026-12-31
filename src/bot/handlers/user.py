@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from src import installs
 from src.bot.context import Context
 from src.bot.texts import banned_text, pick_lang, t
-from src.catalog.models import platforms
+from src.catalog.models import platform_name, platforms
 from src.users.service import Banned
 
 router = Router(name="user")
@@ -93,7 +93,7 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
     if (user and user["banned"]) or not module:
         await query.answer()
         return
-    key, deps = _silent(user), ""
+    key, deps, platform = _silent(user), "", ""
     bots = await installs.userbots(ctx.db, user["uid"]) if user else []
     current = installs.modern(bots)
     accepting = installs.fits(module, [bot for bot in current if bot["accepts_installs"]])
@@ -101,7 +101,12 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
         if not current:
             key = "outdated"
         elif not installs.fits(module, current):
-            key = "ataraxia" if module["platform"] == "ataraxia" else "heroku"
+            only = module["platform"] in ("ataraxia", "ethene", "mcub", "hotaru")
+            key = "platform_only" if only else "platform_unfit"
+            platform = ", ".join(
+                platform_name(kind)
+                for kind in ([module["platform"]] if only else sorted({bot["platform"] for bot in current}))
+            )
         elif not accepting:
             key = "disabled"
         else:
@@ -110,7 +115,7 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
             if done:
                 key, _, deps = done["detail"].partition(":")
                 key = "requirements_deps" if deps else key
-    await query.answer(t(key, lang).replace("{deps}", deps), show_alert=True)
+    await query.answer(t(key, lang).replace("{deps}", deps).replace("{platform}", platform), show_alert=True)
 
 
 @router.callback_query(F.data.startswith("cinstall:"))
@@ -136,7 +141,7 @@ async def install_collection(query: CallbackQuery, ctx: Context) -> None:
         "join modules m on m.id = i.module_id where c.id = %s and c.public and not m.removed "
         "and m.platform = any(%s) order by i.position",
         query.data.split(":", 1)[1],
-        sorted({kind for bot in accepting for kind in platforms(bot["platform"])}),
+        platforms(*(bot["platform"] for bot in accepting)),
     )
     if not modules:
         await query.answer()

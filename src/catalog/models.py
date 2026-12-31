@@ -5,18 +5,30 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Platform = Literal["heroku", "ataraxia", "hikka"]
+Platform = Literal["heroku", "ataraxia", "ethene", "hikka", "mcub", "hotaru"]
 
 
-def platforms(userbot: str | None) -> list[str]:
-    return {"hikka": ["hikka"], "ataraxia": ["heroku", "ataraxia", "hikka"]}.get(
-        userbot or "heroku", ["heroku", "hikka"]
-    )
+def platforms(*userbots: str | None) -> list[str]:
+    accepted = {
+        "heroku": ["heroku", "hikka"],
+        "hikka": ["hikka"],
+        "ataraxia": ["ataraxia", "heroku", "hikka"],
+        "ethene": ["ethene"],
+        "mcub": ["mcub", "heroku", "hikka"],
+        "hotaru": ["hotaru"],
+    }
+    return sorted({kind for userbot in userbots or ("heroku",) for kind in accepted[userbot or "heroku"]})
+
+
+def platform_name(platform: str) -> str:
+    names = {"mcub": "MCUB", "ataraxia": "Ataraxia Rise", "ethene": "Ataraxia Ethene"}
+    return names.get(platform) or platform.capitalize()
 
 
 class Command(BaseModel):
     name: str
     inline: bool = False
+    kind: Literal["guest", "bot"] | None = None
     description: dict[str, str] = Field(default_factory=dict)
 
 
@@ -55,6 +67,15 @@ class Module(ParsedModule):
 def module_id(repo: str, path: str) -> str:
     digest = hashlib.sha256(f"{repo}/{path}".lower().encode()).digest()
     return base64.b32encode(digest).decode()[:12].lower()
+
+
+def media_url(value: str | None) -> str | None:
+    url = (value or "").strip()
+    if len(url) >= 2 and url[0] == url[-1] and url[0] in "\"'":
+        url = url[1:-1].strip()
+    if url.startswith(("https://t.me", "http://t.me")):
+        return None
+    return url if url.startswith(("http://", "https://")) else None
 
 
 def clean_source(source: str) -> str:

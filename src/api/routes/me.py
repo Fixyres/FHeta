@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from src import installs
 from src.admin import AdminError
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
-from src.api.routes.modules import ModuleId, _module
+from src.api.routes.modules import ModuleId, Userbots, _module
 from src.api.schemas import DeveloperDashboard, DeveloperProfile, ModuleCard, card
 from src.api.services import Services
 from src.catalog.models import Platform, platforms
@@ -55,6 +55,7 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
         "photo": user["photo"],
         "lang": user["lang"],
         "platform": user["platform"],
+        "platforms": sorted({bot["platform"] for bot in bots}) or [user["platform"] or "heroku"],
         "connected": bool(bots),
         "legacy": bool(bots) and not installs.modern(bots),
         "installs": not bots or any(bot["accepts_installs"] for bot in bots),
@@ -171,11 +172,7 @@ async def install(svc: ServicesDep, user: CurrentUser, body: InstallRequest, use
     if not allowed:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "installs are disabled"
-            if installs.fits(modules[0], bots)
-            else "module needs ataraxia"
-            if modules[0]["platform"] == "ataraxia"
-            else "module needs heroku",
+            "installs are disabled" if installs.fits(modules[0], bots) else f"module needs {modules[0]['platform']}",
         )
     return {
         "ids": await installs.queue(svc.db, user["uid"], allowed, "app", accepting, collection=body.collection_id),
@@ -315,7 +312,7 @@ Sort = Literal["popular", "new", "updated"]
 async def feed(
     svc: ServicesDep,
     sort: Sort = "popular",
-    userbot: Platform = "heroku",
+    userbot: Userbots = ("heroku",),
     official_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
@@ -329,7 +326,7 @@ async def feed(
             "updated": "select * from modules where not removed and platform = any(%s) and (official or not %s) "
             "order by updated_at desc limit %s offset %s",
         }[sort],
-        platforms(userbot),
+        platforms(*userbot),
         official_only,
         limit,
         offset,

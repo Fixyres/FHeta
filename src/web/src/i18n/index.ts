@@ -40,7 +40,7 @@ function locale(lang: Lang) {
     list: (items: string[]) => joined.format(items),
     text: (value: Localized | null | undefined) => {
       if (!value) return "";
-      return value[lang] || value.default || value.en || value.ru || Object.values(value).find(Boolean) || "";
+      return value[lang] || value[({ uk: "ua", ja: "jp", kk: "kz" } as Record<string, string>)[lang] ?? lang] || value.default || value.en || value.ru || Object.values(value).find(Boolean) || "";
     },
     ago: (iso: string) => {
       const date = new Date(iso);

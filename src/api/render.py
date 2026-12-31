@@ -2,8 +2,10 @@ import difflib
 from functools import lru_cache
 from html import escape
 
-from pygments.lexers import PythonLexer
+from pygments.lexers import JsonLexer, PythonLexer, TOMLLexer, YamlLexer
 from pygments.token import STANDARD_TYPES, _TokenType
+
+from src.catalog.package import is_listing, sections
 
 
 def _lines(source: str) -> list[str]:
@@ -25,6 +27,24 @@ def _calls(tokens: list[tuple[str, str]], index: int) -> bool:
 
 
 def _tokens(text: str) -> list[tuple[str, str]]:
+    if not is_listing(text):
+        return _python(text)
+    tokens: list[tuple[str, str]] = []
+    for head, path, body in sections(text):
+        tokens.append(("c1", f"{head}\n"))
+        if not body:
+            continue
+        if path.endswith(".py") or path.startswith(("src/", "migrations/")):
+            tokens += _python(body)
+        else:
+            lexers = {"json": JsonLexer, "lock": JsonLexer, "toml": TOMLLexer, "yml": YamlLexer, "yaml": YamlLexer}
+            lexer = lexers.get(path.rsplit(".", 1)[-1])
+            found = lexer(stripnl=False, ensurenl=False).get_tokens(body) if lexer else []
+            tokens += [(_css(ttype), value) for ttype, value in found] or [("", body)]
+    return tokens
+
+
+def _python(text: str) -> list[tuple[str, str]]:
     tokens = [
         (_css(ttype), value)
         for ttype, value in PythonLexer(stripnl=False, stripall=False, ensurenl=False).get_tokens(text)
@@ -98,7 +118,7 @@ def token_css() -> str:
         "keyword": ("k", "kd", "kn", "kr", "kt", "ow", "o", "sa"),
         "constant": (
             "kc", "kp", "m", "mb", "mf", "mh", "mi", "mo", "il", "no",
-            "se", "sh", "sr", "dl", "py", "nv", "vc", "vg", "vi", "vm",
+            "se", "sh", "sr", "dl", "py", "nv", "nt", "vc", "vg", "vi", "vm",
         ),
         "string": ("s", "s1", "s2", "sb", "sc", "sd", "si", "sx", "ss", "l", "ld"),
         "comment": ("c", "c1", "ch", "cm", "cp", "cpf", "cs"),

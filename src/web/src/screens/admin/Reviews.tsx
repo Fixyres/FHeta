@@ -21,7 +21,7 @@ export function useKind() {
   return (kind: AdminReview["kind"]) => ({ new: s.admin.kindNew, update: s.admin.kindUpdate, remove: s.admin.kindRemove })[kind];
 }
 
-export const reviewName = (review: Pick<AdminReview, "name" | "path">) => review.name ?? review.path.split("/").pop()!.replace(/\.py$/, "");
+export const reviewName = (review: Pick<AdminReview, "name" | "path">) => review.name ?? review.path.split("/").pop()!.replace(/\.(py|hmod|atx)$/, "");
 
 const Row = memo(function Row({ review }: { review: AdminReview }) {
   const { s, ago } = useI18n();

@@ -78,9 +78,9 @@ async def claim(
         if userbot:
             await conn.execute("delete from userbots where uid = %s and id = ''", (uid,))
         await conn.execute(
-            "update users set connected_at = now(), platform = (select case when bool_or(platform = 'ataraxia') "
-            "then 'ataraxia' when bool_or(platform = 'heroku') then 'heroku' else 'hikka' end from userbots "
-            "where uid = %s and connected_at > now() - make_interval(secs => %s)) where uid = %s",
+            "update users set connected_at = now(), platform = (select platform from userbots "
+            "where uid = %s and connected_at > now() - make_interval(secs => %s) order by array_position("
+            "array['ataraxia', 'mcub', 'heroku', 'hikka', 'ethene', 'hotaru'], platform) limit 1) where uid = %s",
             (uid, get_settings().install_connected_window, uid),
         )
         if not accept:
@@ -201,6 +201,8 @@ async def remember(db: Database, uid: bytes, userbot: str, versions: dict[str, s
 
 
 async def sync(db: Database, uid: bytes, userbot: str, loaded: list[dict[str, Any]]) -> list[str]:
+    platform = await db.fetchval("select platform from userbots where uid = %s and id = %s", uid, userbot)
+    kinds = platforms(platform) if platform else platforms("ataraxia", "ethene", "mcub", "hotaru")
     shas = [m["sha256"] for m in loaded if m.get("sha256")]
     direct: list[str] = []
     pinned: list[str] = []
@@ -226,13 +228,15 @@ async def sync(db: Database, uid: bytes, userbot: str, loaded: list[dict[str, An
         "revision = any(%s) or id = any(%s) "
         "or exists (select 1 from unnest(%s::text[], %s::text[]) o (repo, rest) "
         "where lower(modules.repo) = o.repo and (o.rest = modules.path or o.rest like '%%/' || modules.path)) "
-        "or lower(name) in (select n from unnest(%s::text[]) n "
-        "where (select count(*) from modules x where not x.removed and lower(x.name) = n) = 1))",
+        "or platform = any(%s) and lower(name) in (select n from unnest(%s::text[]) n where ("
+        "select count(*) from modules x where not x.removed and x.platform = any(%s) and lower(x.name) = n) = 1))",
         shas,
         direct,
         repos,
         rests,
+        kinds,
         names,
+        kinds,
     )
     ids = [row["id"] for row in rows]
     known = await db.fetch(

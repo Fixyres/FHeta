@@ -1,6 +1,6 @@
 import type { Lang } from "@/i18n/define";
 
-export type Platform = "heroku" | "ataraxia" | "hikka";
+export type Platform = "heroku" | "ataraxia" | "ethene" | "hikka" | "mcub" | "hotaru";
 export type Vote = "like" | "dislike";
 export type Sort = "popular" | "new" | "updated";
 
@@ -14,7 +14,7 @@ export type Me = {
   username: string | null;
   photo: string | null;
   lang: "ua" | "ru" | "en" | "de" | "fr" | "jp" | "uz" | "kz" | null;
-  platform: Platform | null;
+  platforms: Platform[];
   connected: boolean;
   legacy?: boolean;
   installs: boolean;
@@ -27,7 +27,7 @@ export type Me = {
   revisions: Record<string, string>;
 };
 
-type Command = { name: string; inline: boolean; description: Localized };
+type Command = { name: string; inline: boolean; kind?: "guest" | "bot" | null; description: Localized };
 
 type Coauthor = { username: string; kind: "user" | "channel"; name: string | null; photo: string | null; repo: string | null };
 

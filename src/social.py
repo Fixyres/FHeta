@@ -314,7 +314,7 @@ class Social:
             "updated_at": row["updated_at"],
         }
 
-    async def find_collections(self, text: str, uid: bytes | None, userbot: str) -> list[dict[str, Any]]:
+    async def find_collections(self, text: str, uid: bytes | None, userbots: tuple[str, ...]) -> list[dict[str, Any]]:
         pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = await self.db.fetch(
             "select *, (select value from collection_votes l where l.collection_id = v.id and l.uid = %s) my_vote "
@@ -332,7 +332,7 @@ class Social:
             "join modules m on m.id = i.module_id where i.collection_id = any(%s) and not m.removed "
             "and m.platform = any(%s) order by i.position",
             list(items),
-            platforms(userbot),
+            platforms(*userbots),
         ):
             items[item.pop("collection_id")].append(item)
         return [self._collection(r | {"has": False}, uid) | {"modules": items[r["id"]]} for r in rows if items[r["id"]]]

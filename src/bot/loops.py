@@ -57,7 +57,7 @@ async def _announce(ctx: Context, bot: Bot, event: dict[str, Any]) -> None:
     if diff:
         previous = await ctx.catalog.source(module["id"], event["previous"])
         diff = previous is not None
-        parsed = parse_module(previous["source"]) if previous else None
+        parsed = parse_module(previous["source"], module["path"]) if previous else None
         previous_version = parsed.version if parsed else None
     sent = await bot.send_message(
         ctx.settings.updates_channel,

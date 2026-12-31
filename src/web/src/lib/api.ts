@@ -24,7 +24,6 @@ import type {
   ModuleCard,
   ModuleDetail,
   Period,
-  Platform,
   Rating,
   ReviewDiff,
   Revision,
@@ -50,7 +49,7 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | boolean | null | undefined>;
+type Query = Record<string, string | number | boolean | string[] | null | undefined>;
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; query?: Query };
 type CollectionBody = Pick<Collection, "name" | "description" | "descriptions" | "public" | "avatar"> & { modules: string[] };
 
@@ -102,7 +101,7 @@ async function request<T>(path: string, { method = "GET", body, query }: Options
     init.body = JSON.stringify(body);
   }
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query ?? {})) if (value !== null && value !== undefined) params.set(key, String(value));
+  for (const [key, value] of Object.entries(query ?? {})) for (const item of [value ?? []].flat()) params.append(key, String(item));
   const url = `${import.meta.env.VITE_API_BASE}${path}${params.size ? `?${params}` : ""}`;
   const reply = (method === "GET" && ((await takeEarly(url)) || (await offload(url, headers)))) || (await exchange(url, init, Number(method === "GET" ? import.meta.env.VITE_READ_TIMEOUT : import.meta.env.VITE_WRITE_TIMEOUT)));
   if (!reply.status) throw new Error("network");
@@ -125,8 +124,10 @@ const vote = (path: string, value: Vote | null) =>
 
 export const api = {
   me: () => request<Me>("/me"),
-  feed: (query: { sort: Sort; userbot: Platform; limit: number; offset: number }) => request<ModuleCard[]>("/modules", { query }),
-  search: (query: { query: string; userbot: Platform; preview: boolean }) => request<SearchResult>("/search", { query }),
+  feed: ({ platforms, ...query }: { sort: Sort; platforms: string; limit: number; offset: number }) =>
+    request<ModuleCard[]>("/modules", { query: { ...query, userbot: platforms.split(",") } }),
+  search: ({ platforms, ...query }: { query: string; platforms: string; preview: boolean }) =>
+    request<SearchResult>("/search", { query: { ...query, userbot: platforms.split(",") } }),
   module: (id: string) => request<ModuleDetail>(`/modules/${id}`),
   view: (id: string) => request<null>(`/modules/${id}/views`, { method: "POST" }),
   rating: (id: string) => request<Rating>(`/modules/${id}/rating`),

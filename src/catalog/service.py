@@ -4,7 +4,8 @@ from typing import Any, Literal
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from src.catalog.models import clean_source, module_id, source_sha
+from src.catalog.models import module_id
+from src.catalog.package import read_artifact, read_text
 from src.catalog.parser import parse_module
 from src.db import Database
 
@@ -52,7 +53,7 @@ class Catalog:
         self,
         repo: str,
         path: str,
-        source: str,
+        content: str | bytes,
         *,
         official: bool,
         hint: str | None = None,
@@ -60,13 +61,13 @@ class Catalog:
         announce: bool = True,
         expected: str | None = None,
     ) -> dict[str, Any]:
-        source = clean_source(source)
-        parsed = parse_module(source)
-        if parsed is None:
+        artifact = read_text(content) if isinstance(content, str) else read_artifact(content)
+        parsed = parse_module(artifact.source, path) if artifact else None
+        if artifact is None or parsed is None:
             raise InvalidModule(f"{repo}/{path} is not a userbot module")
         now = at or datetime.now(UTC)
         mid = module_id(repo, path)
-        sha = source_sha(source)
+        sha = artifact.sha256
         if expected is not None and sha != expected:
             raise InvalidModule(f"{repo}/{path} does not match the signed revision")
         fields = parsed.model_dump()
@@ -115,9 +116,9 @@ class Catalog:
             )
             module = await cursor.fetchone()
             await conn.execute(
-                "insert into revisions (module_id, sha256, source, created_at) values (%s, %s, %s, %s) "
-                "on conflict do nothing",
-                (mid, sha, source, now),
+                "insert into revisions (module_id, sha256, source, package, created_at) "
+                "values (%s, %s, %s, %s, %s) on conflict do nothing",
+                (mid, sha, artifact.source, artifact.package, now),
             )
             if previous is None or previous["removed"]:
                 kind: EventKind = "added"

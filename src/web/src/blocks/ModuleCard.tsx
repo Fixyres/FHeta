@@ -6,6 +6,7 @@ import { authors } from "@/lib/authors";
 import { intent } from "@/lib/intent";
 import { usePrerender } from "@/nav/prerender";
 import { nav } from "@/nav/store";
+import { exclusive, platformNames } from "@/lib/platforms";
 import { open, prepare, warmModule, useMe } from "@/lib/queries";
 import type { ModuleCard as Module } from "@/lib/types";
 import { Avatar, ModuleIcon } from "@/ui/Img";
@@ -79,7 +80,7 @@ export const ModuleCard = memo(function ModuleCard({ module, extra }: { module: 
             <ThumbsDown size={14} strokeWidth={1.75} aria-hidden />
             {num(module.dislikes)}
           </span>
-          {module.platform === "ataraxia" && <span>Ataraxia</span>}
+          {exclusive(module.platform) && <span>{platformNames[module.platform]}</span>}
         </div>
       </div>
     </Pressable>

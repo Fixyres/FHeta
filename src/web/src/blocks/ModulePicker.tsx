@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { preload } from "@/lib/images";
 import { duration, tween } from "@/lib/motion";
-import { usePlatform } from "@/lib/queries";
+import { usePlatforms } from "@/lib/queries";
 import { haptic } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
 import { useModuleSearch } from "@/lib/useModuleSearch";
@@ -88,17 +88,17 @@ function Chips({ selected, onToggle }: Props) {
 
 export const ModulePicker = memo(function ModulePicker({ selected, onToggle }: Props) {
   const { s } = useI18n();
-  const platform = usePlatform() ?? "heroku";
-  const { field, found: result, busy, failed, search } = useModuleSearch(platform);
+  const platforms = usePlatforms() ?? "heroku";
+  const { field, found: result, busy, failed, search } = useModuleSearch(platforms);
   const found = result?.results;
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [result?.query]);
   const popular = useQuery({
-    queryKey: ["picker", platform],
+    queryKey: ["picker", platforms],
     queryFn: async () => {
-      const items = await api.feed({ sort: "popular", userbot: platform, limit: 50, offset: 0 });
+      const items = await api.feed({ sort: "popular", platforms, limit: 50, offset: 0 });
       void preload(items.slice(0, 12).map((item) => item.icon));
       return items;
     },

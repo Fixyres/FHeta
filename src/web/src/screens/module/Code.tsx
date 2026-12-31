@@ -190,7 +190,7 @@ const sourceOptions = (id: string, revision?: string) =>
     staleTime: revision ? 10 * 60_000 : 0,
   });
 
-type File = Pick<ModuleCard, "id" | "name" | "install_url"> & Partial<Pick<ModuleDetail, "path">>;
+type File = Pick<ModuleCard, "id" | "name" | "platform" | "install_url"> & Partial<Pick<ModuleDetail, "path">>;
 
 const Source = memo(function Source({ module, revision: wanted }: { module: File; revision?: string }) {
   const { s, ago } = useI18n();
@@ -198,7 +198,7 @@ const Source = memo(function Source({ module, revision: wanted }: { module: File
   if (source.isPending) return <Pending />;
   if (source.isError) return <Failure error={source.error} onRetry={() => source.refetch()} />;
   const { revision, lines } = source.data;
-  const name = module.path?.split("/").pop() || `${module.name}.py`;
+  const name = module.path?.split("/").pop() || `${module.name}.${module.platform === "hotaru" ? "hmod" : module.platform === "ethene" ? "atx" : "py"}`;
   const text = () => `${plain(lines.join("\n"))}\n`;
   const download = () => {
     const url = new URL(module.install_url, location.href);
