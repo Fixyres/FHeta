@@ -1,6 +1,6 @@
 import asyncio
 import contextlib
-from typing import Any
+from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, F, Router
@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from src import installs
 from src.bot.context import Context
 from src.bot.texts import banned_text, pick_lang, t
-from src.catalog.models import platform_name, platforms
+from src.catalog.models import Platform, platform_name, platforms
 from src.users.service import Banned
 
 router = Router(name="user")
@@ -105,7 +105,8 @@ async def install(query: CallbackQuery, ctx: Context) -> None:
             key = "platform_only" if only else "platform_unfit"
             platform = ", ".join(
                 platform_name(kind)
-                for kind in ([module["platform"]] if only else sorted({bot["platform"] for bot in current}))
+                for kind in (get_args(Platform) if only else sorted({bot["platform"] for bot in current}))
+                if not only or module["platform"] in platforms(kind)
             )
         elif not accepting:
             key = "disabled"

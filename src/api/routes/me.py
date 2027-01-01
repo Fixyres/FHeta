@@ -277,11 +277,11 @@ async def _profile(svc: Services, user: dict[str, Any] | None, person: dict[str,
     }
 
 
-@router.get("/developers/{login}/{name}", response_model=DeveloperProfile)
+@router.get("/developers/{login:path}/{name}", response_model=DeveloperProfile)
 async def developer_profile(
     svc: ServicesDep,
     user: OptionalUser,
-    login: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{1,39}$")],
+    login: Annotated[str, Path(pattern=r"^([a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39}|[A-Za-z0-9-]{1,39})$")],
     name: Annotated[str, Path(pattern=r"^[A-Za-z0-9._-]{1,100}$")],
 ) -> dict:
     binding = await svc.db.fetchrow(

@@ -3,6 +3,7 @@ import { Backdrop } from "@/blocks/Backdrop";
 import { useI18n } from "@/i18n";
 import { haptic, tg } from "@/lib/telegram";
 import type { ModuleCard } from "@/lib/types";
+import { repoUrl } from "@/lib/repo";
 import { RepoCard } from "@/screens/bind/RepoCard";
 import { Button } from "@/ui/Button";
 import { Glass } from "@/ui/Glass";
@@ -47,7 +48,7 @@ export function Hero({ author }: { author: Author }) {
           )}
           {author.repo && (
             <div className="overflow-hidden rounded-xl bg-surface surface-ring">
-              <RepoCard inset repo={author.repo} url={`${import.meta.env.VITE_GITHUB_URL}/${author.repo}`} label={s.bind.open} />
+              <RepoCard inset repo={author.repo} url={repoUrl(author.repo)} label={s.bind.open} />
             </div>
           )}
         </div>

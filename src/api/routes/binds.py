@@ -2,7 +2,8 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.api.deps import CurrentUser, ServicesDep
-from src.users.bindings import BindError, normalize_repo
+from src.hosts import normalize_repo
+from src.users.bindings import BindError
 
 router = APIRouter(prefix="/v1", tags=["binds"])
 

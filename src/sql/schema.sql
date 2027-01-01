@@ -134,13 +134,16 @@ create table if not exists usage (
 );
 
 create table if not exists repos (
-    name text primary key check (name ~ '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$'),
+    name text primary key check (name ~ '^([A-Za-z0-9-]{1,39}|[a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39})/[A-Za-z0-9._-]{1,100}$'),
     enabled boolean not null default true,
     official boolean not null default false,
     branch text,
     files integer,
     crawled_at timestamptz
 );
+alter table repos drop constraint if exists repos_name_check;
+alter table repos add constraint repos_name_check
+    check (name ~ '^([A-Za-z0-9-]{1,39}|[a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39})/[A-Za-z0-9._-]{1,100}$');
 
 create table if not exists moderation (
     id bigint generated always as identity primary key,
@@ -412,7 +415,7 @@ create index if not exists modules_by_repo on modules (lower(repo));
 create table if not exists repo_binds (
     id bigint generated always as identity primary key,
     uid bytea not null references users (uid) on delete cascade,
-    repo text not null check (repo ~ '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$'),
+    repo text not null check (repo ~ '^([A-Za-z0-9-]{1,39}|[a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39})/[A-Za-z0-9._-]{1,100}$'),
     status text not null default 'pending'
         check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked', 'shared')),
     decided_by bigint,
@@ -423,6 +426,9 @@ create table if not exists repo_binds (
     admin_messages jsonb not null default '[]',
     created_at timestamptz not null default now()
 );
+alter table repo_binds drop constraint if exists repo_binds_repo_check;
+alter table repo_binds add constraint repo_binds_repo_check
+    check (repo ~ '^([A-Za-z0-9-]{1,39}|[a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39})/[A-Za-z0-9._-]{1,100}$');
 alter table repo_binds drop constraint if exists repo_binds_status_check;
 alter table repo_binds add constraint repo_binds_status_check
     check (status in ('pending', 'approved', 'rejected', 'cancelled', 'replaced', 'revoked', 'unlinked', 'shared'));

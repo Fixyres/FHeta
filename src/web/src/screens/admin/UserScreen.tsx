@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { personOptions, useMe } from "@/lib/queries";
 import { haptic, telegramUser, tg } from "@/lib/telegram";
 import type { UserInfo } from "@/lib/types";
+import { repoUrl } from "@/lib/repo";
 import { Screen } from "@/nav/Screen";
 import { Works } from "@/screens/developer/DeveloperScreen";
 import { Banning } from "@/screens/admin/Ban";
@@ -88,7 +89,7 @@ function Hero({ user, admin, onBan }: { user: UserInfo; admin: boolean; onBan: (
             )}
             {known.repo && (
               <div className="overflow-hidden rounded-xl bg-surface surface-ring">
-                <RepoCard inset repo={known.repo} url={`${import.meta.env.VITE_GITHUB_URL}/${known.repo}`} label={s.bind.open} />
+                <RepoCard inset repo={known.repo} url={repoUrl(known.repo)} label={s.bind.open} />
               </div>
             )}
           </div>

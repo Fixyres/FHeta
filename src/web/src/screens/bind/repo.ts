@@ -6,10 +6,11 @@ import type { BindRequest, MyBind } from "@/lib/types";
 const pattern = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([a-z0-9][a-z0-9-]{0,38})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:[/?#].*)?$/i;
 
 export function normalizeRepo(value: string): string | null {
-  const match = pattern.exec(value.trim());
-  const [, owner, name] = match ?? [];
+  const text = value.trim();
+  const gitea = /^(?:https?:\/\/)?(git\.break\.wtf)\/([a-z0-9][\w.-]{0,38})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:[/?#].*)?$/i.exec(text);
+  const [, owner, name] = gitea?.slice(1) ?? pattern.exec(text) ?? [];
   if (!owner || !name || name === "." || name === "..") return null;
-  return `${owner}/${name}`;
+  return gitea ? `${gitea[1]!.toLowerCase()}/${owner}/${name}` : `${owner}/${name}`;
 }
 
 export function useMyBind() {

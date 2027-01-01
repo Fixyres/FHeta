@@ -3,7 +3,6 @@ import logging
 from collections.abc import Callable
 from html import escape
 from typing import Any
-from urllib.parse import quote
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
@@ -13,6 +12,7 @@ from psycopg.types.json import Jsonb
 from src.bot.binds import name
 from src.bot.context import Context
 from src.bot.texts import emoji, t
+from src.hosts import file_url, repo_url
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def _render(
     who = person(actor or ({"id": entry["actor"]} if entry["actor"] else None))
     user = d.get("user") or d.get("owner")
     whom = person(user) if user else escape(entry["target"] or "-")
-    repo = _link(f"https://github.com/{d['repo']}", escape(d["repo"])) if d.get("repo") else ""
+    repo = _link(repo_url(d["repo"]), escape(d["repo"])) if d.get("repo") else ""
     of = t("log_of", lang).format(repo=repo) if repo else ""
     module = (
         _link(app(f"module_{d['module']}"), escape(entry["target"] or d["module"]))
@@ -59,10 +59,10 @@ def _render(
     )
     fingerprint = f"<code>{escape(str(d.get('fingerprint', '-')))}</code>"
     review = f"admin_review_{d['review']}" if d.get("review") else None
-    label = "log_note" if entry["action"] in ("review_signed", "review_accepted", "bind_approved") else "log_reason"
+    label = "log_note" if entry["action"] in ("review_signed", "bind_approved") else "log_reason"
     reason = (
         f"\n{emoji(6021773809483258483, '📤')} <b>{t(label, lang)}:</b> <code>{escape(d['reason'])}</code>"
-        if d.get("reason")
+        if d.get("reason") and entry["action"] not in ("review_accepted", "review_rejected")
         else ""
     )
     values = {
@@ -169,9 +169,9 @@ async def _announce_new(ctx: Context) -> None:
     ):
         details = {"review": item["id"], "repo": item["repo"], "kind": item["kind"]}
         if item["kind"] != "remove":
-            base = f"{ctx.settings.github_url}/{item['repo']}/blob/"
             url = item.get("url") or ""
-            details["file"] = url if url.startswith(base) else f"{base}HEAD/{quote(item['path'])}"
+            known = url.startswith(f"{repo_url(item['repo'])}/")
+            details["file"] = url if known else file_url(item["repo"], "HEAD", item["path"])
         await ctx.db.execute(
             "insert into admin_log (action, target, details) values (%s, %s, %s)",
             "remove_new" if item["kind"] == "remove" else "review_new",

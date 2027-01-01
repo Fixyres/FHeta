@@ -13,7 +13,7 @@ def platforms(*userbots: str | None) -> list[str]:
         "heroku": ["heroku", "hikka"],
         "hikka": ["hikka"],
         "ataraxia": ["ataraxia", "heroku", "hikka"],
-        "ethene": ["ethene"],
+        "ethene": ["ethene", "ataraxia", "heroku", "hikka", "mcub", "hotaru"],
         "mcub": ["mcub", "heroku", "hikka"],
         "hotaru": ["hotaru"],
     }

@@ -7,6 +7,7 @@ import { admin } from "@/lib/api";
 import { problem } from "@/lib/problem";
 import { haptic, tg } from "@/lib/telegram";
 import type { AdminRepo } from "@/lib/types";
+import { repoUrl } from "@/lib/repo";
 import { useProfile } from "@/screens/admin/Link";
 import { refresh, reposOptions, useLive } from "@/screens/admin/queries";
 import { Badge } from "@/ui/Badge";
@@ -70,7 +71,7 @@ function RepoSheet({ repo, open, onClose }: { repo: AdminRepo | null; open: bool
                 icon={ArrowUpRight}
                 onClick={() => {
                   haptic("light");
-                  tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${repo.name}`);
+                  tg.openLink(repoUrl(repo.name));
                 }}
               >
                 {s.admin.github}
@@ -136,7 +137,7 @@ export const Repos = memo(function Repos({ active }: { active: boolean }) {
           className="min-w-0 flex-1 p-3"
           onClick={() => {
             haptic("light");
-            tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${repo.name}`);
+            tg.openLink(repoUrl(repo.name));
           }}
         >
           <div className="min-w-0 flex-1">

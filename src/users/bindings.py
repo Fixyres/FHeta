@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from src.config import Settings, get_settings
 from src.db import Database
+from src.hosts import api_url, full_name, repo_url, request_options
 from src.limits import check_bind
 from src.users.service import Users
 
@@ -15,22 +16,6 @@ class BindError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
-
-
-def normalize_repo(value: str) -> str | None:
-    match = re.fullmatch(
-        r"(?:(?:https?://)?(?:www\.)?github\.com/|git@github\.com:)?"
-        r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?(?:[/?#].*)?",
-        value.strip(),
-        flags=re.IGNORECASE,
-    )
-    if not match or match.group(2) in (".", ".."):
-        return None
-    return f"{match.group(1)}/{match.group(2)}"
-
-
-def repo_url(repo: str) -> str:
-    return f"{get_settings().github_url}/{repo}"
 
 
 def person(user: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -75,21 +60,16 @@ class GitHub:
         try:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(self.settings.github_timeout),
-                follow_redirects=True,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": self.settings.github_user_agent,
-                    "Authorization": f"Bearer {self.settings.github_token.get_secret_value()}",
-                },
+                headers={"User-Agent": self.settings.github_user_agent},
             ) as http:
-                response = await http.get(f"{self.settings.github_api_url}/repos/{name}")
+                response = await http.get(api_url(name), **request_options(name))
             data = response.json() if response.status_code == 200 else {}
         except (httpx.HTTPError, ValueError):
             return None
         if response.status_code == 404:
             found: dict[str, Any] = {"exists": False}
         elif response.status_code == 200 and isinstance(data, dict):
-            found = {"exists": True, "full_name": normalize_repo(str(data.get("full_name") or ""))}
+            found = {"exists": True, "full_name": full_name(name, data)}
         else:
             return None
         if len(self.cache) > self.settings.github_cache_size:

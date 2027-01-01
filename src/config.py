@@ -130,6 +130,7 @@ class Settings(BaseSettings):
     comment_penalty_decay: int = 5400
 
     github_token: SecretStr
+    gitea_hosts: list[str] = Field(default_factory=lambda: ["git.break.wtf"])
     github_url: str = "https://github.com"
     github_api_url: str = "https://api.github.com"
     github_raw_url: str = "https://raw.githubusercontent.com"

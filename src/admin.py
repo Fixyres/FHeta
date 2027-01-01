@@ -6,7 +6,6 @@ import json
 import re
 import time
 from typing import Any
-from urllib.parse import quote, unquote
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -21,9 +20,19 @@ from src.catalog.parser import parse_module
 from src.catalog.service import Catalog, InvalidModule
 from src.config import Settings
 from src.db import Database
+from src.hosts import (
+    api_url,
+    file_url,
+    full_name,
+    is_gitea,
+    normalize_repo,
+    parse_file_url,
+    raw_url,
+    request_options,
+)
 from src.security import Vault
 from src.social import Social
-from src.users.bindings import BindError, Bindings, normalize_repo, person
+from src.users.bindings import BindError, Bindings, person
 from src.users.service import Users
 
 
@@ -239,7 +248,7 @@ class Admin:
         if item.get("url"):
             return item["url"]
         branch = await self.db.fetchval("select branch from repos where name = %s", item["repo"])
-        return f"{self.settings.github_url}/{item['repo']}/blob/{branch or 'HEAD'}/{quote(item['path'])}"
+        return file_url(item["repo"], branch or "HEAD", item["path"])
 
     async def owners(self, item: dict[str, Any]) -> set[int]:
         uids = {item["submitter"]} if item.get("submitter") else set()
@@ -597,14 +606,16 @@ class Admin:
         return await self.review(review_id, admin_id)
 
     async def queue_module(self, admin_id: int, url: str) -> dict[str, Any]:
-        match = re.fullmatch(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/blob/([^/]+)/(.+)", url.strip())
-        if not match:
+        found = parse_file_url(url)
+        if not found:
             raise AdminError("invalid_link", 422)
-        repo, branch, path = match.group(1), match.group(2), unquote(match.group(3))
+        repo, branch, path = found
         if repo.lower() in {name.lower() for name in self.settings.ignored_repos}:
             raise AdminError("repo_ignored", 422)
-        async with httpx.AsyncClient(timeout=self.settings.github_timeout, follow_redirects=True) as client:
-            response = await client.get(f"{self.settings.github_raw_url}/{repo}/{branch}/{quote(path)}")
+        async with httpx.AsyncClient(
+            timeout=self.settings.github_timeout, follow_redirects=not is_gitea(repo)
+        ) as client:
+            response = await client.get(raw_url(repo, branch, path))
         if response.status_code != 200 or len(response.content) > self.settings.module_max_bytes:
             raise AdminError("not_found", 404)
         artifact = read_artifact(response.content)
@@ -626,7 +637,7 @@ class Admin:
             sha,
             self.vault.seal(artifact.stored(), f"mod:{repo}/{path}:{sha}"),
             official,
-            f"{self.settings.github_url}/{repo}/blob/{quote(branch)}/{quote(path)}",
+            file_url(repo, branch, path),
             parsed.name,
             parsed.author,
         )
@@ -787,13 +798,10 @@ class Admin:
         if not repo:
             raise AdminError("invalid_repo", 422)
         async with httpx.AsyncClient(timeout=self.settings.github_timeout) as client:
-            response = await client.get(
-                f"{self.settings.github_api_url}/repos/{repo}",
-                headers={"Authorization": f"Bearer {self.settings.github_token.get_secret_value()}"},
-            )
+            response = await client.get(api_url(repo), **request_options(repo))
         if response.status_code != 200:
             raise AdminError("repo_not_found", 404)
-        repo = response.json().get("full_name") or repo
+        repo = full_name(repo, response.json()) or repo
         if repo.lower() in {name.lower() for name in self.settings.ignored_repos}:
             raise AdminError("repo_ignored", 422)
         added = await self.db.execute(

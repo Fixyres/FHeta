@@ -454,12 +454,12 @@ _T: dict[str, dict[str, str]] = {
     "log_review_dropped": {
         "ua": "Модуль {module}{of} видалили з гіта, заявку знято з перевірки",
         "ru": "Модуль {module}{of} удалили с гита, заявка снята с проверки",
-        "en": "Module {module}{of} was deleted from GitHub, its review was dropped",
-        "de": "Modul {module}{of} wurde von GitHub gelöscht, die Prüfung wurde zurückgezogen",
-        "fr": "Le module {module}{of} a été supprimé de GitHub, sa vérification est annulée",
-        "jp": "モジュール {module}{of} が GitHub から削除され、審査は取り下げられました",
-        "uz": "{module}{of} moduli GitHub'dan o'chirildi, tekshiruv bekor qilindi",
-        "kz": "{module}{of} модулі GitHub-тан өшірілді, тексеру тоқтатылды",
+        "en": "Module {module}{of} was deleted from Git, its review was dropped",
+        "de": "Modul {module}{of} wurde von Git gelöscht, die Prüfung wurde zurückgezogen",
+        "fr": "Le module {module}{of} a été supprimé de Git, sa vérification est annulée",
+        "jp": "モジュール {module}{of} が Git から削除され、審査は取り下げられました",
+        "uz": "{module}{of} moduli Git'dan o'chirildi, tekshiruv bekor qilindi",
+        "kz": "{module}{of} модулі Git-тан өшірілді, тексеру тоқтатылды",
     },
     "log_module_queued": {
         "ua": "{who} відправив на підпис {module}{of}",

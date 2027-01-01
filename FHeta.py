@@ -1471,6 +1471,9 @@ class FHeta(loader.Module):
                         title=utils.escape_html(title),
                         description=utils.escape_html(description),
                         text="🪐",
+                        buttons=self.inline.generate_markup(
+                            self.bare([[self.app_button(self.ballots[parts[1]]["review"])]])
+                        ),
                     )
                 ],
                 cache_time=0,
@@ -2680,13 +2683,15 @@ class FHetaEthene:
 
     async def load_source(self, source: bytes, module_id: str, sha: str) -> tuple[str, list[str]]:
         try:
-            package = await asyncio.to_thread(importlib.import_module("ataraxia.runtime.source").read, source)
+            archive = importlib.import_module("ataraxia.runtime.source")
+            foreign = await asyncio.to_thread(importlib.import_module(".compat", __package__).wrap, source)
+            package = await asyncio.to_thread(archive.read, archive.pack(foreign) if foreign else source)
             if package.meta.id == self.module.meta.id:
                 return "overwrite", []
             confirm = getattr(self.module.modules.get("loader"), "_package_confirm", None)
             await self.module.account.loader.install(
                 package,
-                f"https://api.fixyres.com/v1/modules/{module_id}/source?revision={sha}",
+                f"{'' if foreign else 'https://'}api.fixyres.com/v1/modules/{module_id}/source?revision={sha}",
                 confirm=confirm(None) if confirm else None,
             )
         except Exception as error:
@@ -2734,8 +2739,10 @@ def ethene() -> Any:
 
         async def on_load(self) -> None:
             await self.main.client_ready(self.client, None)
+            importlib.import_module(".compat", __package__).attach(self.meta.id)
 
         async def on_unload(self) -> None:
+            importlib.import_module(".compat", __package__).detach()
             await self.main.on_unload()
 
         @api.command("fheta")

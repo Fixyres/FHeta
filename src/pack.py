@@ -23,6 +23,7 @@ def pack(source: str) -> bytes:
     }
     files = {
         "__init__.py": slim(source),
+        "compat.py": Path(__file__).with_name("compat.py").read_text(),
         "module.toml": "api = 1\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in meta.items()),
     }
     out = io.BytesIO()

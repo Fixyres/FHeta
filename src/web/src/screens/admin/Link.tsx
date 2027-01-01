@@ -7,6 +7,7 @@ import { intent } from "@/lib/intent";
 import { beginOpening, open, personOptions, prepare, profileOptions, useMe, warmCollection, warmModule } from "@/lib/queries";
 import { haptic, tg } from "@/lib/telegram";
 import type { Who } from "@/lib/types";
+import { repoUrl } from "@/lib/repo";
 import type { Route } from "@/nav/routes";
 import { nav } from "@/nav/store";
 import { Person, who } from "@/screens/admin/Person";
@@ -62,7 +63,7 @@ async function warm(client: QueryClient, route: Route) {
 
 async function go(client: QueryClient, target: Target) {
   const current = beginOpening();
-  if (target.kind === "repo") return tg.openLink(`${import.meta.env.VITE_GITHUB_URL}/${target.repo}`);
+  if (target.kind === "repo") return tg.openLink(repoUrl(target.repo));
   const route = destination(target);
   if (!route) return;
   if (route.name === "module" || route.name === "collection") return void open(client, route);

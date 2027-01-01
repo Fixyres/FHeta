@@ -1,12 +1,10 @@
 import asyncio
 import io
 import logging
-import re
 import zipfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 from psycopg.errors import UniqueViolation
@@ -16,6 +14,7 @@ from src.catalog.package import Artifact, is_module_file, read_artifact
 from src.catalog.parser import local_imports, parse_module
 from src.config import Settings
 from src.db import Database
+from src.hosts import api_url, archive_url, file_url, full_name, normalize_repo, request_options
 from src.security import Vault
 
 log = logging.getLogger(__name__)
@@ -68,31 +67,25 @@ class Crawler:
         self.settings = settings
         self.http = httpx.AsyncClient(
             timeout=httpx.Timeout(settings.crawl_timeout, connect=settings.crawl_connect_timeout),
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": settings.crawl_user_agent,
-                "Authorization": f"Bearer {settings.github_token.get_secret_value()}",
-            },
-            follow_redirects=True,
+            headers={"User-Agent": settings.crawl_user_agent},
         )
 
     async def close(self) -> None:
         await self.http.aclose()
 
     async def _branch(self, repo: str) -> tuple[str, str] | None:
-        response = await self.http.get(f"{self.settings.github_api_url}/repos/{repo}")
+        response = await self.http.get(api_url(repo), **request_options(repo))
         if response.status_code != 200:
             log.warning("%s: HTTP %s", repo, response.status_code)
             return None
         data = response.json()
-        target = data.get("full_name") or repo
-        if not data.get("default_branch") or not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", target):
+        target = full_name(repo, data)
+        if not target or not data.get("default_branch"):
             return None
         return target, data["default_branch"]
 
     async def _download(self, repo: str, branch: str) -> bytes | None:
-        url = f"{self.settings.github_codeload_url}/{repo}/zip/refs/heads/{quote(branch)}"
-        async with self.http.stream("GET", url) as response:
+        async with self.http.stream("GET", archive_url(repo, branch), **request_options(repo)) as response:
             if response.status_code != 200:
                 log.warning("%s: archive HTTP %s", repo, response.status_code)
                 return None
@@ -135,7 +128,7 @@ class Crawler:
 
     async def crawl(self, repo: dict[str, Any]) -> int:
         name = repo["name"]
-        if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", name):
+        if normalize_repo(name) != name:
             return 0
         found = await self._branch(name)
         if not found:
@@ -182,7 +175,7 @@ class Crawler:
                     "name": parsed.name,
                     "author": parsed.author,
                     "official": repo.get("official", False),
-                    "url": f"{self.settings.github_url}/{name}/blob/{quote(branch)}/{quote(file.path)}",
+                    "url": file_url(name, branch, file.path),
                 }
             )
         for dropped in await self.db.fetch(

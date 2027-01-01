@@ -7,6 +7,7 @@ from aiogram.types import LinkPreviewOptions
 
 from src.bot.context import Context
 from src.bot.texts import emoji, t
+from src.hosts import repo_url
 
 
 def name(value: str | None) -> str:
@@ -32,7 +33,7 @@ async def settle(ctx: Context, bot: Bot) -> None:
         if status not in ("approved", "shared", "rejected", "revoked"):
             continue
         user = await ctx.users.by_uid(row["uid"])
-        repo = f'<a href="{ctx.settings.github_url}/{escape(row["repo"])}">{escape(row["repo"])}</a>'
+        repo = f'<a href="{escape(repo_url(row["repo"]))}">{escape(row["repo"])}</a>'
         message = t("bind_" + status, user["lang"]).replace("{repo}", repo)
         if status in ("approved", "shared"):
             text = f"<b>{emoji(6019175208240289774, '✅')} {message}</b>"

@@ -4,13 +4,13 @@ import logging
 import re
 from collections import defaultdict
 from typing import Any, Literal
-from urllib.parse import unquote
 
 from psycopg import AsyncConnection
 
 from src.catalog.models import platforms
 from src.config import get_settings
 from src.db import Database
+from src.hosts import parse_origin
 
 log = logging.getLogger(__name__)
 
@@ -215,12 +215,9 @@ async def sync(db: Database, uid: bytes, userbot: str, loaded: list[dict[str, An
             direct.append(found.group(1))
             if found := re.search(r"[?&]revision=([0-9a-f]{64})", origin):
                 pinned.append(found.group(1))
-        elif found := re.match(
-            r"https?://(?:raw\.githubusercontent\.com/([^/]+/[^/]+)/|github\.com/([^/]+/[^/]+)/(?:raw|blob)/)(.+)",
-            origin.split("?")[0],
-        ):
-            repos.append((found.group(1) or found.group(2)).lower())
-            rests.append(unquote(found.group(3)))
+        elif parsed := parse_origin(origin):
+            repos.append(parsed[0])
+            rests.append(parsed[1])
         if item.get("name"):
             names.append(item["name"].lower())
     rows = await db.fetch(

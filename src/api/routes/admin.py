@@ -310,7 +310,7 @@ class RepoBody(BaseModel):
     repo: Annotated[str, Field(min_length=3, max_length=300)]
 
 
-Owner = Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{1,39}$")]
+Owner = Annotated[str, Path(pattern=r"^([a-z0-9-]+(\.[a-z0-9-]+)+/[A-Za-z0-9._-]{1,39}|[A-Za-z0-9-]{1,39})$")]
 Name = Annotated[str, Path(pattern=r"^[A-Za-z0-9._-]{1,100}$")]
 
 
@@ -322,18 +322,18 @@ async def add_repo(svc: ServicesDep, user: AdminApp, body: RepoBody) -> None:
         raise _fail(exc) from None
 
 
-@router.delete("/repos/{owner}/{name}", status_code=status.HTTP_204_NO_CONTENT)
-async def disable_repo(svc: ServicesDep, user: AdminApp, owner: Owner, name: Name) -> None:
+@router.delete("/repos/{owner:path}/{name}/binding", status_code=status.HTTP_204_NO_CONTENT)
+async def unlink_repo(svc: ServicesDep, user: AdminApp, owner: Owner, name: Name) -> None:
     try:
-        await svc.admin.disable_repo(user["tg_id"], f"{owner}/{name}")
+        await svc.admin.unlink_repo(user["tg_id"], f"{owner}/{name}")
     except AdminError as exc:
         raise _fail(exc) from None
 
 
-@router.delete("/repos/{owner}/{name}/binding", status_code=status.HTTP_204_NO_CONTENT)
-async def unlink_repo(svc: ServicesDep, user: AdminApp, owner: Owner, name: Name) -> None:
+@router.delete("/repos/{owner:path}/{name}", status_code=status.HTTP_204_NO_CONTENT)
+async def disable_repo(svc: ServicesDep, user: AdminApp, owner: Owner, name: Name) -> None:
     try:
-        await svc.admin.unlink_repo(user["tg_id"], f"{owner}/{name}")
+        await svc.admin.disable_repo(user["tg_id"], f"{owner}/{name}")
     except AdminError as exc:
         raise _fail(exc) from None
 
