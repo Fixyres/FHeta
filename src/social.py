@@ -594,6 +594,7 @@ class Social:
             "insert into module_views (module_id, day, views) values (%s, current_date, 1) "
             "on conflict (module_id, day) do update set views = module_views.views + 1",
             mid,
+            durable=False,
         )
 
     async def developer(self, repo: str) -> dict[str, Any]:

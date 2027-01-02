@@ -68,7 +68,21 @@ async def queue(
 async def claim(
     db: Database, uid: bytes, userbot: str, platform: str, uninstall: bool, accept: bool
 ) -> list[dict[str, Any]]:
-    async with db.tx() as conn:
+    # nearly every poll finds nothing new, and one read is enough to know that
+    if await db.fetchval(
+        "select exists (select 1 from userbots where uid = %s and id = %s and platform = %s and accepts_installs = %s "
+        "and connected_at > now() - make_interval(secs => %s)) "
+        "and not (%s and exists (select 1 from installs where uid = %s and status = 'queued'))",
+        uid,
+        userbot,
+        platform,
+        accept,
+        get_settings().install_heartbeat,
+        accept,
+        uid,
+    ):
+        return []
+    async with db.tx(durable=False) as conn:
         await conn.execute(
             "insert into userbots (uid, id, platform, accepts_installs) values (%s, %s, %s, %s) "
             "on conflict (uid, id) do update set platform = excluded.platform, "
@@ -80,7 +94,8 @@ async def claim(
         await conn.execute(
             "update users set connected_at = now(), platform = (select platform from userbots "
             "where uid = %s and connected_at > now() - make_interval(secs => %s) order by array_position("
-            "array['ataraxia', 'mcub', 'heroku', 'hikka', 'ethene', 'hotaru'], platform) limit 1) where uid = %s",
+            "array['ataraxia', 'mcub', 'heroku', 'hikka', 'ethene', 'hotaru'], platform) limit 1) where uid = ("
+            "select uid from users where uid = %s for no key update skip locked)",
             (uid, get_settings().install_connected_window, uid),
         )
         if not accept:
@@ -225,15 +240,14 @@ async def sync(db: Database, uid: bytes, userbot: str, loaded: list[dict[str, An
         "revision = any(%s) or id = any(%s) "
         "or exists (select 1 from unnest(%s::text[], %s::text[]) o (repo, rest) "
         "where lower(modules.repo) = o.repo and (o.rest = modules.path or o.rest like '%%/' || modules.path)) "
-        "or platform = any(%s) and lower(name) in (select n from unnest(%s::text[]) n where ("
-        "select count(*) from modules x where not x.removed and x.platform = any(%s) and lower(x.name) = n) = 1))",
+        "or id in (select min(id) from modules where not removed and platform = any(%s) "
+        "group by lower(name) having count(*) = 1 and lower(name) = any(%s)))",
         shas,
         direct,
         repos,
         rests,
         kinds,
         names,
-        kinds,
     )
     ids = [row["id"] for row in rows]
     known = await db.fetch(

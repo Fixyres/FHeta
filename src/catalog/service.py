@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -62,7 +63,7 @@ class Catalog:
         expected: str | None = None,
     ) -> dict[str, Any]:
         artifact = read_text(content) if isinstance(content, str) else read_artifact(content)
-        parsed = parse_module(artifact.source, path) if artifact else None
+        parsed = await asyncio.to_thread(parse_module, artifact.source, path) if artifact else None
         if artifact is None or parsed is None:
             raise InvalidModule(f"{repo}/{path} is not a userbot module")
         now = at or datetime.now(UTC)

@@ -1,6 +1,6 @@
+import asyncio
 import base64
 import binascii
-import difflib
 import hashlib
 import json
 import re
@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from src.api.render import diff_view, highlighted
+from src.api.renderer import Renderer
 from src.catalog.models import module_id
 from src.catalog.package import Artifact, read_artifact, restore
 from src.catalog.parser import parse_module
@@ -85,7 +85,9 @@ class Admin:
         vault: Vault,
         bindings: Bindings,
         social: Social,
+        renderer: Renderer,
     ) -> None:
+        self.renderer = renderer
         self.db = db
         self.settings = settings
         self.catalog = catalog
@@ -364,6 +366,9 @@ class Admin:
             raise AdminError("no_source", 404)
         return item, artifact
 
+    async def _rendered(self, key: tuple[str, ...], *texts: str) -> list[Any]:
+        return await asyncio.to_thread(json.loads, await self.renderer.render(key, *texts))
+
     async def diff(self, review_id: int, *, full: bool = False) -> dict[str, Any]:
         item = await self.item(review_id)
         mid = module_id(item["repo"], item["path"])
@@ -390,15 +395,18 @@ class Admin:
                 "name": name,
                 "from_revision": current["sha256"],
                 "to_revision": target["sha256"],
-                "hunks": diff_view(current["source"], target["source"]),
-                "text": "".join(
-                    difflib.unified_diff(
-                        current["source"].splitlines(keepends=True),
-                        target["source"].splitlines(keepends=True),
+                "hunks": await self._rendered(
+                    ("diff", current["sha256"], target["sha256"]), current["source"], target["source"]
+                ),
+                "text": (
+                    await self.renderer.render(
+                        ("raw", current["sha256"], target["sha256"], name),
+                        current["source"],
+                        target["source"],
                         f"a/{name}@{current['sha256'][:10]}",
                         f"b/{name}@{target['sha256'][:10]}",
                     )
-                )
+                ).decode()
                 if full
                 else None,
             }
@@ -407,7 +415,7 @@ class Admin:
             "available": True,
             "name": name,
             "revision": shown["sha256"],
-            "lines": highlighted(shown["source"]),
+            "lines": await self._rendered(("highlight", shown["sha256"]), shown["source"]),
             "text": shown["source"] if full else None,
         }
 
@@ -439,7 +447,7 @@ class Admin:
     async def _card(self, item: dict[str, Any], votes: list[dict[str, Any]], me: int) -> dict[str, Any]:
         review = await self._review(item, votes, me)
         artifact = self._artifact(item)
-        parsed = parse_module(artifact.source, item["path"]) if artifact else None
+        parsed = await asyncio.to_thread(parse_module, artifact.source, item["path"]) if artifact else None
         current = await self.catalog.get(review["module_id"], include_removed=True)
         bind = await self.db.fetchrow(
             "select uid from repo_binds where status = 'approved' and lower(repo) = lower(%s)", item["repo"]
@@ -619,7 +627,7 @@ class Admin:
         if response.status_code != 200 or len(response.content) > self.settings.module_max_bytes:
             raise AdminError("not_found", 404)
         artifact = read_artifact(response.content)
-        parsed = parse_module(artifact.source, path) if artifact else None
+        parsed = await asyncio.to_thread(parse_module, artifact.source, path) if artifact else None
         if artifact is None or parsed is None:
             raise AdminError("not_a_module", 422)
         sha = artifact.sha256

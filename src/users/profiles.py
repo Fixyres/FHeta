@@ -19,11 +19,16 @@ class Profiles:
         self.vault = vault
         self.settings = settings
         self.paused = 0.0
+        self.active: dict[bytes, asyncio.Task[dict[str, Any] | None]] = {}
         self.base = f"{settings.telegram_api_url}/bot{settings.bot_token.get_secret_value()}"
         self.files = f"{settings.telegram_api_url}/file/bot{settings.bot_token.get_secret_value()}"
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(settings.profiles_timeout))
 
     async def close(self) -> None:
+        tasks = list(self.active.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self.http.aclose()
 
     async def _call(self, method: str, **params: Any) -> dict[str, Any] | None:
@@ -55,7 +60,7 @@ class Profiles:
     async def refresh(self, uid: bytes, tg_id: int, photo: str | None, photo_id: str | None) -> dict[str, Any] | None:
         chat = await self._call("getChat", chat_id=tg_id)
         if chat is None:
-            await self.db.execute("update users set profile_tried_at = now() where uid = %s", uid)
+            await self.db.execute("update users set profile_tried_at = now() where uid = %s", uid, durable=False)
             return None
         name = " ".join(filter(None, (chat.get("first_name"), chat.get("last_name")))) or None
         picture = chat.get("photo") or {}
@@ -71,7 +76,7 @@ class Profiles:
             else:
                 etag = hashlib.sha256(data).hexdigest()[:16]
                 photo = f"{self.settings.public_url}/v1/photos/{etag}.jpg"
-        async with self.db.tx() as conn:
+        async with self.db.tx(durable=False) as conn:
             await conn.execute(
                 "update users set name = coalesce(%s, name), username = %s, photo = %s, photo_id = %s, "
                 "profile_at = now(), profile_tried_at = now() where uid = %s",
@@ -86,6 +91,25 @@ class Profiles:
             if gone:
                 await conn.execute("delete from user_photos where uid = %s", (uid,))
         return {"name": name, "username": chat.get("username"), "photo": photo}
+
+    async def _quiet(self, uid: bytes, tg_id: int, photo: str | None, photo_id: str | None) -> dict[str, Any] | None:
+        try:
+            return await self.refresh(uid, tg_id, photo, photo_id)
+        except Exception:
+            log.exception("profile refresh failed")
+            return None
+
+    async def touch(self, uid: bytes, tg_id: int, photo: str | None, photo_id: str | None) -> dict[str, Any] | None:
+        """Refreshes in the background, so a slow Telegram holds the caller for profiles_wait seconds at most."""
+        task = self.active.get(uid)
+        if task is None:
+            if len(self.active) >= self.settings.profiles_parallel:
+                return None
+            task = asyncio.create_task(self._quiet(uid, tg_id, photo, photo_id))
+            self.active[uid] = task
+            task.add_done_callback(lambda _: self.active.pop(uid, None))
+        done, _ = await asyncio.wait({task}, timeout=self.settings.profiles_wait)
+        return task.result() if done and not task.cancelled() else None
 
     async def run_once(self) -> None:
         if time.monotonic() < self.paused:

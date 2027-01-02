@@ -1,14 +1,14 @@
 import asyncio
-import difflib
 from pathlib import PurePosixPath
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from pydantic_core import to_json
 
 from src.api.deps import CurrentUser, OptionalUser, ServicesDep
-from src.api.render import diff_view, highlighted
+from src.api.renderer import RenderLimited
 from src.api.schemas import (
     Diff,
     HighlightedSource,
@@ -50,6 +50,19 @@ async def _source(svc: ServicesDep, module_id: str, revision: str | None) -> dic
     if not found:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "revision not found")
     return found
+
+
+async def _render(svc: ServicesDep, request: Request, key: tuple[str, ...], *texts: str) -> bytes:
+    ip = request.client.host if request.client else "unknown"
+    if not svc.renderer.known(key) and not svc.renders.allow(ip):
+        raise RenderLimited
+    return await svc.renderer.render(key, *texts)
+
+
+def _json(fields: dict[str, Any], name: str, ready: bytes) -> Response:
+    """Adds an already encoded value to an object, so a megabyte of it is not parsed and encoded again."""
+    head = to_json(fields)
+    return Response(head[:-1] + b"," + to_json(name) + b":" + ready + b"}", media_type="application/json")
 
 
 def _outdated(request: Request) -> bool:
@@ -138,9 +151,12 @@ async def source(
 
 
 @router.get("/modules/{module_id}/source/highlighted", response_model=HighlightedSource)
-async def highlighted_source(svc: ServicesDep, module_id: ModuleId, revision: RevisionSha = None) -> dict:
+async def highlighted_source(
+    svc: ServicesDep, request: Request, module_id: ModuleId, revision: RevisionSha = None
+) -> Response:
     found = await _source(svc, module_id, revision)
-    return {"revision": found["sha256"], "created_at": found["created_at"], "lines": highlighted(found["source"])}
+    lines = await _render(svc, request, ("highlight", found["sha256"]), found["source"])
+    return _json({"revision": found["sha256"], "created_at": found["created_at"]}, "lines", lines)
 
 
 async def _pair(
@@ -159,19 +175,21 @@ async def _pair(
 
 @router.get("/modules/{module_id}/diff", response_model=Diff)
 async def diff(
-    svc: ServicesDep, module_id: ModuleId, from_revision: RevisionSha = None, to_revision: RevisionSha = None
-) -> dict:
+    svc: ServicesDep,
+    request: Request,
+    module_id: ModuleId,
+    from_revision: RevisionSha = None,
+    to_revision: RevisionSha = None,
+) -> Response:
     old, new = await _pair(svc, module_id, from_revision, to_revision)
-    return {
-        "from_revision": old["sha256"],
-        "to_revision": new["sha256"],
-        "hunks": diff_view(old["source"], new["source"]),
-    }
+    hunks = await _render(svc, request, ("diff", old["sha256"], new["sha256"]), old["source"], new["source"])
+    return _json({"from_revision": old["sha256"], "to_revision": new["sha256"]}, "hunks", hunks)
 
 
 @router.api_route("/modules/{module_id}/diff/raw", methods=["GET", "HEAD"], response_class=PlainTextResponse)
 async def raw_diff(
     svc: ServicesDep,
+    request: Request,
     module_id: ModuleId,
     from_revision: RevisionSha = None,
     to_revision: RevisionSha = None,
@@ -180,13 +198,9 @@ async def raw_diff(
     module = await _module(svc, module_id)
     old, new = await _pair(svc, module_id, from_revision, to_revision)
     name = module["path"].rsplit("/", 1)[-1]
-    text = "".join(
-        difflib.unified_diff(
-            old["source"].splitlines(keepends=True),
-            new["source"].splitlines(keepends=True),
-            f"a/{name}@{old['sha256'][:10]}",
-            f"b/{name}@{new['sha256'][:10]}",
-        )
+    names = f"a/{name}@{old['sha256'][:10]}", f"b/{name}@{new['sha256'][:10]}"
+    text = await _render(
+        svc, request, ("raw", old["sha256"], new["sha256"], name), old["source"], new["source"], *names
     )
     filename = f"{PurePosixPath(name).stem}-{old['sha256'][:10]}-{new['sha256'][:10]}.diff"
     headers = {

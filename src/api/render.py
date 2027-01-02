@@ -73,7 +73,7 @@ def _python(text: str) -> list[tuple[str, str]]:
     return marked
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=8)
 def highlighted(source: str) -> tuple[str, ...]:
     text = "\n".join(_lines(source))
     rows: list[list[str]] = [[]]
@@ -110,6 +110,12 @@ def diff_view(old: str, new: str) -> list[dict]:
         header = f"@@ -{first[1] + 1},{last[2] - first[1]} +{first[3] + 1},{last[4] - first[3]} @@"
         hunks.append({"header": header, "lines": lines})
     return hunks
+
+
+def raw_diff(old: str, new: str, old_name: str, new_name: str) -> str:
+    return "".join(
+        difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), old_name, new_name)
+    )
 
 
 @lru_cache(maxsize=1)

@@ -42,7 +42,7 @@ async def me(svc: ServicesDep, user: CurrentUser) -> dict:
     if user["via"] == "app" and (
         tried is None or datetime.now(UTC) - tried > timedelta(seconds=svc.settings.profiles_fresh)
     ):
-        user |= await svc.profiles.refresh(user["uid"], user["tg_id"], user["photo"], user["photo_id"]) or {}
+        user |= await svc.profiles.touch(user["uid"], user["tg_id"], user["photo"], user["photo_id"]) or {}
     rows = await svc.db.fetch(
         "select u.module_id, min(u.revision) as revision, bool_or(u.revision <> m.revision) as outdated "
         "from user_modules u join modules m on m.id = u.module_id where u.uid = %s group by u.module_id",

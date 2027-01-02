@@ -91,6 +91,7 @@ class Users:
             name,
             username,
             photo,
+            durable=False,
         )
         return self.decode(synced) if synced is not None else await self.get(tg_id)
 
@@ -105,6 +106,7 @@ class Users:
             name,
             username,
             fresh,
+            durable=False,
         )
 
     async def get(self, tg_id: int) -> dict[str, Any] | None:
@@ -285,7 +287,7 @@ class Users:
 
     async def consume_semantic(self, tg_id: int, quota: Quota) -> bool:
         now = datetime.now(UTC)
-        async with self.db.tx() as conn:
+        async with self.db.tx(durable=False) as conn:
             uid = await self._ensure(conn, tg_id)
             await conn.execute("insert into usage (uid) values (%s) on conflict do nothing", (uid,))
             cursor = await conn.execute("select * from usage where uid = %s for update", (uid,))

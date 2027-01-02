@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     pg_dsn: SecretStr
     pg_pool: int = 10
     pg_pool_min: int = 1
+    pg_api_pool: int = 25
+    pg_api_pool_timeout: float = 10
+    pg_api_read_timeout: float = 10
     pg_connect_timeout: float = 20
 
     token_pepper: SecretStr
@@ -35,6 +38,9 @@ class Settings(BaseSettings):
 
     api_host: str = "127.0.0.1"
     api_port: int = 7770
+    api_workers: int = Field(default=3, ge=1, le=64)
+    api_start_timeout: float = 90
+    api_freeze_timeout: float = 20
     forwarded_allow_ips: str = "127.0.0.1"
     content_security_policy: str = (
         "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; "
@@ -47,6 +53,14 @@ class Settings(BaseSettings):
     views_per_minute: int = 1
     auth_cache_ttl: float = 60
     auth_cache_size: int = 50_000
+    answer_ttl: float = 3
+    answer_max_bytes: int = 2 * 1024 * 1024
+    answer_cache_bytes: int = 24 * 1024 * 1024
+    render_timeout: float = 10
+    render_refusal: float = 300
+    render_queue: int = 16
+    render_cache_bytes: int = 24 * 1024 * 1024
+    render_rate_per_minute: int = 60
     query_max_length: int = 168
     search_limit: int = 50
     semantic_candidates: int = 50
@@ -62,6 +76,7 @@ class Settings(BaseSettings):
     avatar_quality: int = 86
 
     install_connected_window: int = 90
+    install_heartbeat: int = 20
     install_queue_timeout: int = 120
     install_poll_interval: float = 0.5
     install_hub_reconnect: float = 3
@@ -173,6 +188,8 @@ class Settings(BaseSettings):
     profiles_fresh: int = 60
     profiles_recheck: int = 1800
     profiles_timeout: float = 3
+    profiles_wait: float = 1
+    profiles_parallel: int = 32
 
 
 @lru_cache
